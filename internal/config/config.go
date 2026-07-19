@@ -1,0 +1,67 @@
+package config
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/joho/godotenv"
+)
+
+// Config regroupe tous les paramètres de l'application.
+// Les valeurs sont lues depuis les variables d'environnement, elles-mêmes
+// alimentées par un fichier .env en développement (via godotenv.Load).
+// En production les vraies variables d'environnement ont toujours la priorité :
+// godotenv.Load n'écrase jamais une variable déjà définie dans le processus.
+type Config struct {
+	Addr        string
+	DatabaseURL string
+
+	// Paramètres PostgreSQL individuels (utilisés si DATABASE_URL n'est pas défini).
+	PGHost     string
+	PGPort     string
+	PGUser     string
+	PGPassword string
+	PGDatabase string
+	PGSSLMode  string
+}
+
+// Load charge le fichier .env s'il existe, puis construit la Config.
+// Les variables d'environnement déjà présentes dans le processus ne sont
+// jamais écrasées, ce qui garantit un comportement production correct.
+func Load() (Config, error) {
+	// godotenv.Overload écraserait les vars existantes — on utilise Load
+	// qui les respecte. L'erreur est ignorée si le fichier est absent.
+	_ = godotenv.Load()
+
+	cfg := Config{
+		Addr: getenv("ADYTUM_ADDR", ":8080"),
+
+		PGHost:     getenv("POSTGRES_HOST", "localhost"),
+		PGPort:     getenv("POSTGRES_PORT", "5432"),
+		PGUser:     getenv("POSTGRES_USER", "adytum"),
+		PGPassword: getenv("POSTGRES_PASSWORD", "adytum"),
+		PGDatabase: getenv("POSTGRES_DB", "adytum"),
+		PGSSLMode:  getenv("POSTGRES_SSLMODE", "disable"),
+	}
+
+	// DATABASE_URL est prioritaire sur les variables individuelles.
+	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+		cfg.DatabaseURL = dsn
+	} else {
+		cfg.DatabaseURL = fmt.Sprintf(
+			"postgres://%s:%s@%s:%s/%s?sslmode=%s",
+			cfg.PGUser, cfg.PGPassword,
+			cfg.PGHost, cfg.PGPort,
+			cfg.PGDatabase, cfg.PGSSLMode,
+		)
+	}
+
+	return cfg, nil
+}
+
+func getenv(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}

@@ -1,0 +1,14 @@
+# Binaires compilés
+adytum
+/cmd/web/web
+
+# Fichier de configuration locale (ne pas commiter)
+.env
+
+# Dépendances Go (vendor optionnel)
+vendor/
+
+# Artefacts JetBrains
+.idea/
+*.iml
+

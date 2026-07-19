@@ -1,0 +1,38 @@
+package view
+
+import (
+	"fmt"
+	"path/filepath"
+	"runtime"
+)
+
+func ProjectRoot() (string, error) {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		return "", fmt.Errorf("unable to resolve project root")
+	}
+
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..")), nil
+}
+
+func TemplatesFiles() ([]string, error) {
+	root, err := ProjectRoot()
+	if err != nil {
+		return nil, err
+	}
+
+	return []string{
+		filepath.Join(root, "web", "templates", "layouts", "base.html"),
+		filepath.Join(root, "web", "templates", "pages", "home.html"),
+		filepath.Join(root, "web", "templates", "partials", "task-list.html"),
+	}, nil
+}
+
+func StaticDir() (string, error) {
+	root, err := ProjectRoot()
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Join(root, "web", "static"), nil
+}

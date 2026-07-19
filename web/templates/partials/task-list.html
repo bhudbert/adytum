@@ -1,0 +1,53 @@
+{{define "task-list"}}
+<section id="task-list" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+    <div class="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h2 class="text-base font-semibold text-slate-900">Tâches récentes</h2>
+            <p class="mt-1 text-sm text-slate-500">Suivez et administrez les actions enregistrées.</p>
+        </div>
+        <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .Tasks}} élément(s)</span>
+    </div>
+
+    {{if .Tasks}}
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-[0.12em] text-slate-500">
+                <tr>
+                    <th scope="col" class="px-5 py-3 font-medium">Tâche</th>
+                    <th scope="col" class="px-5 py-3 font-medium">Création</th>
+                    <th scope="col" class="px-5 py-3 text-right font-medium">Action</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+                {{range .Tasks}}
+                {{template "task-row" .}}
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="m-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+        <p class="text-sm font-medium text-slate-700">Aucune tâche à afficher</p>
+        <p class="mt-1 text-sm text-slate-500">Utilisez le panneau de création pour ajouter une première action.</p>
+    </div>
+    {{end}}
+</section>
+{{end}}
+
+{{define "task-row"}}
+<tr class="transition hover:bg-slate-50">
+    <td class="px-5 py-4">
+        <div class="flex items-center gap-3">
+            <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-sm font-semibold text-brand-700">#{{.ID}}</span>
+            <strong class="font-medium text-slate-900">{{.Title}}</strong>
+        </div>
+    </td>
+    <td class="whitespace-nowrap px-5 py-4 text-slate-500">{{.CreatedAt.Format "02/01/2006 15:04"}}</td>
+    <td class="px-5 py-4 text-right">
+        <button class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/tasks/{{.ID}}" hx-target="#task-list" hx-swap="outerHTML" hx-confirm="Supprimer cette tâche ?">
+            Supprimer
+        </button>
+    </td>
+</tr>
+{{end}}
+
