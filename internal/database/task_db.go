@@ -18,11 +18,21 @@ func ensureTaskSchema(ctx context.Context, db *sql.DB) error {
 CREATE TABLE IF NOT EXISTS tasks (
     id BIGSERIAL PRIMARY KEY,
     title TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 `
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure tasks schema: %w", err)
+	}
+
+	const migrate = `
+ALTER TABLE tasks
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+`
+	if _, err := db.ExecContext(ctx, migrate); err != nil {
+		return fmt.Errorf("migrate tasks schema: %w", err)
 	}
 	return nil
 }
@@ -30,6 +40,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 func (r *taskRepository) List(ctx context.Context) ([]domain.Task, error) {
 	const query = `
 SELECT id, title, created_at
+	   , updated_at
 FROM tasks
 ORDER BY created_at DESC, id DESC;
 `
@@ -42,7 +53,7 @@ ORDER BY created_at DESC, id DESC;
 	items := make([]domain.Task, 0)
 	for rows.Next() {
 		var item domain.Task
-		if err := rows.Scan(&item.ID, &item.Title, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan task: %w", err)
 		}
 		items = append(items, item)
@@ -64,10 +75,10 @@ func (r *taskRepository) Create(ctx context.Context, title string) (domain.Task,
 	const query = `
 INSERT INTO tasks (title)
 VALUES ($1)
-RETURNING id, title, created_at;
+RETURNING id, title, created_at, updated_at;
 `
 	var item domain.Task
-	if err := r.db.QueryRowContext(ctx, query, title).Scan(&item.ID, &item.Title, &item.CreatedAt); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, title).Scan(&item.ID, &item.Title, &item.CreatedAt, &item.UpdatedAt); err != nil {
 		return domain.Task{}, fmt.Errorf("create task: %w", err)
 	}
 
@@ -92,4 +103,3 @@ func (r *taskRepository) Delete(ctx context.Context, id int64) error {
 
 	return nil
 }
-

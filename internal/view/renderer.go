@@ -13,7 +13,7 @@ type Renderer struct {
 func NewRenderer() (*Renderer, error) {
 	files, err := TemplatesFiles()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load template files: %w", err)
 	}
 
 	tpl, err := template.ParseFiles(files...)
@@ -26,5 +26,8 @@ func NewRenderer() (*Renderer, error) {
 
 func (r *Renderer) Render(w http.ResponseWriter, name string, data any) error {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	return r.templates.ExecuteTemplate(w, name, data)
+	if err := r.templates.ExecuteTemplate(w, name, data); err != nil {
+		return fmt.Errorf("execute template %q: %w", name, err)
+	}
+	return nil
 }

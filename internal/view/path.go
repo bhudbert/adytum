@@ -25,6 +25,9 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "layouts", "base.html"),
 		filepath.Join(root, "web", "templates", "pages", "home.html"),
 		filepath.Join(root, "web", "templates", "partials", "task-list.html"),
+		filepath.Join(root, "web", "templates", "partials", "task-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "user-list.html"),
+		filepath.Join(root, "web", "templates", "partials", "user-form.html"),
 	}, nil
 }
 

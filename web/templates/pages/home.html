@@ -3,45 +3,67 @@
 {{end}}
 
 {{define "content"}}
+{{if eq .Page "dashboard"}}
 <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
         <p class="text-xs uppercase tracking-[0.16em] text-slate-500">Tâches totales</p>
-        <p class="mt-2 text-2xl font-semibold text-slate-900">{{len .Tasks}}</p>
+        <p class="mt-2 text-2xl font-semibold text-slate-900">{{.TaskCount}}</p>
     </article>
     <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
-        <p class="text-xs uppercase tracking-[0.16em] text-slate-500">Nouveaux items</p>
-        <p class="mt-2 text-2xl font-semibold text-slate-900">Aujourd'hui</p>
-    </article>
-    <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
-        <p class="text-xs uppercase tracking-[0.16em] text-slate-500">Canal</p>
-        <p class="mt-2 text-2xl font-semibold text-slate-900">HTMX</p>
-    </article>
-    <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
-        <p class="text-xs uppercase tracking-[0.16em] text-slate-500">Base</p>
-        <p class="mt-2 text-2xl font-semibold text-slate-900">PostgreSQL</p>
+        <p class="text-xs uppercase tracking-[0.16em] text-slate-500">Utilisateurs</p>
+        <p class="mt-2 text-2xl font-semibold text-slate-900">{{.UserCount}}</p>
     </article>
 </section>
 
-<section class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-    {{template "task-list" .}}
-
-    <aside class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
-        <div class="mb-4">
-            <h2 class="text-base font-semibold text-slate-900">Nouvelle tâche</h2>
-            <p class="mt-1 text-sm text-slate-500">Créez une action rapidement depuis le panneau latéral.</p>
+<section class="grid gap-4 lg:grid-cols-2">
+    <a href="/tasks" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft transition hover:border-brand-200 hover:bg-brand-50/50">
+        <h2 class="text-base font-semibold text-slate-900">Accéder aux tâches</h2>
+        <p class="mt-1 text-sm text-slate-500">Consulter, ajouter et supprimer les tâches.</p>
+    </a>
+    <a href="/users" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft transition hover:border-brand-200 hover:bg-brand-50/50">
+        <h2 class="text-base font-semibold text-slate-900">Accéder aux utilisateurs</h2>
+        <p class="mt-1 text-sm text-slate-500">Gérer les fiches utilisateurs du backoffice.</p>
+    </a>
+</section>
+{{else if eq .Page "tasks"}}
+<section class="space-y-4">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900">Liste des tâches</h2>
+            <p class="text-sm text-slate-500">Consultez les tâches existantes et gérez-les.</p>
         </div>
-
-        <form class="space-y-4" hx-post="/tasks" hx-target="#task-list" hx-swap="outerHTML">
-            <div class="space-y-2">
-                <label for="title" class="text-sm font-medium text-slate-700">Titre</label>
-                <input id="title" name="title" type="text" placeholder="Ex. Valider les exports" autocomplete="off" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-            </div>
-
-            <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200">
-                Créer la tâche
-            </button>
-        </form>
-    </aside>
+        <a href="/tasks/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">Ajouter une tâche</a>
+    </div>
+    {{template "task-list" .}}
 </section>
+{{else if eq .Page "tasks-new"}}
+<section class="space-y-4">
+    <div>
+        <h2 class="text-lg font-semibold text-slate-900">Ajouter une tâche</h2>
+        <p class="text-sm text-slate-500">Le formulaire renvoie vers la liste après validation.</p>
+    </div>
+    {{template "task-form" .}}
+</section>
+{{else if eq .Page "users"}}
+<section class="space-y-4">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900">Liste des utilisateurs</h2>
+            <p class="text-sm text-slate-500">Consultez les utilisateurs et gérez leurs fiches.</p>
+        </div>
+        <a href="/users/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">Ajouter un utilisateur</a>
+    </div>
+    {{template "user-list" .}}
+</section>
+{{else if eq .Page "users-new"}}
+<section class="space-y-4">
+    <div>
+        <h2 class="text-lg font-semibold text-slate-900">Ajouter un utilisateur</h2>
+        <p class="text-sm text-slate-500">Le formulaire renvoie vers la liste après validation.</p>
+    </div>
+    {{template "user-form" .}}
+</section>
+{{else}}
+<p class="text-sm text-slate-500">Page inconnue.</p>
 {{end}}
-
+{{end}}

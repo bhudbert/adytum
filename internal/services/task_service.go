@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"fmt"
 
 	"adytum/internal/domain"
 )
@@ -17,14 +18,24 @@ func NewTaskService(repo domain.TaskRepository) *TaskService {
 }
 
 func (s *TaskService) List(ctx context.Context) ([]domain.Task, error) {
-	return s.repo.List(ctx)
+	tasks, err := s.repo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("task service list: %w", err)
+	}
+	return tasks, nil
 }
 
 func (s *TaskService) Create(ctx context.Context, title string) (domain.Task, error) {
-	return s.repo.Create(ctx, title)
+	task, err := s.repo.Create(ctx, title)
+	if err != nil {
+		return domain.Task{}, fmt.Errorf("task service create: %w", err)
+	}
+	return task, nil
 }
 
 func (s *TaskService) Delete(ctx context.Context, id int64) error {
-	return s.repo.Delete(ctx, id)
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return fmt.Errorf("task service delete: %w", err)
+	}
+	return nil
 }
-
