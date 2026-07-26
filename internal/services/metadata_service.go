@@ -1,0 +1,207 @@
+package services
+
+import (
+	"context"
+	"fmt"
+
+	"adytum/internal/domain"
+)
+
+// MetadataTypeService orchestre la logique métier pour les types génériques.
+type MetadataTypeService struct {
+	repo domain.MetadataTypeRepository
+}
+
+func NewMetadataTypeService(repo domain.MetadataTypeRepository) *MetadataTypeService {
+	return &MetadataTypeService{repo: repo}
+}
+
+func (s *MetadataTypeService) List(ctx context.Context) ([]domain.MetadataType, error) {
+	types, err := s.repo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("metadata type service list: %w", err)
+	}
+	return types, nil
+}
+
+func (s *MetadataTypeService) ListForEntity(ctx context.Context, entityType string) ([]domain.MetadataType, error) {
+	types, err := s.repo.ListForEntity(ctx, entityType)
+	if err != nil {
+		return nil, fmt.Errorf("metadata type service list for entity: %w", err)
+	}
+	return types, nil
+}
+
+func (s *MetadataTypeService) Create(ctx context.Context, mt domain.MetadataType) (domain.MetadataType, error) {
+	mtype, err := s.repo.Create(ctx, mt)
+	if err != nil {
+		return domain.MetadataType{}, fmt.Errorf("metadata type service create: %w", err)
+	}
+	return mtype, nil
+}
+
+func (s *MetadataTypeService) FindByID(ctx context.Context, id int64) (domain.MetadataType, error) {
+	mtype, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return domain.MetadataType{}, fmt.Errorf("metadata type service find by id: %w", err)
+	}
+	return mtype, nil
+}
+
+func (s *MetadataTypeService) Update(ctx context.Context, mt domain.MetadataType) (domain.MetadataType, error) {
+	mtype, err := s.repo.Update(ctx, mt)
+	if err != nil {
+		return domain.MetadataType{}, fmt.Errorf("metadata type service update: %w", err)
+	}
+	return mtype, nil
+}
+
+func (s *MetadataTypeService) Delete(ctx context.Context, id int64) error {
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return fmt.Errorf("metadata type service delete: %w", err)
+	}
+	return nil
+}
+
+// MetadataCategoryService orchestre la logique métier pour les catégories génériques.
+type MetadataCategoryService struct {
+	repo domain.MetadataCategoryRepository
+}
+
+func NewMetadataCategoryService(repo domain.MetadataCategoryRepository) *MetadataCategoryService {
+	return &MetadataCategoryService{repo: repo}
+}
+
+func (s *MetadataCategoryService) List(ctx context.Context) ([]domain.MetadataCategory, error) {
+	categories, err := s.repo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("metadata category service list: %w", err)
+	}
+	return categories, nil
+}
+
+func (s *MetadataCategoryService) ListForEntity(ctx context.Context, entityType string) ([]domain.MetadataCategory, error) {
+	categories, err := s.repo.ListForEntity(ctx, entityType)
+	if err != nil {
+		return nil, fmt.Errorf("metadata category service list for entity: %w", err)
+	}
+	return categories, nil
+}
+
+func (s *MetadataCategoryService) Create(ctx context.Context, mc domain.MetadataCategory) (domain.MetadataCategory, error) {
+	cat, err := s.repo.Create(ctx, mc)
+	if err != nil {
+		return domain.MetadataCategory{}, fmt.Errorf("metadata category service create: %w", err)
+	}
+	return cat, nil
+}
+
+func (s *MetadataCategoryService) FindByID(ctx context.Context, id int64) (domain.MetadataCategory, error) {
+	cat, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return domain.MetadataCategory{}, fmt.Errorf("metadata category service find by id: %w", err)
+	}
+	return cat, nil
+}
+
+func (s *MetadataCategoryService) Update(ctx context.Context, mc domain.MetadataCategory) (domain.MetadataCategory, error) {
+	cat, err := s.repo.Update(ctx, mc)
+	if err != nil {
+		return domain.MetadataCategory{}, fmt.Errorf("metadata category service update: %w", err)
+	}
+	return cat, nil
+}
+
+func (s *MetadataCategoryService) Delete(ctx context.Context, id int64) error {
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return fmt.Errorf("metadata category service delete: %w", err)
+	}
+	return nil
+}
+
+// MetadataTagService orchestre la logique métier pour les tags génériques.
+type MetadataTagService struct {
+	repo domain.MetadataTagRepository
+}
+
+func NewMetadataTagService(repo domain.MetadataTagRepository) *MetadataTagService {
+	return &MetadataTagService{repo: repo}
+}
+
+func (s *MetadataTagService) List(ctx context.Context) ([]domain.MetadataTag, error) {
+	tags, err := s.repo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("metadata tag service list: %w", err)
+	}
+	return tags, nil
+}
+
+func (s *MetadataTagService) ListForEntity(ctx context.Context, entityType string) ([]domain.MetadataTag, error) {
+	tags, err := s.repo.ListForEntity(ctx, entityType)
+	if err != nil {
+		return nil, fmt.Errorf("metadata tag service list for entity: %w", err)
+	}
+	return tags, nil
+}
+
+func (s *MetadataTagService) Create(ctx context.Context, tag domain.MetadataTag) (domain.MetadataTag, error) {
+	createdTag, err := s.repo.Create(ctx, tag)
+	if err != nil {
+		return domain.MetadataTag{}, fmt.Errorf("metadata tag service create: %w", err)
+	}
+	return createdTag, nil
+}
+
+func (s *MetadataTagService) FindByID(ctx context.Context, id int64) (domain.MetadataTag, error) {
+	tag, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return domain.MetadataTag{}, fmt.Errorf("metadata tag service find by id: %w", err)
+	}
+	return tag, nil
+}
+
+func (s *MetadataTagService) Update(ctx context.Context, mt domain.MetadataTag) (domain.MetadataTag, error) {
+	tag, err := s.repo.Update(ctx, mt)
+	if err != nil {
+		return domain.MetadataTag{}, fmt.Errorf("metadata tag service update: %w", err)
+	}
+	return tag, nil
+}
+
+func (s *MetadataTagService) Delete(ctx context.Context, id int64) error {
+	if err := s.repo.Delete(ctx, id); err != nil {
+		return fmt.Errorf("metadata tag service delete: %w", err)
+	}
+	return nil
+}
+
+func (s *MetadataTagService) AddTagToEntity(ctx context.Context, entityType string, entityID, tagID int64) error {
+	if err := s.repo.AddTagToEntity(ctx, entityType, entityID, tagID); err != nil {
+		return fmt.Errorf("metadata tag service add tag to entity: %w", err)
+	}
+	return nil
+}
+
+func (s *MetadataTagService) RemoveTagFromEntity(ctx context.Context, entityType string, entityID, tagID int64) error {
+	if err := s.repo.RemoveTagFromEntity(ctx, entityType, entityID, tagID); err != nil {
+		return fmt.Errorf("metadata tag service remove tag from entity: %w", err)
+	}
+	return nil
+}
+
+func (s *MetadataTagService) FindEntityTags(ctx context.Context, entityType string, entityID int64) ([]domain.MetadataTag, error) {
+	tags, err := s.repo.FindEntityTags(ctx, entityType, entityID)
+	if err != nil {
+		return nil, fmt.Errorf("metadata tag service find entity tags: %w", err)
+	}
+	return tags, nil
+}
+
+func (s *MetadataTagService) FindEntitiesWithTag(ctx context.Context, entityType string, tagID int64) ([]int64, error) {
+	ids, err := s.repo.FindEntitiesWithTag(ctx, entityType, tagID)
+	if err != nil {
+		return nil, fmt.Errorf("metadata tag service find entities with tag: %w", err)
+	}
+	return ids, nil
+}
+

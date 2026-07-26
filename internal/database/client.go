@@ -15,8 +15,13 @@ import (
 type Client struct {
 	db *sql.DB
 
-	Tasks domain.TaskRepository
-	Users domain.UserRepository
+	Tasks                 domain.TaskRepository
+	Users                 domain.UserRepository
+	Projects              domain.ProjectRepository
+	MetadataTypes         domain.MetadataTypeRepository
+	MetadataCategories    domain.MetadataCategoryRepository
+	MetadataTags          domain.MetadataTagRepository
+	EntityMetadataAssoc   domain.EntityMetadataAssociationRepository
 }
 
 func NewClient(ctx context.Context, dsn string) (*Client, error) {
@@ -37,6 +42,10 @@ func NewClient(ctx context.Context, dsn string) (*Client, error) {
 	client := &Client{db: db}
 	client.Tasks = &taskRepository{db: db}
 	client.Users = &userRepository{db: db}
+	client.Projects = &projectRepository{db: db}
+	client.MetadataTypes = &metadataTypeRepository{db: db}
+	client.MetadataCategories = &metadataCategoryRepository{db: db}
+	client.MetadataTags = &metadataTagRepository{db: db}
 
 	if err := client.migrate(ctx); err != nil {
 		_ = db.Close()
@@ -54,6 +63,18 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) migrate(ctx context.Context) error {
+	if err := ensureMetadataTypeSchema(ctx, c.db); err != nil {
+		return err
+	}
+	if err := ensureMetadataCategorySchema(ctx, c.db); err != nil {
+		return err
+	}
+	if err := ensureMetadataTagSchema(ctx, c.db); err != nil {
+		return err
+	}
+	if err := ensureProjectSchema(ctx, c.db); err != nil {
+		return err
+	}
 	if err := ensureTaskSchema(ctx, c.db); err != nil {
 		return err
 	}

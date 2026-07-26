@@ -12,3 +12,11 @@ vendor/
 .idea/
 *.iml
 
+# Visual Paradigm temporary & cache files
+*.vpp.lock
+.vp/
+*.vpp~
+vp.log.coverage/
+
+# Rapports de couverture de tests
+.coverage/

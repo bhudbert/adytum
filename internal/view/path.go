@@ -26,8 +26,22 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "pages", "home.html"),
 		filepath.Join(root, "web", "templates", "partials", "task-list.html"),
 		filepath.Join(root, "web", "templates", "partials", "task-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "task-edit-form.html"),
 		filepath.Join(root, "web", "templates", "partials", "user-list.html"),
 		filepath.Join(root, "web", "templates", "partials", "user-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "user-edit-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "project-list.html"),
+		filepath.Join(root, "web", "templates", "partials", "project-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "project-edit-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-type-list.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-type-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-type-edit-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-category-list.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-category-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-category-edit-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-tag-list.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-tag-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "metadata-tag-edit-form.html"),
 	}, nil
 }
 

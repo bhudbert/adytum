@@ -31,5 +31,6 @@ type UserRepository interface {
 	List(context.Context) ([]User, error)
 	Create(context.Context, User) (User, error)
 	FindByID(context.Context, int64) (User, error)
+	Update(context.Context, User) (User, error)
 	Delete(context.Context, int64) error
 }

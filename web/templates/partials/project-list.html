@@ -1,0 +1,57 @@
+{{define "project-list"}}
+<section id="project-list" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+    <div class="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h2 class="text-base font-semibold text-slate-900">Projets</h2>
+            <p class="mt-1 text-sm text-slate-500">Base de travail et regroupement des tâches.</p>
+        </div>
+        <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .Projects}} élément(s)</span>
+    </div>
+    {{if .Projects}}
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-[0.12em] text-slate-500">
+                <tr>
+                    <th class="px-5 py-3 font-medium">Projet</th>
+                    <th class="px-5 py-3 font-medium">Description</th>
+                    <th class="px-5 py-3 font-medium">Métadonnées</th>
+                    <th class="px-5 py-3 text-right font-medium">Action</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+                {{range .Projects}}
+                {{template "project-row" .}}
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="m-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+        <p class="text-sm font-medium text-slate-700">Aucun projet</p>
+        <p class="mt-1 text-sm text-slate-500">Ajoutez un projet pour commencer à structurer vos tâches.</p>
+    </div>
+    {{end}}
+</section>
+{{end}}
+
+{{define "project-row"}}
+<tr class="transition hover:bg-slate-50">
+    <td class="px-5 py-4 align-top">
+        <div class="space-y-1">
+            <a class="font-medium text-blue-700 hover:underline" href="/projects/{{.ID}}">{{.Name}}</a>
+            <p class="text-xs text-slate-400">#{{.ID}} · {{.CreatedAt.Format "02/01/2006 15:04"}}</p>
+        </div>
+    </td>
+    <td class="px-5 py-4 align-top text-slate-600">{{if .Description}}{{.Description}}{{else}}-{{end}}</td>
+    <td class="px-5 py-4 align-top text-slate-600">Type: {{.TypeID}} · Catégorie: {{.CategoryID}}</td>
+    <td class="px-5 py-4 align-top text-right">
+        <a href="/projects/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200">
+            Modifier
+        </a>
+        <button class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/projects/{{.ID}}" hx-target="#project-list" hx-swap="outerHTML" hx-confirm="Supprimer ce projet ?">
+            Supprimer
+        </button>
+    </td>
+</tr>
+{{end}}
+

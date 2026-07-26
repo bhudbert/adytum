@@ -41,6 +41,14 @@ func (s *UserService) FindByID(ctx context.Context, id int64) (domain.User, erro
 	return user, nil
 }
 
+func (s *UserService) Update(ctx context.Context, input domain.User) (domain.User, error) {
+	user, err := s.repo.Update(ctx, input)
+	if err != nil {
+		return domain.User{}, fmt.Errorf("user service update: %w", err)
+	}
+	return user, nil
+}
+
 func (s *UserService) Delete(ctx context.Context, id int64) error {
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return fmt.Errorf("user service delete: %w", err)

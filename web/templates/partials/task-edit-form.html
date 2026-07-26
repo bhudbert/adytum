@@ -1,0 +1,42 @@
+{{define "task-edit-form"}}
+<section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+    <form class="space-y-4" action="/tasks/{{.Task.ID}}/update" method="post">
+        <div class="space-y-2">
+            <label for="title" class="text-sm font-medium text-slate-700">Titre</label>
+            <input id="title" name="title" type="text" value="{{.Task.Title}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+        </div>
+        <div class="grid gap-4 sm:grid-cols-3">
+            <div class="space-y-2">
+                <label for="project_id" class="text-sm font-medium text-slate-700">Projet</label>
+                <select id="project_id" name="project_id" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+                    <option value="">Aucun</option>
+                    {{range .Projects}}
+                    <option value="{{.ID}}" {{if eq .ID $.Task.ProjectID}}selected{{end}}>{{.Name}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="space-y-2">
+                <label for="type_id" class="text-sm font-medium text-slate-700">Type</label>
+                <select id="type_id" name="type_id" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+                    <option value="">Aucun</option>
+                    {{range .MetadataTypes}}
+                    <option value="{{.ID}}" {{if eq .ID $.Task.TypeID}}selected{{end}}>{{.Name}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <div class="space-y-2">
+                <label for="category_id" class="text-sm font-medium text-slate-700">Catégorie</label>
+                <select id="category_id" name="category_id" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+                    <option value="">Aucune</option>
+                    {{range .MetadataCategories}}
+                    <option value="{{.ID}}" {{if eq .ID $.Task.CategoryID}}selected{{end}}>{{.Name}}</option>
+                    {{end}}
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600">Mettre à jour la tâche</button>
+        <a href="/tasks" class="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">Retour à la liste</a>
+    </form>
+</section>
+{{end}}
+

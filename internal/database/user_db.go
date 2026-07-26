@@ -213,6 +213,86 @@ WHERE id = $1;
 	return item, nil
 }
 
+func (r *userRepository) Update(ctx context.Context, input domain.User) (domain.User, error) {
+	input.FirstName = strings.TrimSpace(input.FirstName)
+	input.LastName = strings.TrimSpace(input.LastName)
+	input.NickName = strings.TrimSpace(input.NickName)
+	input.Email = strings.TrimSpace(input.Email)
+	input.Tel = strings.TrimSpace(input.Tel)
+	input.AdressFirstLine = strings.TrimSpace(input.AdressFirstLine)
+	input.AdressSecondLine = strings.TrimSpace(input.AdressSecondLine)
+	input.ZipCode = strings.TrimSpace(input.ZipCode)
+	input.City = strings.TrimSpace(input.City)
+	input.Country = strings.TrimSpace(input.Country)
+	input.Password = strings.TrimSpace(input.Password)
+
+	if input.ID == 0 || input.FirstName == "" || input.LastName == "" || input.NickName == "" || input.BirthDate.IsZero() || input.Email == "" || input.Tel == "" || input.AdressFirstLine == "" || input.ZipCode == "" || input.City == "" || input.Country == "" || input.Password == "" {
+		return domain.User{}, domain.ErrInvalidUserInput
+	}
+
+	const query = `
+UPDATE users
+SET first_name = $1,
+    last_name = $2,
+    nickname = $3,
+    birth_date = $4,
+    email = $5,
+    tel = $6,
+    adress_first_line = $7,
+    adress_second_line = $8,
+    zip_code = $9,
+    city = $10,
+    country = $11,
+    password = $12,
+    updated_at = NOW()
+WHERE id = $13
+RETURNING id, first_name, last_name, nickname, birth_date, email, tel,
+          adress_first_line, adress_second_line, zip_code, city, country, password,
+          created_at, updated_at;
+`
+	var item domain.User
+	if err := r.db.QueryRowContext(
+		ctx,
+		query,
+		input.FirstName,
+		input.LastName,
+		input.NickName,
+		input.BirthDate,
+		input.Email,
+		input.Tel,
+		input.AdressFirstLine,
+		input.AdressSecondLine,
+		input.ZipCode,
+		input.City,
+		input.Country,
+		input.Password,
+		input.ID,
+	).Scan(
+		&item.ID,
+		&item.FirstName,
+		&item.LastName,
+		&item.NickName,
+		&item.BirthDate,
+		&item.Email,
+		&item.Tel,
+		&item.AdressFirstLine,
+		&item.AdressSecondLine,
+		&item.ZipCode,
+		&item.City,
+		&item.Country,
+		&item.Password,
+		&item.CreatedAt,
+		&item.UpdatedAt,
+	); err != nil {
+		if err == sql.ErrNoRows {
+			return domain.User{}, err
+		}
+		return domain.User{}, fmt.Errorf("update user: %w", err)
+	}
+
+	return item, nil
+}
+
 func (r *userRepository) Delete(ctx context.Context, id int64) error {
 	const query = `DELETE FROM users WHERE id = $1;`
 

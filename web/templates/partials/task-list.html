@@ -44,6 +44,9 @@
     </td>
     <td class="whitespace-nowrap px-5 py-4 text-slate-500">{{.CreatedAt.Format "02/01/2006 15:04"}}</td>
     <td class="px-5 py-4 text-right">
+        <a href="/tasks/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200">
+            Modifier
+        </a>
         <button class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/tasks/{{.ID}}" hx-target="#task-list" hx-swap="outerHTML" hx-confirm="Supprimer cette tâche ?">
             Supprimer
         </button>
