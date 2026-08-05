@@ -1,0 +1,100 @@
+@startuml
+' Diagramme de classes limité aux entités du domaine Adytum
+' Généré à partir de `internal/domain/*.go` et du schéma SQL.
+
+!theme toy
+
+skinparam classAttributeIconSize 0
+hide methods
+hide circle
+
+class User {
+  +ID: int64
+  +FirstName: string
+  +LastName: string
+  +NickName: string
+  +BirthDate: time.Time
+  +Email: string
+  +Tel: string
+  +AdressFirstLine: string
+  +AdressSecondLine: string
+  +ZipCode: string
+  +City: string
+  +Country: string
+  +Password: string
+  +CreatedAt: time.Time
+  +UpdatedAt: time.Time
+}
+
+class Project {
+  +ID: int64
+  +Name: string
+  +Description: string
+  +TypeID: int64
+  +CategoryID: int64
+  +CreatedAt: time.Time
+  +UpdatedAt: time.Time
+}
+
+class Task {
+  +ID: int64
+  +Title: string
+  +ProjectID: int64
+  +TypeID: int64
+  +CategoryID: int64
+  +CreatedAt: time.Time
+  +UpdatedAt: time.Time
+}
+
+class MetadataType {
+  +ID: int64
+  +Name: string
+  +Description: string
+  +ApplicableEntityTypes: string
+  +CreatedAt: time.Time
+  +UpdatedAt: time.Time
+}
+
+class MetadataCategory {
+  +ID: int64
+  +Name: string
+  +Description: string
+  +ApplicableEntityTypes: string
+  +CreatedAt: time.Time
+  +UpdatedAt: time.Time
+}
+
+class MetadataTag {
+  +ID: int64
+  +Name: string
+  +Description: string
+  +ApplicableEntityTypes: string
+  +CreatedAt: time.Time
+  +UpdatedAt: time.Time
+}
+
+class EntityMetadataAssociation {
+  +EntityType: string
+  +EntityID: int64
+  +TagID: int64
+  +TypeID: int64
+  +CategoryID: int64
+  +CreatedAt: time.Time
+}
+
+' Relations directes observables dans le schéma / les repositories.
+Project "0..*" <-- "0..1" Task : project_id
+MetadataType "0..*" <-- "0..1" Project : type_id
+MetadataCategory "0..*" <-- "0..1" Project : category_id
+MetadataType "0..*" <-- "0..1" Task : type_id
+MetadataCategory "0..*" <-- "0..1" Task : category_id
+MetadataTag "1" <-- "0..*" EntityMetadataAssociation : tag_id
+
+note right of EntityMetadataAssociation
+  Association polymorphe générique.
+  Cible potentielle: task, project, user, etc.
+  Pas de FK vers l'entité cible: EntityType + EntityID.
+end note
+
+@enduml
+

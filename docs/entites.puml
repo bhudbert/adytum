@@ -1,0 +1,119 @@
+@startuml
+
+!theme toy
+
+title Diagramme Entité-Association - Adytum
+
+' Masquer les attributs par défaut pour ne montrer que ceux définis
+hide empty members
+
+' Définition des entités et de leurs attributs
+entity "users" as users {
+  + id: bigint {PK}
+  --
+  first_name: text
+  last_name: text
+  nickname: text
+  birth_date: date
+  email: text
+  tel: text
+  adress_first_line: text
+  adress_second_line: text
+  zip_code: text
+  city: text
+  country: text
+  password: text
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "projects" as projects {
+  + id: bigint {PK}
+  --
+  name: text
+  description: text
+  type_id: bigint {FK}
+  category_id: bigint {FK}
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "tasks" as tasks {
+  + id: bigint {PK}
+  --
+  title: text
+  project_id: bigint {FK}
+  type_id: bigint {FK}
+  category_id: bigint {FK}
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+' --- Entités de métadonnées ---
+entity "metadata_types" as meta_types {
+  + id: bigint {PK}
+  --
+  name: text
+  description: text
+  applicable_entity_types: text
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "metadata_categories" as meta_categories {
+  + id: bigint {PK}
+  --
+  name: text
+  description: text
+  applicable_entity_types: text
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+note right of meta_categories
+  applicable_entity_types contient une chaîne
+  CSV comme "task,project" pour filtrer
+  les catégories applicables à une entité.
+end note
+
+entity "metadata_tags" as meta_tags {
+  + id: bigint {PK}
+  --
+  name: text
+  description: text
+  applicable_entity_types: text
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+' --- Table de liaison pour les tags ---
+entity "entity_tag_associations" as entity_tags {
+  + entity_type: varchar(64) {PK}
+  + entity_id: bigint {PK}
+  + tag_id: bigint {PK, FK}
+  --
+  created_at: timestamptz
+}
+note right of entity_tags
+  Association polymorphe : entity_type est une
+  chaîne ("project", "task", etc.) et entity_id
+  est la clé vers la table correspondante.
+  Pas de FK directe vers l'entité cible.
+end note
+
+
+' Définition des relations
+projects }o--|| tasks : "contient"
+
+meta_types "1" o--o{ projects : "type_id"
+meta_types "1" o--o{ tasks : "type_id"
+
+meta_categories "1" o--o{ projects : "category_id"
+meta_categories "1" o--o{ tasks : "category_id"
+
+' Relations Many-to-Many via la table de liaison
+projects "1" .. "0..*" entity_tags : "est tagué par"
+tasks    "1" .. "0..*" entity_tags : "est tagué par"
+meta_tags "1" .. "0..*" entity_tags : "taggue"
+
+
+@enduml
