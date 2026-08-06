@@ -8,42 +8,46 @@ import (
 	"strings"
 	"testing"
 
-	"adytum/internal/domain"
-	"adytum/internal/services"
+	projectsapp "adytum/internal/core/projects/application"
+	projectsdomain "adytum/internal/core/projects/domain"
+	classificationapp "adytum/internal/shared/classification/application"
+	classificationdomain "adytum/internal/shared/classification/domain"
+	identityapp "adytum/internal/shared/identity/application"
+	identitydomain "adytum/internal/shared/identity/domain"
 	"adytum/internal/view"
 )
 
 // --- Mock Repositories for Handler Testing ---
 
 type mockTaskRepo struct {
-	tasks []domain.Task
+	tasks []projectsdomain.Task
 }
 
-func (m *mockTaskRepo) List(ctx context.Context) ([]domain.Task, error) {
+func (m *mockTaskRepo) List(ctx context.Context) ([]projectsdomain.Task, error) {
 	return m.tasks, nil
 }
-func (m *mockTaskRepo) ListByProject(ctx context.Context, pid int64) ([]domain.Task, error) {
+func (m *mockTaskRepo) ListByProject(ctx context.Context, pid int64) ([]projectsdomain.Task, error) {
 	return m.tasks, nil
 }
-func (m *mockTaskRepo) Create(ctx context.Context, title string, pid int64) (domain.Task, error) {
+func (m *mockTaskRepo) Create(ctx context.Context, title string, pid int64) (projectsdomain.Task, error) {
 	if strings.TrimSpace(title) == "" {
-		return domain.Task{}, domain.ErrInvalidTitle
+		return projectsdomain.Task{}, projectsdomain.ErrInvalidTitle
 	}
-	t := domain.Task{ID: int64(len(m.tasks) + 1), Title: title, ProjectID: pid}
+	t := projectsdomain.Task{ID: int64(len(m.tasks) + 1), Title: title, ProjectID: pid}
 	m.tasks = append(m.tasks, t)
 	return t, nil
 }
-func (m *mockTaskRepo) FindByID(ctx context.Context, id int64) (domain.Task, error) {
+func (m *mockTaskRepo) FindByID(ctx context.Context, id int64) (projectsdomain.Task, error) {
 	for _, t := range m.tasks {
 		if t.ID == id {
 			return t, nil
 		}
 	}
-	return domain.Task{}, domain.ErrInvalidTitle
+	return projectsdomain.Task{}, projectsdomain.ErrInvalidTitle
 }
-func (m *mockTaskRepo) Update(ctx context.Context, task domain.Task) (domain.Task, error) {
+func (m *mockTaskRepo) Update(ctx context.Context, task projectsdomain.Task) (projectsdomain.Task, error) {
 	if strings.TrimSpace(task.Title) == "" {
-		return domain.Task{}, domain.ErrInvalidTitle
+		return projectsdomain.Task{}, projectsdomain.ErrInvalidTitle
 	}
 	return task, nil
 }
@@ -52,31 +56,31 @@ func (m *mockTaskRepo) Delete(ctx context.Context, id int64) error {
 }
 
 type mockPersonRepo struct {
-	persons []domain.Person
+	persons []identitydomain.Person
 }
 
-func (m *mockPersonRepo) List(ctx context.Context) ([]domain.Person, error) {
+func (m *mockPersonRepo) List(ctx context.Context) ([]identitydomain.Person, error) {
 	return m.persons, nil
 }
-func (m *mockPersonRepo) Create(ctx context.Context, u domain.Person) (domain.Person, error) {
+func (m *mockPersonRepo) Create(ctx context.Context, u identitydomain.Person) (identitydomain.Person, error) {
 	if u.FirstName == "" {
-		return domain.Person{}, domain.ErrInvalidPersonInput
+		return identitydomain.Person{}, identitydomain.ErrInvalidPersonInput
 	}
 	u.ID = int64(len(m.persons) + 1)
 	m.persons = append(m.persons, u)
 	return u, nil
 }
-func (m *mockPersonRepo) FindByID(ctx context.Context, id int64) (domain.Person, error) {
+func (m *mockPersonRepo) FindByID(ctx context.Context, id int64) (identitydomain.Person, error) {
 	for _, u := range m.persons {
 		if u.ID == id {
 			return u, nil
 		}
 	}
-	return domain.Person{}, domain.ErrInvalidPersonInput
+	return identitydomain.Person{}, identitydomain.ErrInvalidPersonInput
 }
-func (m *mockPersonRepo) Update(ctx context.Context, u domain.Person) (domain.Person, error) {
+func (m *mockPersonRepo) Update(ctx context.Context, u identitydomain.Person) (identitydomain.Person, error) {
 	if u.FirstName == "" {
-		return domain.Person{}, domain.ErrInvalidPersonInput
+		return identitydomain.Person{}, identitydomain.ErrInvalidPersonInput
 	}
 	return u, nil
 }
@@ -85,31 +89,31 @@ func (m *mockPersonRepo) Delete(ctx context.Context, id int64) error {
 }
 
 type mockProjectRepo struct {
-	projects []domain.Project
+	projects []projectsdomain.Project
 }
 
-func (m *mockProjectRepo) List(ctx context.Context) ([]domain.Project, error) {
+func (m *mockProjectRepo) List(ctx context.Context) ([]projectsdomain.Project, error) {
 	return m.projects, nil
 }
-func (m *mockProjectRepo) Create(ctx context.Context, p domain.Project) (domain.Project, error) {
+func (m *mockProjectRepo) Create(ctx context.Context, p projectsdomain.Project) (projectsdomain.Project, error) {
 	if strings.TrimSpace(p.Name) == "" {
-		return domain.Project{}, domain.ErrInvalidProject
+		return projectsdomain.Project{}, projectsdomain.ErrInvalidProject
 	}
 	p.ID = int64(len(m.projects) + 1)
 	m.projects = append(m.projects, p)
 	return p, nil
 }
-func (m *mockProjectRepo) FindByID(ctx context.Context, id int64) (domain.Project, error) {
+func (m *mockProjectRepo) FindByID(ctx context.Context, id int64) (projectsdomain.Project, error) {
 	for _, p := range m.projects {
 		if p.ID == id {
 			return p, nil
 		}
 	}
-	return domain.Project{}, domain.ErrInvalidProject
+	return projectsdomain.Project{}, projectsdomain.ErrInvalidProject
 }
-func (m *mockProjectRepo) Update(ctx context.Context, p domain.Project) (domain.Project, error) {
+func (m *mockProjectRepo) Update(ctx context.Context, p projectsdomain.Project) (projectsdomain.Project, error) {
 	if strings.TrimSpace(p.Name) == "" {
-		return domain.Project{}, domain.ErrInvalidProject
+		return projectsdomain.Project{}, projectsdomain.ErrInvalidProject
 	}
 	return p, nil
 }
@@ -118,29 +122,29 @@ func (m *mockProjectRepo) Delete(ctx context.Context, id int64) error {
 }
 
 type mockMetadataTypeRepo struct {
-	types []domain.MetadataType
+	types []classificationdomain.MetadataType
 }
 
-func (m *mockMetadataTypeRepo) List(ctx context.Context) ([]domain.MetadataType, error) {
+func (m *mockMetadataTypeRepo) List(ctx context.Context) ([]classificationdomain.MetadataType, error) {
 	return m.types, nil
 }
-func (m *mockMetadataTypeRepo) ListForEntity(ctx context.Context, e string) ([]domain.MetadataType, error) {
+func (m *mockMetadataTypeRepo) ListForEntity(ctx context.Context, e string) ([]classificationdomain.MetadataType, error) {
 	return m.types, nil
 }
-func (m *mockMetadataTypeRepo) Create(ctx context.Context, mt domain.MetadataType) (domain.MetadataType, error) {
+func (m *mockMetadataTypeRepo) Create(ctx context.Context, mt classificationdomain.MetadataType) (classificationdomain.MetadataType, error) {
 	mt.ID = int64(len(m.types) + 1)
 	m.types = append(m.types, mt)
 	return mt, nil
 }
-func (m *mockMetadataTypeRepo) FindByID(ctx context.Context, id int64) (domain.MetadataType, error) {
+func (m *mockMetadataTypeRepo) FindByID(ctx context.Context, id int64) (classificationdomain.MetadataType, error) {
 	for _, t := range m.types {
 		if t.ID == id {
 			return t, nil
 		}
 	}
-	return domain.MetadataType{}, nil
+	return classificationdomain.MetadataType{}, nil
 }
-func (m *mockMetadataTypeRepo) Update(ctx context.Context, mt domain.MetadataType) (domain.MetadataType, error) {
+func (m *mockMetadataTypeRepo) Update(ctx context.Context, mt classificationdomain.MetadataType) (classificationdomain.MetadataType, error) {
 	return mt, nil
 }
 func (m *mockMetadataTypeRepo) Delete(ctx context.Context, id int64) error {
@@ -148,29 +152,29 @@ func (m *mockMetadataTypeRepo) Delete(ctx context.Context, id int64) error {
 }
 
 type mockMetadataCategoryRepo struct {
-	categories []domain.MetadataCategory
+	categories []classificationdomain.MetadataCategory
 }
 
-func (m *mockMetadataCategoryRepo) List(ctx context.Context) ([]domain.MetadataCategory, error) {
+func (m *mockMetadataCategoryRepo) List(ctx context.Context) ([]classificationdomain.MetadataCategory, error) {
 	return m.categories, nil
 }
-func (m *mockMetadataCategoryRepo) ListForEntity(ctx context.Context, e string) ([]domain.MetadataCategory, error) {
+func (m *mockMetadataCategoryRepo) ListForEntity(ctx context.Context, e string) ([]classificationdomain.MetadataCategory, error) {
 	return m.categories, nil
 }
-func (m *mockMetadataCategoryRepo) Create(ctx context.Context, mc domain.MetadataCategory) (domain.MetadataCategory, error) {
+func (m *mockMetadataCategoryRepo) Create(ctx context.Context, mc classificationdomain.MetadataCategory) (classificationdomain.MetadataCategory, error) {
 	mc.ID = int64(len(m.categories) + 1)
 	m.categories = append(m.categories, mc)
 	return mc, nil
 }
-func (m *mockMetadataCategoryRepo) FindByID(ctx context.Context, id int64) (domain.MetadataCategory, error) {
+func (m *mockMetadataCategoryRepo) FindByID(ctx context.Context, id int64) (classificationdomain.MetadataCategory, error) {
 	for _, c := range m.categories {
 		if c.ID == id {
 			return c, nil
 		}
 	}
-	return domain.MetadataCategory{}, nil
+	return classificationdomain.MetadataCategory{}, nil
 }
-func (m *mockMetadataCategoryRepo) Update(ctx context.Context, mc domain.MetadataCategory) (domain.MetadataCategory, error) {
+func (m *mockMetadataCategoryRepo) Update(ctx context.Context, mc classificationdomain.MetadataCategory) (classificationdomain.MetadataCategory, error) {
 	return mc, nil
 }
 func (m *mockMetadataCategoryRepo) Delete(ctx context.Context, id int64) error {
@@ -178,29 +182,29 @@ func (m *mockMetadataCategoryRepo) Delete(ctx context.Context, id int64) error {
 }
 
 type mockMetadataTagRepo struct {
-	tags []domain.MetadataTag
+	tags []classificationdomain.MetadataTag
 }
 
-func (m *mockMetadataTagRepo) List(ctx context.Context) ([]domain.MetadataTag, error) {
+func (m *mockMetadataTagRepo) List(ctx context.Context) ([]classificationdomain.MetadataTag, error) {
 	return m.tags, nil
 }
-func (m *mockMetadataTagRepo) ListForEntity(ctx context.Context, e string) ([]domain.MetadataTag, error) {
+func (m *mockMetadataTagRepo) ListForEntity(ctx context.Context, e string) ([]classificationdomain.MetadataTag, error) {
 	return m.tags, nil
 }
-func (m *mockMetadataTagRepo) Create(ctx context.Context, mt domain.MetadataTag) (domain.MetadataTag, error) {
+func (m *mockMetadataTagRepo) Create(ctx context.Context, mt classificationdomain.MetadataTag) (classificationdomain.MetadataTag, error) {
 	mt.ID = int64(len(m.tags) + 1)
 	m.tags = append(m.tags, mt)
 	return mt, nil
 }
-func (m *mockMetadataTagRepo) FindByID(ctx context.Context, id int64) (domain.MetadataTag, error) {
+func (m *mockMetadataTagRepo) FindByID(ctx context.Context, id int64) (classificationdomain.MetadataTag, error) {
 	for _, t := range m.tags {
 		if t.ID == id {
 			return t, nil
 		}
 	}
-	return domain.MetadataTag{}, nil
+	return classificationdomain.MetadataTag{}, nil
 }
-func (m *mockMetadataTagRepo) Update(ctx context.Context, mt domain.MetadataTag) (domain.MetadataTag, error) {
+func (m *mockMetadataTagRepo) Update(ctx context.Context, mt classificationdomain.MetadataTag) (classificationdomain.MetadataTag, error) {
 	return mt, nil
 }
 func (m *mockMetadataTagRepo) Delete(ctx context.Context, id int64) error {
@@ -212,14 +216,14 @@ func (m *mockMetadataTagRepo) AddTagToEntity(ctx context.Context, e string, eid,
 func (m *mockMetadataTagRepo) RemoveTagFromEntity(ctx context.Context, e string, eid, tid int64) error {
 	return nil
 }
-func (m *mockMetadataTagRepo) FindEntityTags(ctx context.Context, e string, eid int64) ([]domain.MetadataTag, error) {
+func (m *mockMetadataTagRepo) FindEntityTags(ctx context.Context, e string, eid int64) ([]classificationdomain.MetadataTag, error) {
 	return m.tags, nil
 }
 func (m *mockMetadataTagRepo) FindEntitiesWithTag(ctx context.Context, e string, tid int64) ([]int64, error) {
 	return []int64{1}, nil
 }
 
-func setupTestMux(t *testing.T) (*http.ServeMux, *handler) {
+func setupTestMux(t *testing.T) *http.ServeMux {
 	renderer, err := view.NewRenderer()
 	if err != nil {
 		t.Fatalf("failed to create renderer: %v", err)
@@ -230,73 +234,14 @@ func setupTestMux(t *testing.T) (*http.ServeMux, *handler) {
 		t.Fatalf("failed to create staticHandler: %v", err)
 	}
 
-	taskSvc := services.NewTaskService(&mockTaskRepo{tasks: []domain.Task{{ID: 1, Title: "Existing Task"}}})
-	personSvc := services.NewPersonService(&mockPersonRepo{persons: []domain.Person{{ID: 1, FirstName: "Alice"}}})
-	projSvc := services.NewProjectService(&mockProjectRepo{projects: []domain.Project{{ID: 1, Name: "Project A"}}})
-	typeSvc := services.NewMetadataTypeService(&mockMetadataTypeRepo{types: []domain.MetadataType{{ID: 1, Name: "Type A"}}})
-	catSvc := services.NewMetadataCategoryService(&mockMetadataCategoryRepo{categories: []domain.MetadataCategory{{ID: 1, Name: "Cat A"}}})
-	tagSvc := services.NewMetadataTagService(&mockMetadataTagRepo{tags: []domain.MetadataTag{{ID: 1, Name: "Tag A"}}})
+	taskSvc := projectsapp.NewTaskService(&mockTaskRepo{tasks: []projectsdomain.Task{{ID: 1, Title: "Existing Task"}}})
+	personSvc := identityapp.NewPersonService(&mockPersonRepo{persons: []identitydomain.Person{{ID: 1, FirstName: "Alice"}}})
+	projSvc := projectsapp.NewProjectService(&mockProjectRepo{projects: []projectsdomain.Project{{ID: 1, Name: "Project A"}}})
+	typeSvc := classificationapp.NewMetadataTypeService(&mockMetadataTypeRepo{types: []classificationdomain.MetadataType{{ID: 1, Name: "Type A"}}})
+	catSvc := classificationapp.NewMetadataCategoryService(&mockMetadataCategoryRepo{categories: []classificationdomain.MetadataCategory{{ID: 1, Name: "Cat A"}}})
+	tagSvc := classificationapp.NewMetadataTagService(&mockMetadataTagRepo{tags: []classificationdomain.MetadataTag{{ID: 1, Name: "Tag A"}}})
 
-	h := &handler{
-		tasks:              taskSvc,
-		persons:            personSvc,
-		projects:           projSvc,
-		metadataTypes:      typeSvc,
-		metadataCategories: catSvc,
-		metadataTags:       tagSvc,
-		renderer:           renderer,
-	}
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", h.dashboardPage)
-	mux.HandleFunc("GET /tasks", h.tasksPage)
-	mux.HandleFunc("GET /tasks/new", h.taskNewPage)
-	mux.HandleFunc("GET /tasks/{id}/edit", h.taskEditPage)
-	mux.HandleFunc("POST /tasks", h.createTask)
-	mux.HandleFunc("POST /tasks/{id}/update", h.updateTask)
-	mux.HandleFunc("PUT /tasks/{id}", h.updateTask)
-	mux.HandleFunc("DELETE /tasks/{id}", h.deleteTask)
-	mux.HandleFunc("GET /persons", h.personsPage)
-	mux.HandleFunc("GET /persons/new", h.personNewPage)
-	mux.HandleFunc("GET /persons/{id}/edit", h.personEditPage)
-	mux.HandleFunc("POST /persons", h.createPerson)
-	mux.HandleFunc("POST /persons/{id}/update", h.updatePerson)
-	mux.HandleFunc("PUT /persons/{id}", h.updatePerson)
-	mux.HandleFunc("DELETE /persons/{id}", h.deletePerson)
-	mux.HandleFunc("GET /projects", h.projectsPage)
-	mux.HandleFunc("GET /projects/new", h.projectNewPage)
-	mux.HandleFunc("GET /projects/{id}/edit", h.projectEditPage)
-	mux.HandleFunc("POST /projects", h.createProject)
-	mux.HandleFunc("POST /projects/{id}/update", h.updateProject)
-	mux.HandleFunc("PUT /projects/{id}", h.updateProject)
-	mux.HandleFunc("DELETE /projects/{id}", h.deleteProject)
-	mux.HandleFunc("GET /projects/{id}", h.projectDetailPage)
-	mux.HandleFunc("GET /projects/{id}/tasks", h.projectTasksPage)
-	mux.HandleFunc("GET /metadata/types", h.metadataTypesPage)
-	mux.HandleFunc("GET /metadata/types/new", h.metadataTypeNewPage)
-	mux.HandleFunc("GET /metadata/types/{id}/edit", h.metadataTypeEditPage)
-	mux.HandleFunc("POST /metadata/types", h.createMetadataType)
-	mux.HandleFunc("POST /metadata/types/{id}/update", h.updateMetadataType)
-	mux.HandleFunc("PUT /metadata/types/{id}", h.updateMetadataType)
-	mux.HandleFunc("DELETE /metadata/types/{id}", h.deleteMetadataType)
-	mux.HandleFunc("GET /metadata/categories", h.metadataCategoriesPage)
-	mux.HandleFunc("GET /metadata/categories/new", h.metadataCategoryNewPage)
-	mux.HandleFunc("GET /metadata/categories/{id}/edit", h.metadataCategoryEditPage)
-	mux.HandleFunc("POST /metadata/categories", h.createMetadataCategory)
-	mux.HandleFunc("POST /metadata/categories/{id}/update", h.updateMetadataCategory)
-	mux.HandleFunc("PUT /metadata/categories/{id}", h.updateMetadataCategory)
-	mux.HandleFunc("DELETE /metadata/categories/{id}", h.deleteMetadataCategory)
-	mux.HandleFunc("GET /metadata/tags", h.metadataTagsPage)
-	mux.HandleFunc("GET /metadata/tags/new", h.metadataTagNewPage)
-	mux.HandleFunc("GET /metadata/tags/{id}/edit", h.metadataTagEditPage)
-	mux.HandleFunc("POST /metadata/tags", h.createMetadataTag)
-	mux.HandleFunc("POST /metadata/tags/{id}/update", h.updateMetadataTag)
-	mux.HandleFunc("PUT /metadata/tags/{id}", h.updateMetadataTag)
-	mux.HandleFunc("DELETE /metadata/tags/{id}", h.deleteMetadataTag)
-	mux.HandleFunc("GET /healthz", healthz)
-	mux.Handle("GET /static/", staticH)
-
-	return mux, h
+	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -313,7 +258,7 @@ func TestHealthzEndpoint(t *testing.T) {
 }
 
 func TestAppRoutes(t *testing.T) {
-	mux, _ := setupTestMux(t)
+	mux := setupTestMux(t)
 
 	tests := []struct {
 		name           string
@@ -373,7 +318,7 @@ func TestAppRoutes(t *testing.T) {
 }
 
 func TestUpdateAndDeleteEndpoints(t *testing.T) {
-	mux, _ := setupTestMux(t)
+	mux := setupTestMux(t)
 
 	// Update Task Form & JSON
 	req := httptest.NewRequest("POST", "/tasks/1/update", strings.NewReader("title=UpdatedTask"))
