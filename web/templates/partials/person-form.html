@@ -1,11 +1,11 @@
-{{define "user-form"}}
+{{define "person-form"}}
 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
     <div class="mb-4">
-        <h2 class="text-base font-semibold text-slate-900">Nouvel utilisateur</h2>
+        <h2 class="text-base font-semibold text-slate-900">Nouvelle personne</h2>
         <p class="mt-1 text-sm text-slate-500">Créer une fiche complète pour l'administration.</p>
     </div>
 
-    <form class="grid gap-4 sm:grid-cols-2" action="/users" method="post">
+    <form class="grid gap-4 sm:grid-cols-2" action="/persons" method="post">
         <div class="space-y-2">
             <label class="text-sm font-medium text-slate-700" for="first_name">Prénom</label>
             <input id="first_name" name="first_name" type="text" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
@@ -56,11 +56,12 @@
         </div>
         <div class="sm:col-span-2 space-y-3">
             <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">
-                Créer l'utilisateur
+                Creer la personne
             </button>
-            <a href="/users" class="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200">Retour à la liste</a>
+            <a href="/persons" class="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200">Retour a la liste</a>
         </div>
     </form>
 </section>
 {{end}}
+
 

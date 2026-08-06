@@ -10,8 +10,8 @@
         <p class="mt-2 text-2xl font-semibold text-slate-900">{{.TaskCount}}</p>
     </article>
     <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
-        <p class="text-xs uppercase tracking-[0.16em] text-slate-500">Utilisateurs</p>
-        <p class="mt-2 text-2xl font-semibold text-slate-900">{{.UserCount}}</p>
+        <p class="text-xs uppercase tracking-[0.16em] text-slate-500">Personnes</p>
+        <p class="mt-2 text-2xl font-semibold text-slate-900">{{.PersonCount}}</p>
     </article>
 </section>
 
@@ -20,9 +20,9 @@
         <h2 class="text-base font-semibold text-slate-900">Accéder aux tâches</h2>
         <p class="mt-1 text-sm text-slate-500">Consulter, ajouter et supprimer les tâches.</p>
     </a>
-    <a href="/users" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft transition hover:border-brand-200 hover:bg-brand-50/50">
-        <h2 class="text-base font-semibold text-slate-900">Accéder aux utilisateurs</h2>
-        <p class="mt-1 text-sm text-slate-500">Gérer les fiches utilisateurs du backoffice.</p>
+    <a href="/persons" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft transition hover:border-brand-200 hover:bg-brand-50/50">
+        <h2 class="text-base font-semibold text-slate-900">Acceder aux personnes</h2>
+        <p class="mt-1 text-sm text-slate-500">Gerer les fiches personnes du backoffice.</p>
     </a>
 </section>
 {{else if eq .Page "tasks"}}
@@ -51,31 +51,31 @@
     </div>
     {{template "task-edit-form" .}}
 </section>
-{{else if eq .Page "users"}}
+{{else if eq .Page "persons"}}
 <section class="space-y-4">
     <div class="flex items-center justify-between gap-3">
         <div>
-            <h2 class="text-lg font-semibold text-slate-900">Liste des utilisateurs</h2>
-            <p class="text-sm text-slate-500">Consultez les utilisateurs et gérez leurs fiches.</p>
+            <h2 class="text-lg font-semibold text-slate-900">Liste des personnes</h2>
+            <p class="text-sm text-slate-500">Consultez les personnes et gerez leurs fiches.</p>
         </div>
-        <a href="/users/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">Ajouter un utilisateur</a>
+        <a href="/persons/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">Ajouter une personne</a>
     </div>
-    {{template "user-list" .}}
+    {{template "person-list" .}}
 </section>
-{{else if eq .Page "users-new"}}
+{{else if eq .Page "persons-new"}}
 <section class="space-y-4">
     <div>
-        <h2 class="text-lg font-semibold text-slate-900">Ajouter un utilisateur</h2>
-        <p class="text-sm text-slate-500">Le formulaire renvoie vers la liste après validation.</p>
+        <h2 class="text-lg font-semibold text-slate-900">Ajouter une personne</h2>
+        <p class="text-sm text-slate-500">Le formulaire renvoie vers la liste apres validation.</p>
     </div>
-    {{template "user-form" .}}
+    {{template "person-form" .}}
 </section>
-{{else if eq .Page "users-edit"}}
+{{else if eq .Page "persons-edit"}}
 <section class="space-y-4">
     <div>
-        <h2 class="text-lg font-semibold text-slate-900">Modifier l'utilisateur</h2>
+        <h2 class="text-lg font-semibold text-slate-900">Modifier la personne</h2>
     </div>
-    {{template "user-edit-form" .}}
+    {{template "person-edit-form" .}}
 </section>
 {{else if eq .Page "projects"}}
 <section class="space-y-4">
@@ -133,7 +133,7 @@
     <div class="flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Types génériques</h2>
-            <p class="text-sm text-slate-500">Types applicables à plusieurs entités (tasks, projects, users...).</p>
+            <p class="text-sm text-slate-500">Types applicables a plusieurs entites (tasks, projects, persons...).</p>
         </div>
         <a href="/metadata/types/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">Ajouter un type</a>
     </div>

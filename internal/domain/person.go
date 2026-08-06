@@ -6,9 +6,9 @@ import (
 	"time"
 )
 
-var ErrInvalidUserInput = errors.New("user input is incomplete")
+var ErrInvalidPersonInput = errors.New("person input is incomplete")
 
-type User struct {
+type Person struct {
 	ID               int64
 	FirstName        string
 	LastName         string
@@ -26,11 +26,11 @@ type User struct {
 	UpdatedAt        time.Time
 }
 
-// UserRepository est le contrat que toute implémentation de persistance doit respecter.
-type UserRepository interface {
-	List(context.Context) ([]User, error)
-	Create(context.Context, User) (User, error)
-	FindByID(context.Context, int64) (User, error)
-	Update(context.Context, User) (User, error)
+// PersonRepository est le contrat que toute implémentation de persistance doit respecter.
+type PersonRepository interface {
+	List(context.Context) ([]Person, error)
+	Create(context.Context, Person) (Person, error)
+	FindByID(context.Context, int64) (Person, error)
+	Update(context.Context, Person) (Person, error)
 	Delete(context.Context, int64) error
 }

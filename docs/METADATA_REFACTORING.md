@@ -2,7 +2,7 @@
 
 ## 🎯 Objectif
 
-Remplacer les entités de métadonnées spécifiques aux projets (`ProjectType`, `ProjectCategory`, `ProjectTag`) par des entités **génériques et réutilisables** applicables à toute entité du système (tasks, projects, users, et futures entités).
+Remplacer les entites de metadonnees specifiques aux projets (`ProjectType`, `ProjectCategory`, `ProjectTag`) par des entites **generiques et reutilisables** applicables a toute entite du systeme (tasks, projects, persons, et futures entites).
 
 ## 📋 Résumé des changements
 
@@ -32,7 +32,7 @@ type MetadataType struct {
     ID                    int64
     Name                  string
     Description           string
-    ApplicableEntityTypes string // "tasks,projects" ou "users,projects,tasks"
+    ApplicableEntityTypes string // "tasks,projects" ou "persons,projects,tasks"
     CreatedAt             time.Time
     UpdatedAt             time.Time
 }
@@ -68,7 +68,7 @@ type MetadataTag struct {
 Association générique unique pour TOUTES les entités et TOUS les types de métadonnées.
 ```go
 type EntityMetadataAssociation struct {
-    EntityType string // "task", "project", "user", "document", etc.
+    EntityType string // "task", "project", "person", "document", etc.
     EntityID   int64
     TagID      int64
     TypeID     int64
@@ -94,7 +94,7 @@ entity_tag_associations  -- (entity_type, entity_id, tag_id) pour toute entité
 ```sql
 projects               -- Utilise now metadata_types et metadata_categories
 tasks                  -- Utilise now metadata_types et metadata_categories
-users                  -- Peut utiliser les métadonnées génériques
+persons                -- Peut utiliser les metadonnees generiques
 ```
 
 ### Tables supprimées
@@ -178,7 +178,7 @@ created, _ := metadataTypeService.Create(ctx, metadataType)
 tag := domain.MetadataTag{
     Name: "urgent",
     Description: "High priority",
-    ApplicableEntityTypes: "tasks,projects,users,documents", // Extensible !
+    ApplicableEntityTypes: "tasks,projects,persons,documents", // Extensible !
 }
 created, _ := metadataTagService.Create(ctx, tag)
 ```
@@ -195,9 +195,9 @@ err := metadataTagService.AddTagToEntity(ctx, "task", taskID, tagID)
 err := metadataTagService.AddTagToEntity(ctx, "project", projectID, tagID)
 ```
 
-### Ajouter un tag à un utilisateur (nouveau cas d'usage !)
+### Ajouter un tag a une personne (nouveau cas d'usage !)
 ```go
-err := metadataTagService.AddTagToEntity(ctx, "user", userID, tagID)
+err := metadataTagService.AddTagToEntity(ctx, "person", personID, tagID)
 ```
 
 ### Récupérer les tags d'une entité
@@ -208,8 +208,8 @@ tags, _ := metadataTagService.FindEntityTags(ctx, "task", taskID)
 // Pour un projet
 tags, _ := metadataTagService.FindEntityTags(ctx, "project", projectID)
 
-// Pour un utilisateur
-tags, _ := metadataTagService.FindEntityTags(ctx, "user", userID)
+// Pour une personne
+tags, _ := metadataTagService.FindEntityTags(ctx, "person", personID)
 ```
 
 ### Trouver toutes les tâches avec un tag spécifique
@@ -260,14 +260,14 @@ db/migrations/001_init.sql
 
 ### 1. Appliquer des métadonnées aux utilisateurs
 ```go
-// Créer un tag "admin" applicable à users
+// Creer un tag "admin" applicable a persons
 tag := domain.MetadataTag{
     Name: "admin",
-    ApplicableEntityTypes: "users",
+    ApplicableEntityTypes: "persons",
 }
 
-// Associer à un utilisateur
-metadataTagService.AddTagToEntity(ctx, "user", userID, adminTagID)
+// Associer a une personne
+metadataTagService.AddTagToEntity(ctx, "person", personID, adminTagID)
 ```
 
 ### 2. Ajouter des entités futures sans modifier le système
@@ -319,7 +319,7 @@ Domain Layer
 ├── EntityMetadataAssociation (générique)
 ├── Project (spécifique)
 ├── Task (spécifique)
-└── User (spécifique)
+└── Person (specifique)
         ↓
 Database Layer
 ├── metadata_types
@@ -328,7 +328,7 @@ Database Layer
 ├── entity_tag_associations
 ├── projects
 ├── tasks
-└── users
+└── persons
         ↓
 Service Layer
 ├── MetadataTypeService (générique)
@@ -336,7 +336,7 @@ Service Layer
 ├── MetadataTagService (générique)
 ├── ProjectService
 ├── TaskService
-└── UserService
+└── PersonService
 ```
 
 ## 🎉 Conclusion

@@ -287,7 +287,9 @@ func TestMetadataTypeService_AllMethods(t *testing.T) {
 		}
 
 		svcErr := NewMetadataTypeService(metadataTypeRepoSvcMock{
-			updateFn: func(ctx context.Context, mt domain.MetadataType) (domain.MetadataType, error) { return domain.MetadataType{}, dummyErr },
+			updateFn: func(ctx context.Context, mt domain.MetadataType) (domain.MetadataType, error) {
+				return domain.MetadataType{}, dummyErr
+			},
 			deleteFn: func(ctx context.Context, id int64) error { return dummyErr },
 		})
 		if _, err := svcErr.Update(context.Background(), domain.MetadataType{}); err == nil || !strings.Contains(err.Error(), "metadata type service update") {
@@ -332,7 +334,7 @@ func TestMetadataCategoryService_AllMethods(t *testing.T) {
 				return []domain.MetadataCategory{{ID: 2, ApplicableEntityTypes: e}}, nil
 			},
 		})
-		res, err := svc.ListForEntity(context.Background(), "user")
+		res, err := svc.ListForEntity(context.Background(), "person")
 		if err != nil || len(res) != 1 {
 			t.Fatalf("unexpected result: %#v, err: %v", res, err)
 		}
@@ -342,7 +344,7 @@ func TestMetadataCategoryService_AllMethods(t *testing.T) {
 				return nil, dummyErr
 			},
 		})
-		_, err = svcErr.ListForEntity(context.Background(), "user")
+		_, err = svcErr.ListForEntity(context.Background(), "person")
 		if err == nil || !strings.Contains(err.Error(), "metadata category service list for entity") {
 			t.Fatalf("expected wrapped error, got: %v", err)
 		}
@@ -473,7 +475,9 @@ func TestMetadataTagService_AllMethods(t *testing.T) {
 		}
 
 		svcErr := NewMetadataTagService(metadataTagRepoSvcMock{
-			createFn:   func(ctx context.Context, tag domain.MetadataTag) (domain.MetadataTag, error) { return domain.MetadataTag{}, dummyErr },
+			createFn: func(ctx context.Context, tag domain.MetadataTag) (domain.MetadataTag, error) {
+				return domain.MetadataTag{}, dummyErr
+			},
 			findByIDFn: func(ctx context.Context, id int64) (domain.MetadataTag, error) { return domain.MetadataTag{}, dummyErr },
 		})
 		if _, err := svcErr.Create(context.Background(), domain.MetadataTag{}); err == nil || !strings.Contains(err.Error(), "metadata tag service create") {
@@ -486,8 +490,8 @@ func TestMetadataTagService_AllMethods(t *testing.T) {
 
 	t.Run("Delete & Tag Operations", func(t *testing.T) {
 		svc := NewMetadataTagService(metadataTagRepoSvcMock{
-			deleteFn: func(ctx context.Context, id int64) error { return nil },
-			addTagToEntityFn: func(ctx context.Context, e string, eid, tagID int64) error { return nil },
+			deleteFn:              func(ctx context.Context, id int64) error { return nil },
+			addTagToEntityFn:      func(ctx context.Context, e string, eid, tagID int64) error { return nil },
 			removeTagFromEntityFn: func(ctx context.Context, e string, eid, tagID int64) error { return nil },
 			findEntityTagsFn: func(ctx context.Context, e string, eid int64) ([]domain.MetadataTag, error) {
 				return []domain.MetadataTag{{ID: 99}}, nil
@@ -509,10 +513,10 @@ func TestMetadataTagService_AllMethods(t *testing.T) {
 		}
 
 		svcErr := NewMetadataTagService(metadataTagRepoSvcMock{
-			deleteFn: func(ctx context.Context, id int64) error { return dummyErr },
-			addTagToEntityFn: func(ctx context.Context, e string, eid, tagID int64) error { return dummyErr },
+			deleteFn:              func(ctx context.Context, id int64) error { return dummyErr },
+			addTagToEntityFn:      func(ctx context.Context, e string, eid, tagID int64) error { return dummyErr },
 			removeTagFromEntityFn: func(ctx context.Context, e string, eid, tagID int64) error { return dummyErr },
-			findEntityTagsFn: func(ctx context.Context, e string, eid int64) ([]domain.MetadataTag, error) { return nil, dummyErr },
+			findEntityTagsFn:      func(ctx context.Context, e string, eid int64) ([]domain.MetadataTag, error) { return nil, dummyErr },
 			findEntitiesWithTagFn: func(ctx context.Context, e string, tagID int64) ([]int64, error) { return nil, dummyErr },
 		})
 		if err := svcErr.Delete(context.Background(), 1); err == nil || !strings.Contains(err.Error(), "metadata tag service delete") {

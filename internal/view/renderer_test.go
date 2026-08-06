@@ -14,10 +14,10 @@ func TestRenderer(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	err = r.Render(w, "home", struct {
-		Title     string
-		Page      string
-		TaskCount int
-		UserCount int
+		Title       string
+		Page        string
+		TaskCount   int
+		PersonCount int
 	}{
 		Title: "Test Title",
 		Page:  "dashboard",

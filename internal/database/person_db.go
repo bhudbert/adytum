@@ -9,13 +9,13 @@ import (
 	"adytum/internal/domain"
 )
 
-type userRepository struct {
+type personRepository struct {
 	db *sql.DB
 }
 
-func ensureUserSchema(ctx context.Context, db *sql.DB) error {
+func ensurePersonSchema(ctx context.Context, db *sql.DB) error {
 	const schema = `
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS persons (
     id BIGSERIAL PRIMARY KEY,
 	first_name TEXT NOT NULL,
 	last_name TEXT NOT NULL,
@@ -34,11 +34,11 @@ CREATE TABLE IF NOT EXISTS users (
 );
 `
 	if _, err := db.ExecContext(ctx, schema); err != nil {
-		return fmt.Errorf("ensure users schema: %w", err)
+		return fmt.Errorf("ensure persons schema: %w", err)
 	}
 
 	const migrate = `
-ALTER TABLE users
+ALTER TABLE persons
 	ADD COLUMN IF NOT EXISTS first_name TEXT,
 	ADD COLUMN IF NOT EXISTS last_name TEXT,
 	ADD COLUMN IF NOT EXISTS nickname TEXT,
@@ -55,28 +55,28 @@ ALTER TABLE users
 `
 
 	if _, err := db.ExecContext(ctx, migrate); err != nil {
-		return fmt.Errorf("migrate users schema: %w", err)
+		return fmt.Errorf("migrate persons schema: %w", err)
 	}
 	return nil
 }
 
-func (r *userRepository) List(ctx context.Context) ([]domain.User, error) {
+func (r *personRepository) List(ctx context.Context) ([]domain.Person, error) {
 	const query = `
 SELECT id, first_name, last_name, nickname, birth_date, email, tel,
        adress_first_line, adress_second_line, zip_code, city, country, password,
        created_at, updated_at
-FROM users
+FROM persons
 ORDER BY created_at DESC, id DESC;
 `
 	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
+		return nil, fmt.Errorf("list persons: %w", err)
 	}
 	defer rows.Close()
 
-	items := make([]domain.User, 0)
+	items := make([]domain.Person, 0)
 	for rows.Next() {
-		var item domain.User
+		var item domain.Person
 		if err := rows.Scan(
 			&item.ID,
 			&item.FirstName,
@@ -94,19 +94,19 @@ ORDER BY created_at DESC, id DESC;
 			&item.CreatedAt,
 			&item.UpdatedAt,
 		); err != nil {
-			return nil, fmt.Errorf("scan user: %w", err)
+			return nil, fmt.Errorf("scan person: %w", err)
 		}
 		items = append(items, item)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate users: %w", err)
+		return nil, fmt.Errorf("iterate persons: %w", err)
 	}
 
 	return items, nil
 }
 
-func (r *userRepository) Create(ctx context.Context, input domain.User) (domain.User, error) {
+func (r *personRepository) Create(ctx context.Context, input domain.Person) (domain.Person, error) {
 	input.FirstName = strings.TrimSpace(input.FirstName)
 	input.LastName = strings.TrimSpace(input.LastName)
 	input.NickName = strings.TrimSpace(input.NickName)
@@ -120,20 +120,20 @@ func (r *userRepository) Create(ctx context.Context, input domain.User) (domain.
 	input.Password = strings.TrimSpace(input.Password)
 
 	if input.FirstName == "" {
-		return domain.User{}, domain.ErrInvalidUserInput
+		return domain.Person{}, domain.ErrInvalidPersonInput
 	}
 	if input.LastName == "" || input.NickName == "" || input.BirthDate.IsZero() {
-		return domain.User{}, domain.ErrInvalidUserInput
+		return domain.Person{}, domain.ErrInvalidPersonInput
 	}
 	if input.Email == "" {
-		return domain.User{}, domain.ErrInvalidUserInput
+		return domain.Person{}, domain.ErrInvalidPersonInput
 	}
 	if input.Tel == "" || input.AdressFirstLine == "" || input.ZipCode == "" || input.City == "" || input.Country == "" || input.Password == "" {
-		return domain.User{}, domain.ErrInvalidUserInput
+		return domain.Person{}, domain.ErrInvalidPersonInput
 	}
 
 	const query = `
-INSERT INTO users (
+INSERT INTO persons (
     first_name, last_name, nickname, birth_date, email, tel,
     adress_first_line, adress_second_line, zip_code, city, country, password
 )
@@ -142,7 +142,7 @@ RETURNING id, first_name, last_name, nickname, birth_date, email, tel,
           adress_first_line, adress_second_line, zip_code, city, country, password,
           created_at, updated_at;
 `
-	var item domain.User
+	var item domain.Person
 	if err := r.db.QueryRowContext(
 		ctx,
 		query,
@@ -175,21 +175,21 @@ RETURNING id, first_name, last_name, nickname, birth_date, email, tel,
 		&item.CreatedAt,
 		&item.UpdatedAt,
 	); err != nil {
-		return domain.User{}, fmt.Errorf("create user: %w", err)
+		return domain.Person{}, fmt.Errorf("create person: %w", err)
 	}
 
 	return item, nil
 }
 
-func (r *userRepository) FindByID(ctx context.Context, id int64) (domain.User, error) {
+func (r *personRepository) FindByID(ctx context.Context, id int64) (domain.Person, error) {
 	const query = `
 SELECT id, first_name, last_name, nickname, birth_date, email, tel,
        adress_first_line, adress_second_line, zip_code, city, country, password,
        created_at, updated_at
-FROM users
+FROM persons
 WHERE id = $1;
 `
-	var item domain.User
+	var item domain.Person
 	if err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&item.ID,
 		&item.FirstName,
@@ -207,13 +207,13 @@ WHERE id = $1;
 		&item.CreatedAt,
 		&item.UpdatedAt,
 	); err != nil {
-		return domain.User{}, fmt.Errorf("find user by id: %w", err)
+		return domain.Person{}, fmt.Errorf("find person by id: %w", err)
 	}
 
 	return item, nil
 }
 
-func (r *userRepository) Update(ctx context.Context, input domain.User) (domain.User, error) {
+func (r *personRepository) Update(ctx context.Context, input domain.Person) (domain.Person, error) {
 	input.FirstName = strings.TrimSpace(input.FirstName)
 	input.LastName = strings.TrimSpace(input.LastName)
 	input.NickName = strings.TrimSpace(input.NickName)
@@ -227,11 +227,11 @@ func (r *userRepository) Update(ctx context.Context, input domain.User) (domain.
 	input.Password = strings.TrimSpace(input.Password)
 
 	if input.ID == 0 || input.FirstName == "" || input.LastName == "" || input.NickName == "" || input.BirthDate.IsZero() || input.Email == "" || input.Tel == "" || input.AdressFirstLine == "" || input.ZipCode == "" || input.City == "" || input.Country == "" || input.Password == "" {
-		return domain.User{}, domain.ErrInvalidUserInput
+		return domain.Person{}, domain.ErrInvalidPersonInput
 	}
 
 	const query = `
-UPDATE users
+UPDATE persons
 SET first_name = $1,
     last_name = $2,
     nickname = $3,
@@ -250,7 +250,7 @@ RETURNING id, first_name, last_name, nickname, birth_date, email, tel,
           adress_first_line, adress_second_line, zip_code, city, country, password,
           created_at, updated_at;
 `
-	var item domain.User
+	var item domain.Person
 	if err := r.db.QueryRowContext(
 		ctx,
 		query,
@@ -285,25 +285,25 @@ RETURNING id, first_name, last_name, nickname, birth_date, email, tel,
 		&item.UpdatedAt,
 	); err != nil {
 		if err == sql.ErrNoRows {
-			return domain.User{}, err
+			return domain.Person{}, err
 		}
-		return domain.User{}, fmt.Errorf("update user: %w", err)
+		return domain.Person{}, fmt.Errorf("update person: %w", err)
 	}
 
 	return item, nil
 }
 
-func (r *userRepository) Delete(ctx context.Context, id int64) error {
-	const query = `DELETE FROM users WHERE id = $1;`
+func (r *personRepository) Delete(ctx context.Context, id int64) error {
+	const query = `DELETE FROM persons WHERE id = $1;`
 
 	result, err := r.db.ExecContext(ctx, query, id)
 	if err != nil {
-		return fmt.Errorf("delete user: %w", err)
+		return fmt.Errorf("delete person: %w", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("count deleted user rows: %w", err)
+		return fmt.Errorf("count deleted person rows: %w", err)
 	}
 	if rowsAffected == 0 {
 		return sql.ErrNoRows

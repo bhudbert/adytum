@@ -157,7 +157,7 @@ Le handler dans `internal/app/app.go` inclut maintenant tous les services :
 ```go
 type handler struct {
     tasks             *services.TaskService
-    users             *services.UserService
+    persons           *services.PersonService
     projects          *services.ProjectService
     projectTypes      *services.ProjectTypeService
     projectCategories *services.ProjectCategoryService

@@ -7,9 +7,9 @@ Base de projet Go hybride avec rendu HTML via HTMX, une interface Tailwind et pe
 - `cmd/web` : point d'entrée de l'application web
 - `internal/app` : bootstrap HTTP, routes et orchestration
 - `internal/config` : chargement de la configuration d'environnement
-- `internal/domain` : entités métier et interfaces de repository (`task.go`, `user.go`)
-- `internal/database` : implémentations PostgreSQL des repositories (`client.go`, `task_db.go`, `user_db.go`)
-- `internal/services` : couche service orchestrant la logique métier (`task_service.go`, `user_service.go`)
+- `internal/domain` : entités métier et interfaces de repository (`task.go`, `person.go`)
+- `internal/database` : implémentations PostgreSQL des repositories (`client.go`, `task_db.go`, `person_db.go`)
+- `internal/services` : couche service orchestrant la logique métier (`task_service.go`, `person_service.go`)
 - `internal/view` : chargement des templates et chemins utiles
 - `web/templates` : templates HTML
 - `web/static` : assets statiques éventuels
@@ -74,5 +74,5 @@ L'application utilise le package `godotenv` pour charger `.env` en développemen
 
 L’interface utilise Tailwind via le CDN dans `web/templates/layout.html`, donc aucun pipeline front n’est requis pour démarrer le projet.
 
-Le schéma des tables `tasks` et `users` est créé automatiquement au démarrage. Le fichier `db/migrations/001_init.sql` sert de référence conventionnelle et peut être repris par un outil de migration si vous en ajoutez un plus tard.
+Le schéma des tables `tasks` et `persons` est créé automatiquement au démarrage. Le fichier `db/migrations/001_init.sql` sert de référence conventionnelle et peut être repris par un outil de migration si vous en ajoutez un plus tard.
 

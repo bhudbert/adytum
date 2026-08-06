@@ -15,13 +15,13 @@ import (
 type Client struct {
 	db *sql.DB
 
-	Tasks                 domain.TaskRepository
-	Users                 domain.UserRepository
-	Projects              domain.ProjectRepository
-	MetadataTypes         domain.MetadataTypeRepository
-	MetadataCategories    domain.MetadataCategoryRepository
-	MetadataTags          domain.MetadataTagRepository
-	EntityMetadataAssoc   domain.EntityMetadataAssociationRepository
+	Tasks               domain.TaskRepository
+	Persons             domain.PersonRepository
+	Projects            domain.ProjectRepository
+	MetadataTypes       domain.MetadataTypeRepository
+	MetadataCategories  domain.MetadataCategoryRepository
+	MetadataTags        domain.MetadataTagRepository
+	EntityMetadataAssoc domain.EntityMetadataAssociationRepository
 }
 
 func NewClient(ctx context.Context, dsn string) (*Client, error) {
@@ -41,7 +41,7 @@ func NewClient(ctx context.Context, dsn string) (*Client, error) {
 
 	client := &Client{db: db}
 	client.Tasks = &taskRepository{db: db}
-	client.Users = &userRepository{db: db}
+	client.Persons = &personRepository{db: db}
 	client.Projects = &projectRepository{db: db}
 	client.MetadataTypes = &metadataTypeRepository{db: db}
 	client.MetadataCategories = &metadataCategoryRepository{db: db}
@@ -78,9 +78,8 @@ func (c *Client) migrate(ctx context.Context) error {
 	if err := ensureTaskSchema(ctx, c.db); err != nil {
 		return err
 	}
-	if err := ensureUserSchema(ctx, c.db); err != nil {
+	if err := ensurePersonSchema(ctx, c.db); err != nil {
 		return err
 	}
 	return nil
 }
-

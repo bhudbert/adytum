@@ -8,7 +8,7 @@ title Diagramme Entité-Association - Adytum
 hide empty members
 
 ' Définition des entités et de leurs attributs
-entity "users" as users {
+entity "persons" as persons {
   + id: bigint {PK}
   --
   first_name: text

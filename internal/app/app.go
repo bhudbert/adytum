@@ -28,7 +28,7 @@ type pageData struct {
 	Page  string
 
 	Tasks              []domain.Task
-	Users              []domain.User
+	Persons            []domain.Person
 	Projects           []domain.Project
 	MetadataTypes      []domain.MetadataType
 	MetadataCategories []domain.MetadataCategory
@@ -36,18 +36,18 @@ type pageData struct {
 	Project            domain.Project
 	ProjectTags        []domain.MetadataTag
 	Task               domain.Task
-	User               domain.User
+	Person             domain.Person
 	MetadataType       domain.MetadataType
 	MetadataCategory   domain.MetadataCategory
 	MetadataTag        domain.MetadataTag
 
-	TaskCount int
-	UserCount int
+	TaskCount   int
+	PersonCount int
 }
 
 type handler struct {
 	tasks              *services.TaskService
-	users              *services.UserService
+	persons            *services.PersonService
 	projects           *services.ProjectService
 	metadataTypes      *services.MetadataTypeService
 	metadataCategories *services.MetadataCategoryService
@@ -71,7 +71,7 @@ func Run() error {
 	defer storeClient.Close()
 
 	taskService := services.NewTaskService(storeClient.Tasks)
-	userService := services.NewUserService(storeClient.Users)
+	personService := services.NewPersonService(storeClient.Persons)
 	projectService := services.NewProjectService(storeClient.Projects)
 	metadataTypeService := services.NewMetadataTypeService(storeClient.MetadataTypes)
 	metadataCategoryService := services.NewMetadataCategoryService(storeClient.MetadataCategories)
@@ -89,7 +89,7 @@ func Run() error {
 
 	h := &handler{
 		tasks:              taskService,
-		users:              userService,
+		persons:            personService,
 		projects:           projectService,
 		metadataTypes:      metadataTypeService,
 		metadataCategories: metadataCategoryService,
@@ -105,13 +105,13 @@ func Run() error {
 	mux.HandleFunc("POST /tasks/{id}/update", h.updateTask)
 	mux.HandleFunc("PUT /tasks/{id}", h.updateTask)
 	mux.HandleFunc("DELETE /tasks/{id}", h.deleteTask)
-	mux.HandleFunc("GET /users", h.usersPage)
-	mux.HandleFunc("GET /users/new", h.userNewPage)
-	mux.HandleFunc("GET /users/{id}/edit", h.userEditPage)
-	mux.HandleFunc("POST /users", h.createUser)
-	mux.HandleFunc("POST /users/{id}/update", h.updateUser)
-	mux.HandleFunc("PUT /users/{id}", h.updateUser)
-	mux.HandleFunc("DELETE /users/{id}", h.deleteUser)
+	mux.HandleFunc("GET /persons", h.personsPage)
+	mux.HandleFunc("GET /persons/new", h.personNewPage)
+	mux.HandleFunc("GET /persons/{id}/edit", h.personEditPage)
+	mux.HandleFunc("POST /persons", h.createPerson)
+	mux.HandleFunc("POST /persons/{id}/update", h.updatePerson)
+	mux.HandleFunc("PUT /persons/{id}", h.updatePerson)
+	mux.HandleFunc("DELETE /persons/{id}", h.deletePerson)
 	mux.HandleFunc("GET /projects", h.projectsPage)
 	mux.HandleFunc("GET /projects/new", h.projectNewPage)
 	mux.HandleFunc("GET /projects/{id}/edit", h.projectEditPage)
@@ -201,18 +201,18 @@ func (h *handler) dashboardPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	users, err := h.users.List(r.Context())
+	persons, err := h.persons.List(r.Context())
 	if err != nil {
-		slog.ErrorContext(r.Context(), "dashboardPage: list users", "error", err)
-		http.Error(w, "unable to load users", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "dashboardPage: list persons", "error", err)
+		http.Error(w, "unable to load persons", http.StatusInternalServerError)
 		return
 	}
 
 	if err := h.renderer.Render(w, "home", pageData{
-		Title:     "Adytum",
-		Page:      "dashboard",
-		TaskCount: len(tasks),
-		UserCount: len(users),
+		Title:       "Adytum",
+		Page:        "dashboard",
+		TaskCount:   len(tasks),
+		PersonCount: len(persons),
 	}); err != nil {
 		slog.ErrorContext(r.Context(), "dashboardPage: render", "error", err)
 		http.Error(w, "unable to render page", http.StatusInternalServerError)
@@ -377,61 +377,61 @@ func (h *handler) deleteTask(w http.ResponseWriter, r *http.Request) {
 	h.renderTaskList(w, r)
 }
 
-func (h *handler) usersPage(w http.ResponseWriter, r *http.Request) {
-	users, err := h.users.List(r.Context())
+func (h *handler) personsPage(w http.ResponseWriter, r *http.Request) {
+	persons, err := h.persons.List(r.Context())
 	if err != nil {
-		slog.ErrorContext(r.Context(), "usersPage: list users", "error", err)
-		http.Error(w, "unable to load users", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "personsPage: list persons", "error", err)
+		http.Error(w, "unable to load persons", http.StatusInternalServerError)
 		return
 	}
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "users", Users: users}); err != nil {
-		slog.ErrorContext(r.Context(), "usersPage: render", "error", err)
-		http.Error(w, "unable to render users page", http.StatusInternalServerError)
+	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons", Persons: persons}); err != nil {
+		slog.ErrorContext(r.Context(), "personsPage: render", "error", err)
+		http.Error(w, "unable to render persons page", http.StatusInternalServerError)
 	}
 }
 
-func (h *handler) userNewPage(w http.ResponseWriter, r *http.Request) {
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "users-new"}); err != nil {
-		slog.ErrorContext(r.Context(), "userNewPage: render", "error", err)
-		http.Error(w, "unable to render user form", http.StatusInternalServerError)
+func (h *handler) personNewPage(w http.ResponseWriter, r *http.Request) {
+	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons-new"}); err != nil {
+		slog.ErrorContext(r.Context(), "personNewPage: render", "error", err)
+		http.Error(w, "unable to render person form", http.StatusInternalServerError)
 	}
 }
 
-func (h *handler) userEditPage(w http.ResponseWriter, r *http.Request) {
+func (h *handler) personEditPage(w http.ResponseWriter, r *http.Request) {
 	id, err := parsePathID(r)
 	if err != nil {
-		http.Error(w, "invalid user identifier", http.StatusBadRequest)
+		http.Error(w, "invalid person identifier", http.StatusBadRequest)
 		return
 	}
-	user, err := h.users.FindByID(r.Context(), id)
+	person, err := h.persons.FindByID(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		http.Error(w, "unable to load user", http.StatusInternalServerError)
+		http.Error(w, "unable to load person", http.StatusInternalServerError)
 		return
 	}
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "users-edit", User: user}); err != nil {
-		http.Error(w, "unable to render user form", http.StatusInternalServerError)
+	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons-edit", Person: person}); err != nil {
+		http.Error(w, "unable to render person form", http.StatusInternalServerError)
 	}
 }
 
-func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
+func (h *handler) createPerson(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		slog.WarnContext(r.Context(), "createUser: parse form", "error", err)
+		slog.WarnContext(r.Context(), "createPerson: parse form", "error", err)
 		http.Error(w, "invalid form payload", http.StatusBadRequest)
 		return
 	}
 
 	birthDate, err := time.Parse("2006-01-02", r.FormValue("birth_date"))
 	if err != nil {
-		slog.WarnContext(r.Context(), "createUser: parse birth_date", "value", r.FormValue("birth_date"), "error", err)
+		slog.WarnContext(r.Context(), "createPerson: parse birth_date", "value", r.FormValue("birth_date"), "error", err)
 		http.Error(w, "invalid birth date", http.StatusBadRequest)
 		return
 	}
 
-	_, err = h.users.Create(r.Context(), domain.User{
+	_, err = h.persons.Create(r.Context(), domain.Person{
 		FirstName:        r.FormValue("first_name"),
 		LastName:         r.FormValue("last_name"),
 		NickName:         r.FormValue("nick_name"),
@@ -446,26 +446,26 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 		Password:         r.FormValue("password"),
 	})
 	if err != nil {
-		if errors.Is(err, domain.ErrInvalidUserInput) {
-			http.Error(w, "user input is incomplete", http.StatusUnprocessableEntity)
+		if errors.Is(err, domain.ErrInvalidPersonInput) {
+			http.Error(w, "person input is incomplete", http.StatusUnprocessableEntity)
 			return
 		}
-		slog.ErrorContext(r.Context(), "createUser: create", "error", err)
-		http.Error(w, "unable to create user", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "createPerson: create", "error", err)
+		http.Error(w, "unable to create person", http.StatusInternalServerError)
 		return
 	}
 
-	http.Redirect(w, r, "/users", http.StatusSeeOther)
+	http.Redirect(w, r, "/persons", http.StatusSeeOther)
 }
 
-func (h *handler) updateUser(w http.ResponseWriter, r *http.Request) {
+func (h *handler) updatePerson(w http.ResponseWriter, r *http.Request) {
 	id, err := parsePathID(r)
 	if err != nil {
-		http.Error(w, "invalid user identifier", http.StatusBadRequest)
+		http.Error(w, "invalid person identifier", http.StatusBadRequest)
 		return
 	}
 
-	var input domain.User
+	var input domain.Person
 	input.ID = id
 
 	if isJSONRequest(r) {
@@ -498,17 +498,17 @@ func (h *handler) updateUser(w http.ResponseWriter, r *http.Request) {
 		input.Password = r.FormValue("password")
 	}
 
-	updated, err := h.users.Update(r.Context(), input)
+	updated, err := h.persons.Update(r.Context(), input)
 	if err != nil {
-		if errors.Is(err, domain.ErrInvalidUserInput) {
-			http.Error(w, "user input is incomplete", http.StatusUnprocessableEntity)
+		if errors.Is(err, domain.ErrInvalidPersonInput) {
+			http.Error(w, "person input is incomplete", http.StatusUnprocessableEntity)
 			return
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		http.Error(w, "unable to update user", http.StatusInternalServerError)
+		http.Error(w, "unable to update person", http.StatusInternalServerError)
 		return
 	}
 
@@ -516,28 +516,28 @@ func (h *handler) updateUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, updated)
 		return
 	}
-	http.Redirect(w, r, "/users", http.StatusSeeOther)
+	http.Redirect(w, r, "/persons", http.StatusSeeOther)
 }
 
-func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
+func (h *handler) deletePerson(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		slog.WarnContext(r.Context(), "deleteUser: parse id", "raw", r.PathValue("id"), "error", err)
-		http.Error(w, "invalid user identifier", http.StatusBadRequest)
+		slog.WarnContext(r.Context(), "deletePerson: parse id", "raw", r.PathValue("id"), "error", err)
+		http.Error(w, "invalid person identifier", http.StatusBadRequest)
 		return
 	}
 
-	if err := h.users.Delete(r.Context(), id); err != nil {
+	if err := h.persons.Delete(r.Context(), id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		slog.ErrorContext(r.Context(), "deleteUser: delete", "id", id, "error", err)
-		http.Error(w, "unable to delete user", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "deletePerson: delete", "id", id, "error", err)
+		http.Error(w, "unable to delete person", http.StatusInternalServerError)
 		return
 	}
 
-	h.renderUserList(w, r)
+	h.renderPersonList(w, r)
 }
 
 func (h *handler) renderTaskList(w http.ResponseWriter, r *http.Request) {
@@ -559,23 +559,23 @@ func (h *handler) renderTaskList(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/tasks", http.StatusSeeOther)
 }
 
-func (h *handler) renderUserList(w http.ResponseWriter, r *http.Request) {
-	users, err := h.users.List(r.Context())
+func (h *handler) renderPersonList(w http.ResponseWriter, r *http.Request) {
+	persons, err := h.persons.List(r.Context())
 	if err != nil {
-		slog.ErrorContext(r.Context(), "renderUserList: list users", "error", err)
-		http.Error(w, "unable to load users", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "renderPersonList: list persons", "error", err)
+		http.Error(w, "unable to load persons", http.StatusInternalServerError)
 		return
 	}
 
 	if isHTMXRequest(r) {
-		if err := h.renderer.Render(w, "user-list", pageData{Title: "Adytum", Page: "users", Users: users}); err != nil {
-			slog.ErrorContext(r.Context(), "renderUserList: render", "error", err)
-			http.Error(w, "unable to render user list", http.StatusInternalServerError)
+		if err := h.renderer.Render(w, "person-list", pageData{Title: "Adytum", Page: "persons", Persons: persons}); err != nil {
+			slog.ErrorContext(r.Context(), "renderPersonList: render", "error", err)
+			http.Error(w, "unable to render person list", http.StatusInternalServerError)
 		}
 		return
 	}
 
-	http.Redirect(w, r, "/users", http.StatusSeeOther)
+	http.Redirect(w, r, "/persons", http.StatusSeeOther)
 }
 
 func isHTMXRequest(r *http.Request) bool {
@@ -678,7 +678,7 @@ func (h *handler) createProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	proj := domain.Project{
-		Name:       r.FormValue("name"),
+		Name:        r.FormValue("name"),
 		Description: r.FormValue("description"),
 	}
 
@@ -1278,4 +1278,3 @@ func (h *handler) renderMetadataTagList(w http.ResponseWriter, r *http.Request) 
 
 	http.Redirect(w, r, "/metadata/tags", http.StatusSeeOther)
 }
-

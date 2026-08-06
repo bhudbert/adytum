@@ -1,4 +1,4 @@
--- Metadata génériques (applicables à toutes les entités : tasks, projects, users, etc.)
+-- Metadata generiques (applicables a toutes les entites : tasks, projects, persons, etc.)
 CREATE TABLE IF NOT EXISTS metadata_types (
     id BIGSERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS persons (
     id BIGSERIAL PRIMARY KEY,
     first_name TEXT NOT NULL,
     last_name TEXT NOT NULL,

@@ -51,36 +51,36 @@ func (m *mockTaskRepo) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-type mockUserRepo struct {
-	users []domain.User
+type mockPersonRepo struct {
+	persons []domain.Person
 }
 
-func (m *mockUserRepo) List(ctx context.Context) ([]domain.User, error) {
-	return m.users, nil
+func (m *mockPersonRepo) List(ctx context.Context) ([]domain.Person, error) {
+	return m.persons, nil
 }
-func (m *mockUserRepo) Create(ctx context.Context, u domain.User) (domain.User, error) {
+func (m *mockPersonRepo) Create(ctx context.Context, u domain.Person) (domain.Person, error) {
 	if u.FirstName == "" {
-		return domain.User{}, domain.ErrInvalidUserInput
+		return domain.Person{}, domain.ErrInvalidPersonInput
 	}
-	u.ID = int64(len(m.users) + 1)
-	m.users = append(m.users, u)
+	u.ID = int64(len(m.persons) + 1)
+	m.persons = append(m.persons, u)
 	return u, nil
 }
-func (m *mockUserRepo) FindByID(ctx context.Context, id int64) (domain.User, error) {
-	for _, u := range m.users {
+func (m *mockPersonRepo) FindByID(ctx context.Context, id int64) (domain.Person, error) {
+	for _, u := range m.persons {
 		if u.ID == id {
 			return u, nil
 		}
 	}
-	return domain.User{}, domain.ErrInvalidUserInput
+	return domain.Person{}, domain.ErrInvalidPersonInput
 }
-func (m *mockUserRepo) Update(ctx context.Context, u domain.User) (domain.User, error) {
+func (m *mockPersonRepo) Update(ctx context.Context, u domain.Person) (domain.Person, error) {
 	if u.FirstName == "" {
-		return domain.User{}, domain.ErrInvalidUserInput
+		return domain.Person{}, domain.ErrInvalidPersonInput
 	}
 	return u, nil
 }
-func (m *mockUserRepo) Delete(ctx context.Context, id int64) error {
+func (m *mockPersonRepo) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
@@ -231,7 +231,7 @@ func setupTestMux(t *testing.T) (*http.ServeMux, *handler) {
 	}
 
 	taskSvc := services.NewTaskService(&mockTaskRepo{tasks: []domain.Task{{ID: 1, Title: "Existing Task"}}})
-	userSvc := services.NewUserService(&mockUserRepo{users: []domain.User{{ID: 1, FirstName: "Alice"}}})
+	personSvc := services.NewPersonService(&mockPersonRepo{persons: []domain.Person{{ID: 1, FirstName: "Alice"}}})
 	projSvc := services.NewProjectService(&mockProjectRepo{projects: []domain.Project{{ID: 1, Name: "Project A"}}})
 	typeSvc := services.NewMetadataTypeService(&mockMetadataTypeRepo{types: []domain.MetadataType{{ID: 1, Name: "Type A"}}})
 	catSvc := services.NewMetadataCategoryService(&mockMetadataCategoryRepo{categories: []domain.MetadataCategory{{ID: 1, Name: "Cat A"}}})
@@ -239,7 +239,7 @@ func setupTestMux(t *testing.T) (*http.ServeMux, *handler) {
 
 	h := &handler{
 		tasks:              taskSvc,
-		users:              userSvc,
+		persons:            personSvc,
 		projects:           projSvc,
 		metadataTypes:      typeSvc,
 		metadataCategories: catSvc,
@@ -256,13 +256,13 @@ func setupTestMux(t *testing.T) (*http.ServeMux, *handler) {
 	mux.HandleFunc("POST /tasks/{id}/update", h.updateTask)
 	mux.HandleFunc("PUT /tasks/{id}", h.updateTask)
 	mux.HandleFunc("DELETE /tasks/{id}", h.deleteTask)
-	mux.HandleFunc("GET /users", h.usersPage)
-	mux.HandleFunc("GET /users/new", h.userNewPage)
-	mux.HandleFunc("GET /users/{id}/edit", h.userEditPage)
-	mux.HandleFunc("POST /users", h.createUser)
-	mux.HandleFunc("POST /users/{id}/update", h.updateUser)
-	mux.HandleFunc("PUT /users/{id}", h.updateUser)
-	mux.HandleFunc("DELETE /users/{id}", h.deleteUser)
+	mux.HandleFunc("GET /persons", h.personsPage)
+	mux.HandleFunc("GET /persons/new", h.personNewPage)
+	mux.HandleFunc("GET /persons/{id}/edit", h.personEditPage)
+	mux.HandleFunc("POST /persons", h.createPerson)
+	mux.HandleFunc("POST /persons/{id}/update", h.updatePerson)
+	mux.HandleFunc("PUT /persons/{id}", h.updatePerson)
+	mux.HandleFunc("DELETE /persons/{id}", h.deletePerson)
 	mux.HandleFunc("GET /projects", h.projectsPage)
 	mux.HandleFunc("GET /projects/new", h.projectNewPage)
 	mux.HandleFunc("GET /projects/{id}/edit", h.projectEditPage)
@@ -329,10 +329,10 @@ func TestAppRoutes(t *testing.T) {
 		{"Edit Task Page", "GET", "/tasks/1/edit", "", "", 200},
 		{"Create Task Valid", "POST", "/tasks", "title=NewTask", "application/x-www-form-urlencoded", 303},
 		{"Create Task Invalid", "POST", "/tasks", "title=", "application/x-www-form-urlencoded", 422},
-		{"Users List", "GET", "/users", "", "", 200},
-		{"New User Page", "GET", "/users/new", "", "", 200},
-		{"Edit User Page", "GET", "/users/1/edit", "", "", 200},
-		{"Create User Invalid", "POST", "/users", "first_name=&birth_date=1990-01-01", "application/x-www-form-urlencoded", 422},
+		{"Persons List", "GET", "/persons", "", "", 200},
+		{"New Person Page", "GET", "/persons/new", "", "", 200},
+		{"Edit Person Page", "GET", "/persons/1/edit", "", "", 200},
+		{"Create Person Invalid", "POST", "/persons", "first_name=&birth_date=1990-01-01", "application/x-www-form-urlencoded", 422},
 		{"Projects List", "GET", "/projects", "", "", 200},
 		{"New Project Page", "GET", "/projects/new", "", "", 200},
 		{"Edit Project Page", "GET", "/projects/1/edit", "", "", 200},
@@ -408,34 +408,34 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 		t.Errorf("deleteTask HTMX expected 200, got %d", wDelHTMX.Code)
 	}
 
-	// Update User JSON & Delete User HTMX
-	userForm := url.Values{}
-	userForm.Set("first_name", "Jane")
-	userForm.Set("last_name", "Doe")
-	userForm.Set("nick_name", "janed")
-	userForm.Set("birth_date", "1992-05-15")
-	userForm.Set("email", "jane@example.com")
-	userForm.Set("tel", "0102030405")
-	userForm.Set("adress_first_line", "Main St")
-	userForm.Set("zip_code", "75000")
-	userForm.Set("city", "Paris")
-	userForm.Set("country", "France")
-	userForm.Set("password", "secret")
+	// Update Person JSON & Delete Person HTMX
+	personForm := url.Values{}
+	personForm.Set("first_name", "Jane")
+	personForm.Set("last_name", "Doe")
+	personForm.Set("nick_name", "janed")
+	personForm.Set("birth_date", "1992-05-15")
+	personForm.Set("email", "jane@example.com")
+	personForm.Set("tel", "0102030405")
+	personForm.Set("adress_first_line", "Main St")
+	personForm.Set("zip_code", "75000")
+	personForm.Set("city", "Paris")
+	personForm.Set("country", "France")
+	personForm.Set("password", "secret")
 
-	reqUserUpd := httptest.NewRequest("POST", "/users/1/update", strings.NewReader(userForm.Encode()))
-	reqUserUpd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	wUserUpd := httptest.NewRecorder()
-	mux.ServeHTTP(wUserUpd, reqUserUpd)
-	if wUserUpd.Code != http.StatusSeeOther {
-		t.Errorf("updateUser form expected 303, got %d", wUserUpd.Code)
+	reqPersonUpd := httptest.NewRequest("POST", "/persons/1/update", strings.NewReader(personForm.Encode()))
+	reqPersonUpd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	wPersonUpd := httptest.NewRecorder()
+	mux.ServeHTTP(wPersonUpd, reqPersonUpd)
+	if wPersonUpd.Code != http.StatusSeeOther {
+		t.Errorf("updatePerson form expected 303, got %d", wPersonUpd.Code)
 	}
 
-	reqUserDel := httptest.NewRequest("DELETE", "/users/1", nil)
-	reqUserDel.Header.Set("HX-Request", "true")
-	wUserDel := httptest.NewRecorder()
-	mux.ServeHTTP(wUserDel, reqUserDel)
-	if wUserDel.Code != http.StatusOK {
-		t.Errorf("deleteUser HTMX expected 200, got %d", wUserDel.Code)
+	reqPersonDel := httptest.NewRequest("DELETE", "/persons/1", nil)
+	reqPersonDel.Header.Set("HX-Request", "true")
+	wPersonDel := httptest.NewRecorder()
+	mux.ServeHTTP(wPersonDel, reqPersonDel)
+	if wPersonDel.Code != http.StatusOK {
+		t.Errorf("deletePerson HTMX expected 200, got %d", wPersonDel.Code)
 	}
 
 	// Update Project Form & Delete Project HTMX

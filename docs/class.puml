@@ -8,7 +8,7 @@ skinparam classAttributeIconSize 0
 hide methods
 hide circle
 
-class User {
+class Person {
   +ID: int64
   +FirstName: string
   +LastName: string
@@ -92,7 +92,7 @@ MetadataTag "1" <-- "0..*" EntityMetadataAssociation : tag_id
 
 note right of EntityMetadataAssociation
   Association polymorphe générique.
-  Cible potentielle: task, project, user, etc.
+  Cible potentielle: task, project, person, etc.
   Pas de FK vers l'entité cible: EntityType + EntityID.
 end note
 

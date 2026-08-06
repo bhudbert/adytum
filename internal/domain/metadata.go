@@ -11,7 +11,7 @@ type MetadataType struct {
 	ID                    int64
 	Name                  string
 	Description           string
-	ApplicableEntityTypes string // "tasks,projects" ou "users,projects,tasks"
+	ApplicableEntityTypes string // "tasks,projects" ou "persons,projects,tasks"
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 }
@@ -22,7 +22,7 @@ type MetadataCategory struct {
 	ID                    int64
 	Name                  string
 	Description           string
-	ApplicableEntityTypes string // "tasks,projects,users"
+	ApplicableEntityTypes string // "tasks,projects,persons"
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 }
@@ -33,15 +33,15 @@ type MetadataTag struct {
 	ID                    int64
 	Name                  string
 	Description           string
-	ApplicableEntityTypes string // "tasks,projects,users"
+	ApplicableEntityTypes string // "tasks,projects,persons"
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 }
 
-// EntityMetadataAssociation lie une entité (task, project, user, etc.) à ses métadonnées.
+// EntityMetadataAssociation lie une entité (task, project, person, etc.) à ses métadonnées.
 // Au lieu d'avoir une table par entité, une table générique suffit.
 type EntityMetadataAssociation struct {
-	EntityType string // "task", "project", "user", "document", etc.
+	EntityType string // "task", "project", "person", "document", etc.
 	EntityID   int64
 	TagID      int64
 	TypeID     int64
@@ -87,9 +87,8 @@ type MetadataTagRepository interface {
 // EntityMetadataAssociationRepository gère les associations entre entités et métadonnées.
 type EntityMetadataAssociationRepository interface {
 	AssignType(context.Context, string, int64, int64) error // entityType, entityID, typeID
-	UnassignType(context.Context, string, int64) error       // entityType, entityID
+	UnassignType(context.Context, string, int64) error      // entityType, entityID
 	AssignCategory(context.Context, string, int64, int64) error
 	UnassignCategory(context.Context, string, int64) error
 	FindByEntity(context.Context, string, int64) ([]EntityMetadataAssociation, error)
 }
-

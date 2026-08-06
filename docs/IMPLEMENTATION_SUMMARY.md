@@ -123,7 +123,7 @@ tasks.category_id       → MetadataCategory (générique)
 ```go
 // CRUD standard
 List(ctx) ([]MetadataTag, error)
-ListForEntity(ctx, "task" | "project" | "user") ([]MetadataTag, error)
+ListForEntity(ctx, "task" | "project" | "person") ([]MetadataTag, error)
 Create(ctx, tag) (MetadataTag, error)
 FindByID(ctx, id) (MetadataTag, error)
 Delete(ctx, id) error
@@ -146,10 +146,10 @@ projectTagService.FindTaskTags(ctx, taskID)
 // Après (générique) ✨
 metadataTagService.AddTagToEntity(ctx, "project", projectID, tagID)
 metadataTagService.AddTagToEntity(ctx, "task", taskID, tagID)
-metadataTagService.AddTagToEntity(ctx, "user", userID, tagID)
+metadataTagService.AddTagToEntity(ctx, "person", personID, tagID)
 metadataTagService.FindEntityTags(ctx, "project", projectID)
 metadataTagService.FindEntityTags(ctx, "task", taskID)
-metadataTagService.FindEntityTags(ctx, "user", userID)
+metadataTagService.FindEntityTags(ctx, "person", personID)
 ```
 
 ---
@@ -165,7 +165,7 @@ type Client struct {
     
     // Repositories existants
     Tasks    domain.TaskRepository
-    Users    domain.UserRepository
+    Persons  domain.PersonRepository
     Projects domain.ProjectRepository
 }
 ```
@@ -175,14 +175,14 @@ type Client struct {
 ## 📊 Matrice d'Applicabilité
 
 ```
-Type/Category/Tag       | Tasks | Projects | Users | Documents | Notes
+Type/Category/Tag       | Tasks | Projects | Persons | Documents | Notes
 ---------------------------------------------------------------------------
 "task"                  |  ✅   |   ❌     |  ❌   |    ❌     |  ❌
 "project"               |  ❌   |   ✅     |  ❌   |    ❌     |  ❌
-"user"                  |  ❌   |   ❌     |  ✅   |    ❌     |  ❌
+"person"                |  ❌   |   ❌     |  ✅   |    ❌     |  ❌
 "task,project"          |  ✅   |   ✅     |  ❌   |    ❌     |  ❌
-"task,project,user"     |  ✅   |   ✅     |  ✅   |    ❌     |  ❌
-"task,project,user,doc" |  ✅   |   ✅     |  ✅   |    ✅     |  ❌
+"task,project,person"   |  ✅   |   ✅     |  ✅   |    ❌     |  ❌
+"task,project,person,doc" |  ✅ |   ✅     |  ✅   |    ✅     |  ❌
 ...                     | ...   |   ...    | ...   |   ...     | ...
 ```
 
@@ -216,7 +216,7 @@ metadataTagService.AddTagToEntity(ctx, "document", docID, tagID)
 - ✅ MetadataTagService (idem + AddTagToEntity, RemoveTagFromEntity, FindEntityTags)
 - ✅ ProjectService (List, Create, FindByID, Update, Delete)
 - ✅ TaskService (List, ListByProject, Create, FindByID, Update, Delete)
-- ✅ UserService (List, Create, FindByID, Delete)
+- ✅ PersonService (List, Create, FindByID, Delete)
 - ✅ Config service
 
 ### Résultats
@@ -246,7 +246,7 @@ PASS    (tous les paquets)
 
 ### 4. **Évolutivité des métadonnées**
 - Champ `ApplicableEntityTypes` permet de restreindre où certaines métadonnées s'appliquent
-- Exemple: "bug" s'applique à "tasks,projects" mais pas à "users"
+- Exemple: "bug" s'applique à "tasks,projects" mais pas à "persons"
 
 ---
 
