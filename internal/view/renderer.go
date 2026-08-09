@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"os"
 )
 
 type Renderer struct {
@@ -16,7 +17,17 @@ func NewRenderer() (*Renderer, error) {
 		return nil, fmt.Errorf("load template files: %w", err)
 	}
 
-	tpl, err := template.ParseFiles(files...)
+	appEnv := os.Getenv("APP_ENV")
+	if appEnv == "" {
+		appEnv = "Developpement"
+	}
+
+	tpl := template.New("").Funcs(template.FuncMap{
+		"AppEnv": func() string {
+			return appEnv
+		},
+	})
+	tpl, err = tpl.ParseFiles(files...)
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}

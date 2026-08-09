@@ -4,7 +4,7 @@ set -euo pipefail
 # Charger le fichier .env s'il existe et si les variables ne sont pas encore
 # définies dans l'environnement courant (priorité aux vraies vars d'env).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="${SCRIPT_DIR}/../.env"
+ENV_FILE="${1:-${SCRIPT_DIR}/../.env}"
 
 if [[ -f "$ENV_FILE" ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do

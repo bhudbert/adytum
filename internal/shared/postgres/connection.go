@@ -21,9 +21,18 @@ func Open(ctx context.Context, dsn string) (*sql.DB, error) {
 	db.SetMaxIdleConns(5)
 	db.SetConnMaxLifetime(30 * time.Minute)
 
-	if err := db.PingContext(ctx); err != nil {
+	var pingErr error
+	for i := 0; i < 10; i++ {
+		pingErr = db.PingContext(ctx)
+		if pingErr == nil {
+			break
+		}
+		time.Sleep(1 * time.Second)
+	}
+
+	if pingErr != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("ping postgres: %w", err)
+		return nil, fmt.Errorf("ping postgres: %w", pingErr)
 	}
 
 	return db, nil

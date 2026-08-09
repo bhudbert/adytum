@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="${SCRIPT_DIR}/.."
+ENV_FILE="${1:-${ROOT_DIR}/.env}"
+
+echo "======================================"
+echo "=> Sauvegarde de la base PostgreSQL"
+echo "=> Fichier de configuration : $(basename "$ENV_FILE")"
+echo "======================================"
+
+# Charger le fichier .env de manière sécurisée s'il existe
+if [[ -f "$ENV_FILE" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    export "$key"="$value"
+  done < "$ENV_FILE"
+else
+  echo "=> Aucun fichier de configuration trouvé ($ENV_FILE). Utilisation des variables système."
+fi
+
+# Récupération des variables (avec valeurs par défaut si non définies)
+CONTAINER_NAME="${CONTAINER_NAME:-adytum-postgres}"
+POSTGRES_DB="${POSTGRES_DB:-adytum}"
+POSTGRES_USER="${POSTGRES_USER:-adytum}"
+APP_ENV="${APP_ENV:-Developpement}"
+
+# Dossier de sauvegarde
+BACKUP_DIR="${ROOT_DIR}/backups"
+mkdir -p "$BACKUP_DIR"
+
+# Nom du fichier avec Date, Heure et Environnement
+DATE_STR="$(date +'%Y-%m-%d_%H-%M-%S')"
+# Nettoyer APP_ENV pour éviter les caractères gênants dans le nom de fichier
+SAFE_ENV="$(echo "$APP_ENV" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')"
+BACKUP_FILE="${BACKUP_DIR}/adytum_${SAFE_ENV}_${DATE_STR}.sql.gz"
+
+# Vérifier si Podman est installé
+if ! command -v podman >/dev/null 2>&1; then
+  echo "=> ERREUR: podman n'est pas installé ou n'est pas dans le PATH." >&2
+  exit 1
+fi
+
+# Vérifier si le conteneur cible existe et est en cours d'exécution
+if ! podman container exists "$CONTAINER_NAME"; then
+  echo "=> ERREUR: Le conteneur $CONTAINER_NAME n'existe pas. Impossible de sauvegarder."
+  exit 1
+fi
+
+echo "=> Création du dump SQL via le conteneur $CONTAINER_NAME..."
+# On exécute pg_dump dans le conteneur en format texte (SQL standard)
+# et on compresse (gzip) le résultat à la volée vers le fichier
+podman exec -i "$CONTAINER_NAME" pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" | gzip > "$BACKUP_FILE"
+
+
+
+echo "=> Sauvegarde terminée avec succès !"
+echo "=> Fichier généré : $BACKUP_FILE"
