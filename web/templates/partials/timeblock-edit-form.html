@@ -1,0 +1,60 @@
+{{define "timeblock-edit-form"}}
+<div class="rounded-2xl border border-slate-200 bg-white shadow-soft">
+    <form action="/timeblocks/{{.TimeBlock.ID}}/update" method="POST" class="p-6">
+        <div class="grid gap-6 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+                <label for="title" class="block text-sm font-medium text-slate-700">Titre</label>
+                <input type="text" name="title" id="title" value="{{.TimeBlock.Title}}" required class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+            </div>
+
+            <div class="sm:col-span-2">
+                <label for="description" class="block text-sm font-medium text-slate-700">Description</label>
+                <textarea name="description" id="description" rows="3" class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">{{.TimeBlock.Description}}</textarea>
+            </div>
+
+            <div>
+                <label for="start_time" class="block text-sm font-medium text-slate-700">Date et heure de début</label>
+                <input type="datetime-local" name="start_time" id="start_time" value="{{.TimeBlock.StartTime.Format "2006-01-02T15:04"}}" required class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+            </div>
+
+            <div>
+                <label for="end_time" class="block text-sm font-medium text-slate-700">Date et heure de fin</label>
+                <input type="datetime-local" name="end_time" id="end_time" value="{{.TimeBlock.EndTime.Format "2006-01-02T15:04"}}" required class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+            </div>
+
+            <div>
+                <label for="project_id" class="block text-sm font-medium text-slate-700">Lien avec un projet</label>
+                <select name="project_id" id="project_id" class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                    <option value="">Aucun projet</option>
+                    {{ $currentProj := .TimeBlock.ProjectID }}
+                    {{range .Projects}}
+                    <option value="{{.ID}}" {{if eq .ID $currentProj}}selected{{end}}>{{.Name}}</option>
+                    {{end}}
+                </select>
+            </div>
+
+            <div>
+                <label for="person_ids" class="block text-sm font-medium text-slate-700">Personnes associées</label>
+                <select name="person_ids" id="person_ids" multiple class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 h-24">
+                    {{ $currentPersons := .TimeBlock.PersonIDs }}
+                    {{range .Persons}}
+                        {{ $isSelected := false }}
+                        {{ $pid := .ID }}
+                        {{range $currentPersons}}
+                            {{if eq . $pid}}{{ $isSelected = true }}{{end}}
+                        {{end}}
+                        <option value="{{.ID}}" {{if $isSelected}}selected{{end}}>{{.FirstName}} {{.LastName}}</option>
+                    {{end}}
+                </select>
+            </div>
+        </div>
+        <div class="mt-8 flex items-center justify-between border-t border-slate-100 pt-6">
+            <button type="button" class="rounded-xl px-4 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50" hx-delete="/timeblocks/{{.TimeBlock.ID}}" hx-confirm="Voulez-vous vraiment supprimer ce créneau ?">Supprimer</button>
+            <div class="flex gap-3">
+                <a href="/timeblocks" class="rounded-xl px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-200">Annuler</a>
+                <button type="submit" class="rounded-xl bg-blue-700 px-6 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">Enregistrer</button>
+            </div>
+        </div>
+    </form>
+</div>
+{{end}}

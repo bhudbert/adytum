@@ -14,6 +14,8 @@ import (
 
 	"adytum/internal/config"
 	agendaweb "adytum/internal/core/agenda/adapters/in/web"
+	agendapostgres "adytum/internal/core/agenda/adapters/out/postgres"
+	agendaapp "adytum/internal/core/agenda/application"
 	projectsweb "adytum/internal/core/projects/adapters/in/web"
 	projectspostgres "adytum/internal/core/projects/adapters/out/postgres"
 	projectsapp "adytum/internal/core/projects/application"
@@ -60,6 +62,7 @@ func Run() error {
 	metadataTypeService := classificationapp.NewMetadataTypeService(metadataTypeRepo)
 	metadataCategoryService := classificationapp.NewMetadataCategoryService(metadataCategoryRepo)
 	metadataTagService := classificationapp.NewMetadataTagService(metadataTagRepo)
+	timeBlockService := agendaapp.NewTimeBlockService(agendapostgres.NewTimeBlockRepository(db))
 
 	renderer, err := view.NewRenderer()
 	if err != nil {
@@ -80,6 +83,7 @@ func Run() error {
 		metadataTypeService,
 		metadataCategoryService,
 		metadataTagService,
+		timeBlockService,
 	)
 
 	srv := &http.Server{
@@ -124,14 +128,24 @@ func buildMux(
 	metadataTypeService *classificationapp.MetadataTypeService,
 	metadataCategoryService *classificationapp.MetadataCategoryService,
 	metadataTagService *classificationapp.MetadataTagService,
+	timeBlockService *agendaapp.TimeBlockService,
 ) *http.ServeMux {
-	agendaHandler := agendaweb.NewHandler(taskService, personService, renderer)
+	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
 	projectsHandler := projectsweb.NewHandler(taskService, projectService, metadataTypeService, metadataCategoryService, metadataTagService, renderer)
 	identityHandler := identityweb.NewHandler(personService, renderer)
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, renderer)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", agendaHandler.DashboardPage)
+	mux.HandleFunc("GET /timeblocks", agendaHandler.TimeBlocksPage)
+	mux.HandleFunc("GET /agenda", agendaHandler.AgendaPage)
+	mux.HandleFunc("GET /api/timeblocks", agendaHandler.GetTimeBlocksJSON)
+	mux.HandleFunc("GET /timeblocks/new", agendaHandler.TimeBlockNewPage)
+	mux.HandleFunc("GET /timeblocks/{id}/edit", agendaHandler.TimeBlockEditPage)
+	mux.HandleFunc("POST /timeblocks", agendaHandler.CreateTimeBlock)
+	mux.HandleFunc("POST /timeblocks/{id}/update", agendaHandler.UpdateTimeBlock)
+	mux.HandleFunc("PUT /timeblocks/{id}", agendaHandler.UpdateTimeBlock)
+	mux.HandleFunc("DELETE /timeblocks/{id}", agendaHandler.DeleteTimeBlock)
 	mux.HandleFunc("GET /tasks", projectsHandler.TasksPage)
 	mux.HandleFunc("GET /tasks/new", projectsHandler.TaskNewPage)
 	mux.HandleFunc("GET /tasks/{id}/edit", projectsHandler.TaskEditPage)
@@ -198,6 +212,9 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func runMigrations(ctx context.Context, db *sql.DB) error {
+	if err := agendapostgres.EnsureTimeBlockSchema(ctx, db); err != nil {
+		return err
+	}
 	if err := classificationpostgres.EnsureMetadataTypeSchema(ctx, db); err != nil {
 		return err
 	}

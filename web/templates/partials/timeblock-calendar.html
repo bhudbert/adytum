@@ -1,0 +1,63 @@
+{{define "timeblock-calendar"}}
+<section class="space-y-4">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900">Agenda (Calendrier)</h2>
+            <p class="text-sm text-slate-500">Vue visuelle des créneaux (Mois, Semaine, Jour).</p>
+        </div>
+        <div class="flex gap-2">
+            <a href="/timeblocks" class="inline-flex items-center justify-center rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200">Vue Liste</a>
+            <a href="/timeblocks/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200">Ajouter un créneau</a>
+        </div>
+    </div>
+    
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+        <div id="calendar" class="min-h-[600px]"></div>
+    </div>
+
+    <!-- Script to load and initialize FullCalendar -->
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+    <script>
+        function initCalendar() {
+            var calendarEl = document.getElementById('calendar');
+            if(calendarEl && typeof FullCalendar !== 'undefined') {
+                var calendar = new FullCalendar.Calendar(calendarEl, {
+                    initialView: 'dayGridMonth',
+                    locale: 'fr',
+                    headerToolbar: {
+                        left: 'timeGridDay,timeGridWeek,dayGridMonth',
+                        center: 'title',
+                        right: 'prev,next today'
+                    },
+                    buttonText: {
+                        today: "Aujourd'hui",
+                        month: 'Mois',
+                        week: 'Semaine',
+                        day: 'Jour'
+                    },
+                    events: '/api/timeblocks',
+                    eventColor: '#3b82f6',
+                    height: 'auto',
+                    firstDay: 1, // Lundi
+                    slotMinTime: '07:00:00',
+                    slotMaxTime: '21:00:00',
+                    allDaySlot: false
+                });
+                calendar.render();
+            } else {
+                setTimeout(initCalendar, 100);
+            }
+        }
+        
+        initCalendar();
+    </script>
+    <style>
+        .fc .fc-toolbar-title { font-size: 1.25rem; font-weight: 600; color: #0f172a; }
+        .fc .fc-button-primary { background-color: #3b82f6 !important; border-color: transparent !important; border-radius: 0.5rem !important; margin: 0 2px; text-transform: capitalize; }
+        .fc .fc-button-primary:not(:disabled):hover { background-color: #2563eb !important; border-color: transparent !important; }
+        .fc .fc-button-active { background-color: #1d4ed8 !important; }
+        .fc-theme-standard td, .fc-theme-standard th { border-color: #e2e8f0; }
+        .fc-theme-standard .fc-scrollgrid { border-color: #e2e8f0; border-radius: 0.5rem; overflow: hidden; }
+    </style>
+</section>
+{{end}}
