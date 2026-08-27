@@ -208,6 +208,17 @@
     </div>
     {{template "metadata-category-edit-form" .}}
 </section>
+{{else if eq .Page "category-fields-admin"}}
+<section class="space-y-4">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900">Gabarits d'attributs - {{.MetadataCategory.Name}}</h2>
+            <p class="text-sm text-slate-500">Configuration des champs de saisie pour cette catégorie.</p>
+        </div>
+        <a href="/metadata/categories" class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50">Retour aux catégories</a>
+    </div>
+    {{template "category-fields-admin" .}}
+</section>
 {{else if eq .Page "metadata-tags"}}
 <section class="space-y-4">
     <div class="flex items-center justify-between gap-3">
@@ -232,6 +243,44 @@
         <h2 class="text-lg font-semibold text-slate-900">Modifier le tag générique</h2>
     </div>
     {{template "metadata-tag-edit-form" .}}
+</section>
+{{else if eq .Page "knowledge"}}
+<section class="space-y-4">
+    <div class="flex items-center justify-between gap-3">
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900">Base de connaissances</h2>
+            <p class="text-sm text-slate-500">Gérez les fiches d'entités, leurs attributs typés et leurs relations.</p>
+        </div>
+        <a href="/knowledge/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200">Créer une fiche</a>
+    </div>
+    {{template "knowledge-list" .}}
+</section>
+{{else if eq .Page "knowledge-new"}}
+<section class="space-y-4">
+    <div>
+        <h2 class="text-lg font-semibold text-slate-900">Nouvelle fiche de connaissance</h2>
+        <p class="text-sm text-slate-500">Créez une entité structurée rattachée à la taxonomie.</p>
+    </div>
+    {{template "knowledge-form" .}}
+</section>
+{{else if eq .Page "knowledge-detail"}}
+<section class="space-y-4">
+    {{template "knowledge-detail" .}}
+</section>
+{{else if eq .Page "knowledge-edit"}}
+<section class="space-y-4">
+    <div>
+        <h2 class="text-lg font-semibold text-slate-900">Modifier la fiche</h2>
+    </div>
+    {{template "knowledge-edit-form" .}}
+</section>
+{{else if eq .Page "course-reader"}}
+<section class="space-y-4">
+    {{template "course-reader" .}}
+</section>
+{{else if eq .Page "course-toc"}}
+<section class="space-y-4">
+    {{template "course-toc-manage" .}}
 </section>
 {{else}}
 <p class="text-sm text-slate-500">Page inconnue.</p>

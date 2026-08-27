@@ -15,20 +15,23 @@ import (
 )
 
 type pageData struct {
-	Title              string
-	Page               string
-	MetadataTypes      []classificationdomain.MetadataType
-	MetadataCategories []classificationdomain.MetadataCategory
-	MetadataTags       []classificationdomain.MetadataTag
-	MetadataType       classificationdomain.MetadataType
-	MetadataCategory   classificationdomain.MetadataCategory
-	MetadataTag        classificationdomain.MetadataTag
+	Title                    string
+	Page                     string
+	MetadataTypes            []classificationdomain.MetadataType
+	MetadataCategories       []classificationdomain.MetadataCategory
+	MetadataTags             []classificationdomain.MetadataTag
+	MetadataType             classificationdomain.MetadataType
+	MetadataCategory         classificationdomain.MetadataCategory
+	MetadataTag              classificationdomain.MetadataTag
+	CategoryFieldDefinitions []classificationdomain.FieldDefinition
+	CategoryFieldDefinition  classificationdomain.FieldDefinition
 }
 
 type Handler struct {
 	metadataTypes      *classificationapp.MetadataTypeService
 	metadataCategories *classificationapp.MetadataCategoryService
 	metadataTags       *classificationapp.MetadataTagService
+	categoryFields     *classificationapp.CategoryFieldService
 	renderer           *view.Renderer
 }
 
@@ -36,15 +39,19 @@ func NewHandler(
 	metadataTypes *classificationapp.MetadataTypeService,
 	metadataCategories *classificationapp.MetadataCategoryService,
 	metadataTags *classificationapp.MetadataTagService,
+	categoryFields *classificationapp.CategoryFieldService,
 	renderer *view.Renderer,
 ) *Handler {
 	return &Handler{
 		metadataTypes:      metadataTypes,
 		metadataCategories: metadataCategories,
 		metadataTags:       metadataTags,
+		categoryFields:     categoryFields,
 		renderer:           renderer,
 	}
 }
+
+// --- Metadata Types ---
 
 func (h *Handler) MetadataTypesPage(w http.ResponseWriter, r *http.Request) {
 	types, err := h.metadataTypes.List(r.Context())
@@ -82,6 +89,7 @@ func (h *Handler) MetadataTypeEditPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-types-edit", MetadataType: item}); err != nil {
+		slog.ErrorContext(r.Context(), "metadataTypeEditPage: render", "error", err)
 		http.Error(w, "unable to render metadata type form", http.StatusInternalServerError)
 	}
 }
@@ -99,8 +107,8 @@ func (h *Handler) CreateMetadataType(w http.ResponseWriter, r *http.Request) {
 		ApplicableEntityTypes: r.FormValue("applicable_entity_types"),
 	})
 	if err != nil {
-		slog.ErrorContext(r.Context(), "createMetadataType: create", "error", err)
-		http.Error(w, "unable to create metadata type", http.StatusInternalServerError)
+		slog.WarnContext(r.Context(), "createMetadataType: create", "error", err)
+		http.Error(w, "unable to create metadata type: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 
@@ -113,42 +121,46 @@ func (h *Handler) UpdateMetadataType(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid metadata type identifier", http.StatusBadRequest)
 		return
 	}
-	input := classificationdomain.MetadataType{ID: id}
+
+	var req classificationdomain.MetadataType
 	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			http.Error(w, "invalid json payload", http.StatusBadRequest)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
-		input.ID = id
 	} else {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "invalid form payload", http.StatusBadRequest)
 			return
 		}
-		input.Name = r.FormValue("name")
-		input.Description = r.FormValue("description")
-		input.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
+		req.Name = r.FormValue("name")
+		req.Description = r.FormValue("description")
+		req.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
 	}
-	updated, err := h.metadataTypes.Update(r.Context(), input)
+
+	req.ID = id
+	item, err := h.metadataTypes.Update(r.Context(), req)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		http.Error(w, "unable to update metadata type", http.StatusInternalServerError)
+		slog.WarnContext(r.Context(), "updateMetadataType: update", "error", err)
+		http.Error(w, "unable to update metadata type: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	if r.Method == http.MethodPut || isJSONRequest(r) {
-		writeJSON(w, http.StatusOK, updated)
+
+	if isJSONRequest(r) {
+		writeJSON(w, http.StatusOK, item)
 		return
 	}
+
 	http.Redirect(w, r, "/metadata/types", http.StatusSeeOther)
 }
 
 func (h *Handler) DeleteMetadataType(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := parsePathID(r)
 	if err != nil {
-		slog.WarnContext(r.Context(), "deleteMetadataType: parse id", "raw", r.PathValue("id"), "error", err)
 		http.Error(w, "invalid metadata type identifier", http.StatusBadRequest)
 		return
 	}
@@ -165,6 +177,8 @@ func (h *Handler) DeleteMetadataType(w http.ResponseWriter, r *http.Request) {
 
 	h.renderMetadataTypeList(w, r)
 }
+
+// --- Metadata Categories ---
 
 func (h *Handler) MetadataCategoriesPage(w http.ResponseWriter, r *http.Request) {
 	categories, err := h.metadataCategories.List(r.Context())
@@ -201,7 +215,19 @@ func (h *Handler) MetadataCategoryEditPage(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "unable to load metadata category", http.StatusInternalServerError)
 		return
 	}
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-categories-edit", MetadataCategory: item}); err != nil {
+
+	var fieldDefs []classificationdomain.FieldDefinition
+	if h.categoryFields != nil {
+		fieldDefs, _ = h.categoryFields.ListFieldsByCategory(r.Context(), id)
+	}
+
+	if err := h.renderer.Render(w, "home", pageData{
+		Title:                    "Adytum",
+		Page:                     "metadata-categories-edit",
+		MetadataCategory:         item,
+		CategoryFieldDefinitions: fieldDefs,
+	}); err != nil {
+		slog.ErrorContext(r.Context(), "metadataCategoryEditPage: render", "error", err)
 		http.Error(w, "unable to render metadata category form", http.StatusInternalServerError)
 	}
 }
@@ -219,8 +245,8 @@ func (h *Handler) CreateMetadataCategory(w http.ResponseWriter, r *http.Request)
 		ApplicableEntityTypes: r.FormValue("applicable_entity_types"),
 	})
 	if err != nil {
-		slog.ErrorContext(r.Context(), "createMetadataCategory: create", "error", err)
-		http.Error(w, "unable to create metadata category", http.StatusInternalServerError)
+		slog.WarnContext(r.Context(), "createMetadataCategory: create", "error", err)
+		http.Error(w, "unable to create metadata category: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 
@@ -233,42 +259,46 @@ func (h *Handler) UpdateMetadataCategory(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "invalid metadata category identifier", http.StatusBadRequest)
 		return
 	}
-	input := classificationdomain.MetadataCategory{ID: id}
+
+	var req classificationdomain.MetadataCategory
 	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			http.Error(w, "invalid json payload", http.StatusBadRequest)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
-		input.ID = id
 	} else {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "invalid form payload", http.StatusBadRequest)
 			return
 		}
-		input.Name = r.FormValue("name")
-		input.Description = r.FormValue("description")
-		input.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
+		req.Name = r.FormValue("name")
+		req.Description = r.FormValue("description")
+		req.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
 	}
-	updated, err := h.metadataCategories.Update(r.Context(), input)
+
+	req.ID = id
+	item, err := h.metadataCategories.Update(r.Context(), req)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		http.Error(w, "unable to update metadata category", http.StatusInternalServerError)
+		slog.WarnContext(r.Context(), "updateMetadataCategory: update", "error", err)
+		http.Error(w, "unable to update metadata category: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	if r.Method == http.MethodPut || isJSONRequest(r) {
-		writeJSON(w, http.StatusOK, updated)
+
+	if isJSONRequest(r) {
+		writeJSON(w, http.StatusOK, item)
 		return
 	}
+
 	http.Redirect(w, r, "/metadata/categories", http.StatusSeeOther)
 }
 
 func (h *Handler) DeleteMetadataCategory(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := parsePathID(r)
 	if err != nil {
-		slog.WarnContext(r.Context(), "deleteMetadataCategory: parse id", "raw", r.PathValue("id"), "error", err)
 		http.Error(w, "invalid metadata category identifier", http.StatusBadRequest)
 		return
 	}
@@ -285,6 +315,229 @@ func (h *Handler) DeleteMetadataCategory(w http.ResponseWriter, r *http.Request)
 
 	h.renderMetadataCategoryList(w, r)
 }
+
+// --- Category Field Definitions (Gabarits par catégorie) ---
+
+func (h *Handler) CategoryFieldsAdmin(w http.ResponseWriter, r *http.Request) {
+	categoryID, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid category identifier", http.StatusBadRequest)
+		return
+	}
+
+	category, err := h.metadataCategories.FindByID(r.Context(), categoryID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "unable to load category", http.StatusInternalServerError)
+		return
+	}
+
+	fields, err := h.categoryFields.ListFieldsByCategory(r.Context(), categoryID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "categoryFieldsAdmin: list fields", "error", err)
+		http.Error(w, "unable to load category fields", http.StatusInternalServerError)
+		return
+	}
+
+	data := pageData{
+		Title:                    "Gabarits d'attributs - " + category.Name,
+		Page:                     "category-fields-admin",
+		MetadataCategory:         category,
+		CategoryFieldDefinitions: fields,
+	}
+
+	if isHTMXRequest(r) {
+		if err := h.renderer.Render(w, "category-fields-admin", data); err != nil {
+			slog.ErrorContext(r.Context(), "categoryFieldsAdmin: render partial", "error", err)
+			http.Error(w, "unable to render category fields", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
+		slog.ErrorContext(r.Context(), "categoryFieldsAdmin: render page", "error", err)
+		http.Error(w, "unable to render category fields admin page", http.StatusInternalServerError)
+	}
+}
+
+func (h *Handler) CreateCategoryField(w http.ResponseWriter, r *http.Request) {
+	categoryID, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid category identifier", http.StatusBadRequest)
+		return
+	}
+
+	var fd classificationdomain.FieldDefinition
+	if isJSONRequest(r) {
+		if err := json.NewDecoder(r.Body).Decode(&fd); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+	} else {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form data", http.StatusBadRequest)
+			return
+		}
+		fd.FieldKey = r.FormValue("field_key")
+		fd.Label = r.FormValue("label")
+		fd.FieldType = classificationdomain.FieldType(strings.ToUpper(r.FormValue("field_type")))
+		fd.IsRequired = r.FormValue("is_required") == "true" || r.FormValue("is_required") == "on" || r.FormValue("is_required") == "1"
+		order, _ := strconv.Atoi(r.FormValue("display_order"))
+		fd.DisplayOrder = order
+
+		// Options parsing from comma-separated string
+		rawOptions := r.FormValue("options")
+		if rawOptions != "" {
+			parts := strings.Split(rawOptions, ",")
+			for _, p := range parts {
+				trimmed := strings.TrimSpace(p)
+				if trimmed != "" {
+					fd.Options = append(fd.Options, trimmed)
+				}
+			}
+		}
+	}
+	fd.CategoryID = categoryID
+
+	if err := h.categoryFields.CreateField(r.Context(), &fd); err != nil {
+		slog.ErrorContext(r.Context(), "createCategoryField: create", "error", err)
+		http.Error(w, "unable to create category field: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if isJSONRequest(r) {
+		writeJSON(w, http.StatusCreated, fd)
+		return
+	}
+
+	h.renderCategoryFieldsAdmin(w, r, categoryID)
+}
+
+func (h *Handler) DeleteCategoryField(w http.ResponseWriter, r *http.Request) {
+	categoryID, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid category identifier", http.StatusBadRequest)
+		return
+	}
+
+	fieldIDStr := r.PathValue("field_id")
+	if fieldIDStr == "" {
+		fieldIDStr = r.PathValue("fieldID")
+	}
+	fieldID, err := strconv.ParseInt(fieldIDStr, 10, 64)
+	if err != nil {
+		http.Error(w, "invalid field identifier", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.categoryFields.DeleteField(r.Context(), fieldID); err != nil {
+		slog.ErrorContext(r.Context(), "deleteCategoryField: delete", "error", err)
+		http.Error(w, "unable to delete category field", http.StatusInternalServerError)
+		return
+	}
+
+	if isJSONRequest(r) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	h.renderCategoryFieldsAdmin(w, r, categoryID)
+}
+
+func (h *Handler) ReorderCategoryFields(w http.ResponseWriter, r *http.Request) {
+	categoryID, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid category identifier", http.StatusBadRequest)
+		return
+	}
+
+	var fieldIDs []int64
+	if isJSONRequest(r) {
+		var payload struct {
+			FieldIDs []int64 `json:"field_ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		fieldIDs = payload.FieldIDs
+	} else {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form data", http.StatusBadRequest)
+			return
+		}
+		rawIDs := r.Form["field_id"]
+		for _, idStr := range rawIDs {
+			if id, err := strconv.ParseInt(idStr, 10, 64); err == nil {
+				fieldIDs = append(fieldIDs, id)
+			}
+		}
+	}
+
+	if err := h.categoryFields.ReorderFields(r.Context(), categoryID, fieldIDs); err != nil {
+		slog.ErrorContext(r.Context(), "reorderCategoryFields: reorder", "error", err)
+		http.Error(w, "unable to reorder category fields", http.StatusInternalServerError)
+		return
+	}
+
+	if isJSONRequest(r) {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	h.renderCategoryFieldsAdmin(w, r, categoryID)
+}
+
+func (h *Handler) CategoryFormFields(w http.ResponseWriter, r *http.Request) {
+	categoryID, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid category identifier", http.StatusBadRequest)
+		return
+	}
+
+	fields, err := h.categoryFields.ListFieldsByCategory(r.Context(), categoryID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "categoryFormFields: list fields", "error", err)
+		http.Error(w, "unable to load category fields", http.StatusInternalServerError)
+		return
+	}
+
+	data := pageData{
+		CategoryFieldDefinitions: fields,
+	}
+
+	if err := h.renderer.Render(w, "category-form-fields", data); err != nil {
+		slog.ErrorContext(r.Context(), "categoryFormFields: render fragment", "error", err)
+		http.Error(w, "unable to render category form fields", http.StatusInternalServerError)
+	}
+}
+
+func (h *Handler) renderCategoryFieldsAdmin(w http.ResponseWriter, r *http.Request, categoryID int64) {
+	if isHTMXRequest(r) {
+		fields, err := h.categoryFields.ListFieldsByCategory(r.Context(), categoryID)
+		if err != nil {
+			http.Error(w, "unable to list category fields", http.StatusInternalServerError)
+			return
+		}
+		category, _ := h.metadataCategories.FindByID(r.Context(), categoryID)
+		data := pageData{
+			MetadataCategory:         category,
+			CategoryFieldDefinitions: fields,
+		}
+		if err := h.renderer.Render(w, "category-fields-admin", data); err != nil {
+			slog.ErrorContext(r.Context(), "renderCategoryFieldsAdmin: render fragment", "error", err)
+			http.Error(w, "unable to render category fields admin", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	http.Redirect(w, r, "/admin/categories/"+strconv.FormatInt(categoryID, 10)+"/fields", http.StatusSeeOther)
+}
+
+// --- Metadata Tags ---
 
 func (h *Handler) MetadataTagsPage(w http.ResponseWriter, r *http.Request) {
 	tags, err := h.metadataTags.List(r.Context())
@@ -322,6 +575,7 @@ func (h *Handler) MetadataTagEditPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-tags-edit", MetadataTag: item}); err != nil {
+		slog.ErrorContext(r.Context(), "metadataTagEditPage: render", "error", err)
 		http.Error(w, "unable to render metadata tag form", http.StatusInternalServerError)
 	}
 }
@@ -339,8 +593,8 @@ func (h *Handler) CreateMetadataTag(w http.ResponseWriter, r *http.Request) {
 		ApplicableEntityTypes: r.FormValue("applicable_entity_types"),
 	})
 	if err != nil {
-		slog.ErrorContext(r.Context(), "createMetadataTag: create", "error", err)
-		http.Error(w, "unable to create metadata tag", http.StatusInternalServerError)
+		slog.WarnContext(r.Context(), "createMetadataTag: create", "error", err)
+		http.Error(w, "unable to create metadata tag: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 
@@ -353,42 +607,46 @@ func (h *Handler) UpdateMetadataTag(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid metadata tag identifier", http.StatusBadRequest)
 		return
 	}
-	input := classificationdomain.MetadataTag{ID: id}
+
+	var req classificationdomain.MetadataTag
 	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-			http.Error(w, "invalid json payload", http.StatusBadRequest)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
 			return
 		}
-		input.ID = id
 	} else {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "invalid form payload", http.StatusBadRequest)
 			return
 		}
-		input.Name = r.FormValue("name")
-		input.Description = r.FormValue("description")
-		input.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
+		req.Name = r.FormValue("name")
+		req.Description = r.FormValue("description")
+		req.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
 	}
-	updated, err := h.metadataTags.Update(r.Context(), input)
+
+	req.ID = id
+	item, err := h.metadataTags.Update(r.Context(), req)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		http.Error(w, "unable to update metadata tag", http.StatusInternalServerError)
+		slog.WarnContext(r.Context(), "updateMetadataTag: update", "error", err)
+		http.Error(w, "unable to update metadata tag: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	if r.Method == http.MethodPut || isJSONRequest(r) {
-		writeJSON(w, http.StatusOK, updated)
+
+	if isJSONRequest(r) {
+		writeJSON(w, http.StatusOK, item)
 		return
 	}
+
 	http.Redirect(w, r, "/metadata/tags", http.StatusSeeOther)
 }
 
 func (h *Handler) DeleteMetadataTag(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	id, err := parsePathID(r)
 	if err != nil {
-		slog.WarnContext(r.Context(), "deleteMetadataTag: parse id", "raw", r.PathValue("id"), "error", err)
 		http.Error(w, "invalid metadata tag identifier", http.StatusBadRequest)
 		return
 	}

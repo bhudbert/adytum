@@ -7,7 +7,7 @@ title Diagramme Entité-Association - Adytum
 ' Masquer les attributs par défaut pour ne montrer que ceux définis
 hide empty members
 
-' Définition des entités et de leurs attributs
+' --- Shared: Identity ---
 entity "persons" as persons {
   + id: bigint {PK}
   --
@@ -27,6 +27,7 @@ entity "persons" as persons {
   updated_at: timestamptz
 }
 
+' --- Core: Projects & Tasks ---
 entity "projects" as projects {
   + id: bigint {PK}
   --
@@ -49,7 +50,25 @@ entity "tasks" as tasks {
   updated_at: timestamptz
 }
 
-' --- Entités de métadonnées ---
+' --- Core: Agenda ---
+entity "time_blocks" as time_blocks {
+  + id: serial {PK}
+  --
+  title: text
+  description: text
+  start_time: timestamp
+  end_time: timestamp
+  project_id: int {FK}
+  created_at: timestamp
+  updated_at: timestamp
+}
+
+entity "time_block_persons" as time_block_persons {
+  + time_block_id: int {PK, FK}
+  + person_id: int {PK, FK}
+}
+
+' --- Shared: Classification ---
 entity "metadata_types" as meta_types {
   + id: bigint {PK}
   --
@@ -69,11 +88,20 @@ entity "metadata_categories" as meta_categories {
   created_at: timestamptz
   updated_at: timestamptz
 }
-note right of meta_categories
-  applicable_entity_types contient une chaîne
-  CSV comme "task,project" pour filtrer
-  les catégories applicables à une entité.
-end note
+
+entity "category_field_definitions" as category_fields {
+  + id: bigint {PK}
+  --
+  category_id: bigint {FK}
+  field_key: varchar(50)
+  label: varchar(100)
+  field_type: varchar(20)
+  options: jsonb
+  is_required: boolean
+  display_order: int
+  created_at: timestamptz
+  updated_at: timestamptz
+}
 
 entity "metadata_tags" as meta_tags {
   + id: bigint {PK}
@@ -85,7 +113,6 @@ entity "metadata_tags" as meta_tags {
   updated_at: timestamptz
 }
 
-' --- Table de liaison pour les tags ---
 entity "entity_tag_associations" as entity_tags {
   + entity_type: varchar(64) {PK}
   + entity_id: bigint {PK}
@@ -93,27 +120,85 @@ entity "entity_tag_associations" as entity_tags {
   --
   created_at: timestamptz
 }
-note right of entity_tags
-  Association polymorphe : entity_type est une
-  chaîne ("project", "task", etc.) et entity_id
-  est la clé vers la table correspondante.
-  Pas de FK directe vers l'entité cible.
+
+' --- Core: Knowledge Base ---
+entity "knowledge_entries" as knowledge_entries {
+  + id: bigint {PK}
+  --
+  category_id: bigint {FK}
+  title: text
+  slug: varchar(255)
+  summary: text
+  content_markdown: text
+  entry_type: varchar(50)
+  is_published: boolean
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "course_structures" as course_structures {
+  + id: bigint {PK}
+  --
+  course_id: bigint {FK}
+  chapter_entry_id: bigint {FK}
+  section_title: varchar(150)
+  chapter_order: int
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "entry_property_values" as property_values {
+  + id: bigint {PK}
+  --
+  entry_id: bigint {FK}
+  field_definition_id: bigint {FK}
+  key: text
+  value: text
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "knowledge_links" as knowledge_links {
+  + id: bigint {PK}
+  --
+  source_id: bigint {FK}
+  target_type: varchar(64)
+  target_id: bigint
+  relation_type: varchar(64)
+  notes: text
+  created_at: timestamptz
+}
+
+' --- Définition des relations ---
+
+' Projects & Tasks
+projects "1" o-- "0..*" tasks : "project_id"
+projects "0..1" o-- "0..*" time_blocks : "project_id"
+
+' TimeBlock <-> Persons
+time_blocks "1" -- "0..*" time_block_persons
+persons "1" -- "0..*" time_block_persons
+
+' Metadata associations
+meta_types "0..1" o-- "0..*" projects : "type_id"
+meta_types "0..1" o-- "0..*" tasks : "type_id"
+meta_categories "0..1" o-- "0..*" projects : "category_id"
+meta_categories "0..1" o-- "0..*" tasks : "category_id"
+meta_tags "1" -- "0..*" entity_tags : "tag_id"
+meta_categories "1" *-- "0..*" category_fields : "category_id"
+
+' Knowledge Base
+meta_categories "0..1" o-- "0..*" knowledge_entries : "category_id"
+knowledge_entries "1" *-- "0..*" property_values : "entry_id"
+category_fields "0..1" o-- "0..*" property_values : "field_definition_id"
+knowledge_entries "1" *-- "0..*" knowledge_links : "source_id"
+knowledge_entries "1" *-- "0..*" course_structures : "course_id"
+knowledge_entries "1" <-- "0..*" course_structures : "chapter_entry_id"
+
+note right of knowledge_links
+  Relations polymorphes :
+  target_type in ('knowledge_entry', 'person', 'project', 'task')
+  target_id correspond à la clé primaire de l'entité cible.
 end note
-
-
-' Définition des relations
-projects }o--|| tasks : "contient"
-
-meta_types "1" o--o{ projects : "type_id"
-meta_types "1" o--o{ tasks : "type_id"
-
-meta_categories "1" o--o{ projects : "category_id"
-meta_categories "1" o--o{ tasks : "category_id"
-
-' Relations Many-to-Many via la table de liaison
-projects "1" .. "0..*" entity_tags : "est tagué par"
-tasks    "1" .. "0..*" entity_tags : "est tagué par"
-meta_tags "1" .. "0..*" entity_tags : "taggue"
-
 
 @enduml

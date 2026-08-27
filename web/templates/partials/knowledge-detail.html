@@ -1,0 +1,85 @@
+{{define "knowledge-detail"}}
+<div class="space-y-6">
+    <!-- Header de la fiche -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft space-y-4">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div class="space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    {{if eq .KnowledgeEntry.EntryType "COURSE"}}
+                    <span class="rounded-lg bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-800 uppercase tracking-wider">Formation / Cours</span>
+                    {{else if eq .KnowledgeEntry.EntryType "CHAPTER"}}
+                    <span class="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 uppercase tracking-wider">Chapitre de cours</span>
+                    {{else if eq .KnowledgeEntry.EntryType "ARTICLE"}}
+                    <span class="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 uppercase tracking-wider">Article / Doc</span>
+                    {{else}}
+                    <span class="rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-800 uppercase tracking-wider">Fiche matériel</span>
+                    {{end}}
+
+                    {{if .KnowledgeEntry.CategoryName}}
+                    <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{{.KnowledgeEntry.CategoryName}}</span>
+                    {{end}}
+
+                    {{if .KnowledgeEntry.IsPublished}}
+                    <span class="rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 border border-emerald-200">✓ Publié</span>
+                    {{else}}
+                    <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">Brouillon</span>
+                    {{end}}
+
+                    {{if .KnowledgeEntry.Slug}}
+                    <span class="font-mono text-xs text-slate-400 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">/{{.KnowledgeEntry.Slug}}</span>
+                    {{end}}
+                </div>
+
+                <h2 class="text-2xl font-bold text-slate-900">{{.KnowledgeEntry.Title}}</h2>
+                <p class="text-xs text-slate-400">Créée le {{.KnowledgeEntry.CreatedAt.Format "02/01/2006 à 15:04"}} · Mise à jour le {{.KnowledgeEntry.UpdatedAt.Format "02/01/2006 à 15:04"}}</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                {{if eq .KnowledgeEntry.EntryType "COURSE"}}
+                <a href="/knowledge/courses/{{.KnowledgeEntry.ID}}/read" class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
+                    Lire le cours
+                </a>
+                <a href="/knowledge/courses/{{.KnowledgeEntry.ID}}/toc" class="inline-flex items-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 transition">
+                    Sommaire
+                </a>
+                {{end}}
+
+                <a href="/knowledge/{{.KnowledgeEntry.ID}}/edit" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-600">
+                    Modifier
+                </a>
+                <a href="/knowledge" class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+                    Retour
+                </a>
+            </div>
+        </div>
+
+        {{if .KnowledgeEntry.Summary}}
+        <div class="border-t border-slate-100 pt-4">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Résumé</h3>
+            <p class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">{{.KnowledgeEntry.Summary}}</p>
+        </div>
+        {{end}}
+    </div>
+
+    <!-- Corps de contenu Markdown (si présent) -->
+    {{if .KnowledgeEntry.ContentHTML}}
+    <article class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-soft">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-4 border-b border-slate-100 pb-2">Contenu documentaire</h3>
+        <div class="prose prose-slate max-w-none text-sm sm:text-base leading-relaxed">
+            {{.KnowledgeEntry.ContentHTML}}
+        </div>
+    </article>
+    {{end}}
+
+    <!-- Section des attributs dynamiques & relations -->
+    <div class="grid gap-6 lg:grid-cols-2">
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
+            {{template "knowledge-properties" .}}
+        </div>
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
+            {{template "knowledge-links" .}}
+        </div>
+    </div>
+</div>
+{{end}}

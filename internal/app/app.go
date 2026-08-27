@@ -16,6 +16,9 @@ import (
 	agendaweb "adytum/internal/core/agenda/adapters/in/web"
 	agendapostgres "adytum/internal/core/agenda/adapters/out/postgres"
 	agendaapp "adytum/internal/core/agenda/application"
+	knowledgeweb "adytum/internal/core/knowledge/adapters/in/web"
+	knowledgepostgres "adytum/internal/core/knowledge/adapters/out/postgres"
+	knowledgeapp "adytum/internal/core/knowledge/application"
 	projectsweb "adytum/internal/core/projects/adapters/in/web"
 	projectspostgres "adytum/internal/core/projects/adapters/out/postgres"
 	projectsapp "adytum/internal/core/projects/application"
@@ -55,6 +58,11 @@ func Run() error {
 	metadataTypeRepo := classificationpostgres.NewMetadataTypeRepository(db)
 	metadataCategoryRepo := classificationpostgres.NewMetadataCategoryRepository(db)
 	metadataTagRepo := classificationpostgres.NewMetadataTagRepository(db)
+	knowledgeEntryRepo := knowledgepostgres.NewKnowledgeEntryRepository(db)
+	knowledgeFieldDefRepo := knowledgepostgres.NewCategoryFieldDefinitionRepository(db)
+	knowledgePropertyRepo := knowledgepostgres.NewEntryPropertyValueRepository(db)
+	knowledgeLinkRepo := knowledgepostgres.NewKnowledgeLinkRepository(db)
+	knowledgeCourseRepo := knowledgepostgres.NewCourseRepository(db)
 
 	taskService := projectsapp.NewTaskService(taskRepo)
 	personService := identityapp.NewPersonService(personRepo)
@@ -62,7 +70,10 @@ func Run() error {
 	metadataTypeService := classificationapp.NewMetadataTypeService(metadataTypeRepo)
 	metadataCategoryService := classificationapp.NewMetadataCategoryService(metadataCategoryRepo)
 	metadataTagService := classificationapp.NewMetadataTagService(metadataTagRepo)
+	categoryFieldRepo := classificationpostgres.NewCategoryFieldRepository(db)
+	categoryFieldService := classificationapp.NewCategoryFieldService(categoryFieldRepo)
 	timeBlockService := agendaapp.NewTimeBlockService(agendapostgres.NewTimeBlockRepository(db))
+	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeFieldDefRepo, knowledgePropertyRepo, knowledgeLinkRepo, knowledgeCourseRepo)
 
 	renderer, err := view.NewRenderer()
 	if err != nil {
@@ -83,7 +94,9 @@ func Run() error {
 		metadataTypeService,
 		metadataCategoryService,
 		metadataTagService,
+		categoryFieldService,
 		timeBlockService,
+		knowledgeService,
 	)
 
 	srv := &http.Server{
@@ -128,12 +141,15 @@ func buildMux(
 	metadataTypeService *classificationapp.MetadataTypeService,
 	metadataCategoryService *classificationapp.MetadataCategoryService,
 	metadataTagService *classificationapp.MetadataTagService,
+	categoryFieldService *classificationapp.CategoryFieldService,
 	timeBlockService *agendaapp.TimeBlockService,
+	knowledgeService *knowledgeapp.KnowledgeService,
 ) *http.ServeMux {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
 	projectsHandler := projectsweb.NewHandler(taskService, projectService, metadataTypeService, metadataCategoryService, metadataTagService, renderer)
 	identityHandler := identityweb.NewHandler(personService, renderer)
-	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, renderer)
+	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
+	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataCategoryService, personService, projectService, taskService, renderer)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", agendaHandler.DashboardPage)
@@ -169,6 +185,27 @@ func buildMux(
 	mux.HandleFunc("DELETE /projects/{id}", projectsHandler.DeleteProject)
 	mux.HandleFunc("GET /projects/{id}", projectsHandler.ProjectDetailPage)
 	mux.HandleFunc("GET /projects/{id}/tasks", projectsHandler.ProjectTasksPage)
+	mux.HandleFunc("GET /knowledge", knowledgeHandler.KnowledgePage)
+	mux.HandleFunc("GET /knowledge/new", knowledgeHandler.KnowledgeNewPage)
+	mux.HandleFunc("GET /knowledge/fields-template", knowledgeHandler.FieldsTemplate)
+	mux.HandleFunc("POST /knowledge/preview-markdown", knowledgeHandler.PreviewMarkdown)
+	mux.HandleFunc("GET /knowledge/courses/{id}/toc", knowledgeHandler.CourseTOCPage)
+	mux.HandleFunc("POST /knowledge/courses/{id}/chapters", knowledgeHandler.AddCourseChapter)
+	mux.HandleFunc("DELETE /knowledge/courses/{id}/chapters/{chapterID}", knowledgeHandler.RemoveCourseChapter)
+	mux.HandleFunc("GET /knowledge/courses/{id}/read", knowledgeHandler.CourseReaderPage)
+	mux.HandleFunc("GET /knowledge/courses/{id}/read/{chapterID}", knowledgeHandler.CourseReaderPage)
+	mux.HandleFunc("GET /knowledge/{id}", knowledgeHandler.KnowledgeDetailPage)
+	mux.HandleFunc("GET /knowledge/{id}/edit", knowledgeHandler.KnowledgeEditPage)
+	mux.HandleFunc("POST /knowledge", knowledgeHandler.CreateKnowledgeEntry)
+	mux.HandleFunc("POST /knowledge/{id}/update", knowledgeHandler.UpdateKnowledgeEntry)
+	mux.HandleFunc("PUT /knowledge/{id}", knowledgeHandler.UpdateKnowledgeEntry)
+	mux.HandleFunc("DELETE /knowledge/{id}", knowledgeHandler.DeleteKnowledgeEntry)
+	mux.HandleFunc("POST /knowledge/{id}/properties", knowledgeHandler.AddProperty)
+	mux.HandleFunc("DELETE /knowledge/{id}/properties/{propID}", knowledgeHandler.DeleteProperty)
+	mux.HandleFunc("POST /knowledge/{id}/links", knowledgeHandler.AddLink)
+	mux.HandleFunc("DELETE /knowledge/{id}/links/{linkID}", knowledgeHandler.DeleteLink)
+	mux.HandleFunc("POST /metadata/categories/{id}/fields", knowledgeHandler.CreateCategoryField)
+	mux.HandleFunc("DELETE /metadata/categories/{id}/fields/{fieldID}", knowledgeHandler.DeleteCategoryField)
 	mux.HandleFunc("GET /metadata/types", classificationHandler.MetadataTypesPage)
 	mux.HandleFunc("GET /metadata/types/new", classificationHandler.MetadataTypeNewPage)
 	mux.HandleFunc("GET /metadata/types/{id}/edit", classificationHandler.MetadataTypeEditPage)
@@ -183,6 +220,12 @@ func buildMux(
 	mux.HandleFunc("POST /metadata/categories/{id}/update", classificationHandler.UpdateMetadataCategory)
 	mux.HandleFunc("PUT /metadata/categories/{id}", classificationHandler.UpdateMetadataCategory)
 	mux.HandleFunc("DELETE /metadata/categories/{id}", classificationHandler.DeleteMetadataCategory)
+	mux.HandleFunc("GET /admin/categories/{id}/fields", classificationHandler.CategoryFieldsAdmin)
+	mux.HandleFunc("POST /admin/categories/{id}/fields", classificationHandler.CreateCategoryField)
+	mux.HandleFunc("DELETE /admin/categories/{id}/fields/{field_id}", classificationHandler.DeleteCategoryField)
+	mux.HandleFunc("POST /admin/categories/{id}/fields/reorder", classificationHandler.ReorderCategoryFields)
+	mux.HandleFunc("PUT /admin/categories/{id}/fields/reorder", classificationHandler.ReorderCategoryFields)
+	mux.HandleFunc("GET /categories/{id}/form-fields", classificationHandler.CategoryFormFields)
 	mux.HandleFunc("GET /metadata/tags", classificationHandler.MetadataTagsPage)
 	mux.HandleFunc("GET /metadata/tags/new", classificationHandler.MetadataTagNewPage)
 	mux.HandleFunc("GET /metadata/tags/{id}/edit", classificationHandler.MetadataTagEditPage)
@@ -221,6 +264,9 @@ func runMigrations(ctx context.Context, db *sql.DB) error {
 	if err := classificationpostgres.EnsureMetadataCategorySchema(ctx, db); err != nil {
 		return err
 	}
+	if err := classificationpostgres.EnsureCategoryFieldDefinitionSchema(ctx, db); err != nil {
+		return err
+	}
 	if err := classificationpostgres.EnsureMetadataTagSchema(ctx, db); err != nil {
 		return err
 	}
@@ -231,6 +277,9 @@ func runMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := identitypostgres.EnsurePersonSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := knowledgepostgres.EnsureKnowledgeSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

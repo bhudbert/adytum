@@ -1,0 +1,96 @@
+{{define "knowledge-edit-form"}}
+<section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft max-w-4xl">
+    <form class="space-y-5" action="/knowledge/{{.KnowledgeEntry.ID}}/update" method="post">
+        <div class="grid gap-4 sm:grid-cols-12">
+            <div class="sm:col-span-8 space-y-2">
+                <label for="title" class="text-sm font-medium text-slate-700">Titre de la fiche <span class="text-rose-500">*</span></label>
+                <input id="title" name="title" type="text" value="{{.KnowledgeEntry.Title}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+            </div>
+
+            <div class="sm:col-span-4 space-y-2">
+                <label for="entry_type" class="text-sm font-medium text-slate-700">Type de fiche <span class="text-rose-500">*</span></label>
+                <select id="entry_type" name="entry_type" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                    <option value="SPEC_SHEET" {{if eq .KnowledgeEntry.EntryType "SPEC_SHEET"}}selected{{end}}>Fiche matériel (Spec Sheet)</option>
+                    <option value="ARTICLE" {{if eq .KnowledgeEntry.EntryType "ARTICLE"}}selected{{end}}>Article / Documentation</option>
+                    <option value="COURSE" {{if eq .KnowledgeEntry.EntryType "COURSE"}}selected{{end}}>Cours / Formation (Parent)</option>
+                    <option value="CHAPTER" {{if eq .KnowledgeEntry.EntryType "CHAPTER"}}selected{{end}}>Chapitre de cours</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-12">
+            <div class="sm:col-span-6 space-y-2">
+                <label for="category_id" class="text-sm font-medium text-slate-700">Catégorie</label>
+                <select id="category_id" name="category_id"
+                        hx-get="/knowledge/fields-template?entry_id={{.KnowledgeEntry.ID}}"
+                        hx-target="#category-fields-container"
+                        hx-swap="outerHTML"
+                        hx-trigger="change"
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                    <option value="">-- Aucune catégorie --</option>
+                    {{$currentCat := .KnowledgeEntry.CategoryID}}
+                    {{range .MetadataCategories}}
+                    <option value="{{.ID}}" {{if eq .ID $currentCat}}selected{{end}}>{{.Name}}</option>
+                    {{end}}
+                </select>
+            </div>
+
+            <div class="sm:col-span-6 space-y-2">
+                <label for="slug" class="text-sm font-medium text-slate-700">Slug URL</label>
+                <input id="slug" name="slug" type="text" value="{{.KnowledgeEntry.Slug}}" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none font-mono text-xs transition focus:border-brand-500">
+            </div>
+        </div>
+
+        <!-- Conteneur dynamique des attributs de la catégorie -->
+        {{template "knowledge-fields-template" .}}
+
+        <div class="space-y-2">
+            <label for="summary" class="text-sm font-medium text-slate-700">Résumé synthétique</label>
+            <textarea id="summary" name="summary" rows="2" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-brand-500">{{.KnowledgeEntry.Summary}}</textarea>
+        </div>
+
+        <!-- Éditeur Markdown avec prévisualisation HTMX -->
+        <div class="space-y-2 pt-2">
+            <div class="flex items-center justify-between">
+                <label for="content_markdown" class="text-sm font-medium text-slate-700">Corps du contenu (Markdown)</label>
+                <span class="text-xs text-slate-400 font-mono">Format Markdown GFM supporté</span>
+            </div>
+
+            <div class="grid gap-4 lg:grid-cols-2">
+                <div>
+                    <textarea id="content_markdown" name="content_markdown" rows="12"
+                              hx-post="/knowledge/preview-markdown"
+                              hx-target="#markdown-preview-container"
+                              hx-trigger="keyup changed delay:350ms"
+                              class="w-full rounded-xl border border-slate-300 bg-white p-3.5 text-xs font-mono text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">{{.KnowledgeEntry.ContentMarkdown}}</textarea>
+                </div>
+                <div>
+                    <div id="markdown-preview-container" class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs prose prose-slate max-w-none text-sm leading-relaxed overflow-x-auto min-h-[200px]">
+                        {{if .KnowledgeEntry.ContentHTML}}
+                            {{.KnowledgeEntry.ContentHTML}}
+                        {{else}}
+                            <p class="text-xs text-slate-400 italic">Prévisualisation du Markdown...</p>
+                        {{end}}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-4 border-t border-slate-200">
+            <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+                <input type="checkbox" name="is_published" value="true" {{if .KnowledgeEntry.IsPublished}}checked{{end}} class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                Publié (visible)
+            </label>
+
+            <div class="flex items-center gap-3">
+                <button type="submit" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600">
+                    Enregistrer les modifications
+                </button>
+                <a href="/knowledge/{{.KnowledgeEntry.ID}}" class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+                    Retour à la fiche
+                </a>
+            </div>
+        </div>
+    </form>
+</section>
+{{end}}

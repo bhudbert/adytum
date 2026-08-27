@@ -46,6 +46,19 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "partials", "metadata-tag-list.html"),
 		filepath.Join(root, "web", "templates", "partials", "metadata-tag-form.html"),
 		filepath.Join(root, "web", "templates", "partials", "metadata-tag-edit-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-list.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-edit-form.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-detail.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-properties.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-links.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-fields-template.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-markdown-preview.html"),
+		filepath.Join(root, "web", "templates", "partials", "course-toc-manage.html"),
+		filepath.Join(root, "web", "templates", "partials", "course-reader.html"),
+		filepath.Join(root, "web", "templates", "partials", "category-fields-manage.html"),
+		filepath.Join(root, "web", "templates", "partials", "category-fields-admin.html"),
+		filepath.Join(root, "web", "templates", "partials", "category-form-fields.html"),
 	}, nil
 }
 

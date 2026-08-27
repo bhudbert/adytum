@@ -1,0 +1,53 @@
+{{define "category-form-fields"}}
+<div id="category-form-fields-container" class="space-y-4">
+    {{if .CategoryFieldDefinitions}}
+    <div class="rounded-2xl border border-blue-100 bg-blue-50/40 p-4 space-y-4">
+        <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-blue-900">Attributs spécifiques de la catégorie</h4>
+            <span class="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-800">{{len .CategoryFieldDefinitions}} champ(s)</span>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+            {{range .CategoryFieldDefinitions}}
+            <div class="{{if eq .FieldType "LONG_TEXT"}}sm:col-span-2{{end}} space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label for="prop_{{.FieldKey}}" class="text-xs font-medium text-slate-700">
+                        {{.Label}}
+                        {{if .IsRequired}}<span class="text-rose-500 font-bold">*</span>{{end}}
+                    </label>
+                    <span class="text-[10px] font-mono rounded px-1.5 py-0.2 text-slate-500 bg-slate-200/70">{{.FieldType}}</span>
+                </div>
+
+                {{if eq .FieldType "BOOLEAN"}}
+                <select id="prop_{{.FieldKey}}" name="prop_{{.FieldKey}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+                    <option value="false">Non</option>
+                    <option value="true">Oui</option>
+                </select>
+
+                {{else if eq .FieldType "SELECT"}}
+                <select id="prop_{{.FieldKey}}" name="prop_{{.FieldKey}}" {{if .IsRequired}}required{{end}} class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+                    <option value="">-- Sélectionner une option --</option>
+                    {{range .Options}}
+                    <option value="{{.}}">{{.}}</option>
+                    {{end}}
+                </select>
+
+                {{else if eq .FieldType "INT"}}
+                <input id="prop_{{.FieldKey}}" name="prop_{{.FieldKey}}" type="number" step="1" {{if .IsRequired}}required{{end}} placeholder="ex: 100" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+
+                {{else if eq .FieldType "FLOAT"}}
+                <input id="prop_{{.FieldKey}}" name="prop_{{.FieldKey}}" type="number" step="any" {{if .IsRequired}}required{{end}} placeholder="ex: 3.14" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+
+                {{else if eq .FieldType "LONG_TEXT"}}
+                <textarea id="prop_{{.FieldKey}}" name="prop_{{.FieldKey}}" rows="3" {{if .IsRequired}}required{{end}} placeholder="Texte détaillé..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500"></textarea>
+
+                {{else}}
+                <input id="prop_{{.FieldKey}}" name="prop_{{.FieldKey}}" type="text" {{if .IsRequired}}required{{end}} placeholder="Valeur..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+                {{end}}
+            </div>
+            {{end}}
+        </div>
+    </div>
+    {{end}}
+</div>
+{{end}}

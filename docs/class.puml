@@ -1,6 +1,6 @@
 @startuml
-' Diagramme de classes limité aux entités du domaine Adytum
-' Généré à partir de `internal/domain/*.go` et du schéma SQL.
+' Diagramme de classes des entités du domaine Adytum
+' Mis à jour avec les modules Identity, Projects, Agenda, Classification et Knowledge (Articles, Cours, Markdown, TOC, Navigation)
 
 !theme toy
 
@@ -8,93 +8,241 @@ skinparam classAttributeIconSize 0
 hide methods
 hide circle
 
-class Person {
-  +ID: int64
-  +FirstName: string
-  +LastName: string
-  +NickName: string
-  +BirthDate: time.Time
-  +Email: string
-  +Tel: string
-  +AdressFirstLine: string
-  +AdressSecondLine: string
-  +ZipCode: string
-  +City: string
-  +Country: string
-  +Password: string
-  +CreatedAt: time.Time
-  +UpdatedAt: time.Time
+package "Shared - Identity" {
+  class Person {
+    +ID: int64
+    +FirstName: string
+    +LastName: string
+    +NickName: string
+    +BirthDate: time.Time
+    +Email: string
+    +Tel: string
+    +AdressFirstLine: string
+    +AdressSecondLine: string
+    +ZipCode: string
+    +City: string
+    +Country: string
+    +Password: string
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
 }
 
-class Project {
-  +ID: int64
-  +Name: string
-  +Description: string
-  +TypeID: int64
-  +CategoryID: int64
-  +CreatedAt: time.Time
-  +UpdatedAt: time.Time
+package "Core - Projects" {
+  class Project {
+    +ID: int64
+    +Name: string
+    +Description: string
+    +TypeID: int64
+    +CategoryID: int64
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class Task {
+    +ID: int64
+    +Title: string
+    +ProjectID: int64
+    +TypeID: int64
+    +CategoryID: int64
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
 }
 
-class Task {
-  +ID: int64
-  +Title: string
-  +ProjectID: int64
-  +TypeID: int64
-  +CategoryID: int64
-  +CreatedAt: time.Time
-  +UpdatedAt: time.Time
+package "Core - Agenda" {
+  class TimeBlock {
+    +ID: int64
+    +Title: string
+    +Description: string
+    +StartTime: time.Time
+    +EndTime: time.Time
+    +ProjectID: int64
+    +PersonIDs: []int64
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
 }
 
-class MetadataType {
-  +ID: int64
-  +Name: string
-  +Description: string
-  +ApplicableEntityTypes: string
-  +CreatedAt: time.Time
-  +UpdatedAt: time.Time
+package "Shared - Classification" {
+  enum FieldType {
+    STRING
+    INT
+    FLOAT
+    BOOLEAN
+    SELECT
+    LONG_TEXT
+  }
+
+  class FieldDefinition {
+    +ID: int64
+    +CategoryID: int64
+    +FieldKey: string
+    +Label: string
+    +FieldType: FieldType
+    +Options: []string
+    +IsRequired: bool
+    +DisplayOrder: int
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class MetadataType {
+    +ID: int64
+    +Name: string
+    +Description: string
+    +ApplicableEntityTypes: string
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class MetadataCategory {
+    +ID: int64
+    +Name: string
+    +Description: string
+    +ApplicableEntityTypes: string
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class MetadataTag {
+    +ID: int64
+    +Name: string
+    +Description: string
+    +ApplicableEntityTypes: string
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class EntityMetadataAssociation {
+    +EntityType: string
+    +EntityID: int64
+    +TagID: int64
+    +TypeID: int64
+    +CategoryID: int64
+    +CreatedAt: time.Time
+  }
 }
 
-class MetadataCategory {
-  +ID: int64
-  +Name: string
-  +Description: string
-  +ApplicableEntityTypes: string
-  +CreatedAt: time.Time
-  +UpdatedAt: time.Time
+package "Core - Knowledge" {
+  enum EntryType {
+    SPEC_SHEET
+    ARTICLE
+    COURSE
+    CHAPTER
+  }
+
+  class KnowledgeEntry {
+    +ID: int64
+    +Title: string
+    +CategoryID: int64
+    +Slug: string
+    +Summary: string
+    +ContentMarkdown: string
+    +ContentHTML: template.HTML
+    +EntryType: EntryType
+    +IsPublished: bool
+    +PropertyValues: []EntryPropertyValue
+    +Links: []KnowledgeLink
+    +CategoryName: string
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class CourseChapter {
+    +ID: int64
+    +CourseID: int64
+    +ChapterEntryID: int64
+    +SectionTitle: string
+    +ChapterOrder: int
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class CourseChapterItem {
+    +ChapterID: int64
+    +CourseID: int64
+    +Title: string
+    +Slug: string
+    +Summary: string
+    +SectionTitle: string
+    +ChapterOrder: int
+    +IsPublished: bool
+  }
+
+  class CourseSection {
+    +SectionTitle: string
+    +Chapters: []CourseChapterItem
+  }
+
+  class CourseHierarchy {
+    +Course: KnowledgeEntry
+    +Sections: []CourseSection
+    +AllChapters: []CourseChapterItem
+  }
+
+  class CourseNavigation {
+    +Course: KnowledgeEntry
+    +CurrentChapter: KnowledgeEntry
+    +PrevChapter: *CourseChapterItem
+    +NextChapter: *CourseChapterItem
+    +Sections: []CourseSection
+  }
+
+  class EntryPropertyValue {
+    +ID: int64
+    +EntryID: int64
+    +FieldDefinitionID: int64
+    +Key: string
+    +Value: string
+    +Label: string
+    +DataType: string
+    +Required: bool
+    +EnumOptions: string
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+  }
+
+  class KnowledgeLink {
+    +ID: int64
+    +SourceID: int64
+    +TargetType: string
+    +TargetID: int64
+    +RelationType: string
+    +Notes: string
+    +TargetTitle: string
+    +CreatedAt: time.Time
+  }
 }
 
-class MetadataTag {
-  +ID: int64
-  +Name: string
-  +Description: string
-  +ApplicableEntityTypes: string
-  +CreatedAt: time.Time
-  +UpdatedAt: time.Time
-}
+' Relations Projects & Tasks
+Project "1" <-- "0..*" Task : project_id
+Project "0..1" <-- "0..*" TimeBlock : project_id
+Person "0..*" <-- "0..*" TimeBlock : time_block_persons
 
-class EntityMetadataAssociation {
-  +EntityType: string
-  +EntityID: int64
-  +TagID: int64
-  +TypeID: int64
-  +CategoryID: int64
-  +CreatedAt: time.Time
-}
-
-' Relations directes observables dans le schéma / les repositories.
-Project "0..*" <-- "0..1" Task : project_id
-MetadataType "0..*" <-- "0..1" Project : type_id
-MetadataCategory "0..*" <-- "0..1" Project : category_id
-MetadataType "0..*" <-- "0..1" Task : type_id
-MetadataCategory "0..*" <-- "0..1" Task : category_id
+' Relations Classification
+MetadataType "0..1" <-- "0..*" Project : type_id
+MetadataCategory "0..1" <-- "0..*" Project : category_id
+MetadataType "0..1" <-- "0..*" Task : type_id
+MetadataCategory "0..1" <-- "0..*" Task : category_id
 MetadataTag "1" <-- "0..*" EntityMetadataAssociation : tag_id
+MetadataCategory "1" *-- "0..*" FieldDefinition : category_id
 
-note right of EntityMetadataAssociation
-  Association polymorphe générique.
-  Cible potentielle: task, project, person, etc.
-  Pas de FK vers l'entité cible: EntityType + EntityID.
+' Relations Knowledge Base
+MetadataCategory "0..1" <-- "0..*" KnowledgeEntry : category_id
+KnowledgeEntry "1" *-- "0..*" EntryPropertyValue : entry_id
+FieldDefinition "0..1" <-- "0..*" EntryPropertyValue : field_definition_id
+KnowledgeEntry "1" *-- "0..*" KnowledgeLink : source_id
+KnowledgeEntry "1" *-- "0..*" CourseChapter : course_id (COURSE)
+KnowledgeEntry "1" <-- "0..*" CourseChapter : chapter_entry_id (CHAPTER)
+CourseHierarchy "1" *-- "0..*" CourseSection : sections
+CourseSection "1" *-- "0..*" CourseChapterItem : chapters
+CourseHierarchy ..> CourseNavigation : génère
+
+note right of KnowledgeLink
+  Graphe de relations universel :
+  TargetType: 'knowledge_entry', 'person', 'project', 'task'
+  TargetID: identifiant de l'entité reliée
 end note
 
 @enduml
-

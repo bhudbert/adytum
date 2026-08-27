@@ -7,7 +7,12 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	agendaapp "adytum/internal/core/agenda/application"
+	agendadomain "adytum/internal/core/agenda/domain"
+	knowledgeapp "adytum/internal/core/knowledge/application"
+	knowledgedomain "adytum/internal/core/knowledge/domain"
 	projectsapp "adytum/internal/core/projects/application"
 	projectsdomain "adytum/internal/core/projects/domain"
 	classificationapp "adytum/internal/shared/classification/application"
@@ -18,6 +23,193 @@ import (
 )
 
 // --- Mock Repositories for Handler Testing ---
+
+type mockTimeBlockRepo struct {
+	tbs []agendadomain.TimeBlock
+}
+
+func (m *mockTimeBlockRepo) Create(ctx context.Context, tb *agendadomain.TimeBlock) error {
+	tb.ID = int64(len(m.tbs) + 1)
+	m.tbs = append(m.tbs, *tb)
+	return nil
+}
+func (m *mockTimeBlockRepo) GetByID(ctx context.Context, id int64) (*agendadomain.TimeBlock, error) {
+	for _, tb := range m.tbs {
+		if tb.ID == id {
+			return &tb, nil
+		}
+	}
+	return &agendadomain.TimeBlock{ID: id, Title: "Sample Timeblock", StartTime: time.Now(), EndTime: time.Now().Add(time.Hour)}, nil
+}
+func (m *mockTimeBlockRepo) List(ctx context.Context) ([]agendadomain.TimeBlock, error) {
+	return m.tbs, nil
+}
+func (m *mockTimeBlockRepo) ListByDateRange(ctx context.Context, start, end time.Time) ([]agendadomain.TimeBlock, error) {
+	return m.tbs, nil
+}
+func (m *mockTimeBlockRepo) Update(ctx context.Context, tb *agendadomain.TimeBlock) error {
+	return nil
+}
+func (m *mockTimeBlockRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+
+type mockKnowledgeEntryRepo struct {
+	entries []knowledgedomain.KnowledgeEntry
+}
+
+func (m *mockKnowledgeEntryRepo) Create(ctx context.Context, entry *knowledgedomain.KnowledgeEntry) error {
+	entry.ID = int64(len(m.entries) + 1)
+	m.entries = append(m.entries, *entry)
+	return nil
+}
+func (m *mockKnowledgeEntryRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.KnowledgeEntry, error) {
+	for _, e := range m.entries {
+		if e.ID == id {
+			return &e, nil
+		}
+	}
+	return &knowledgedomain.KnowledgeEntry{ID: id, Title: "Knowledge 1", Summary: "Summary 1", EntryType: knowledgedomain.EntryTypeCourse}, nil
+}
+func (m *mockKnowledgeEntryRepo) GetBySlug(ctx context.Context, slug string) (*knowledgedomain.KnowledgeEntry, error) {
+	return &knowledgedomain.KnowledgeEntry{ID: 1, Title: "Knowledge 1", Slug: slug}, nil
+}
+func (m *mockKnowledgeEntryRepo) List(ctx context.Context) ([]knowledgedomain.KnowledgeEntry, error) {
+	return m.entries, nil
+}
+func (m *mockKnowledgeEntryRepo) ListByCategory(ctx context.Context, catID int64) ([]knowledgedomain.KnowledgeEntry, error) {
+	return m.entries, nil
+}
+func (m *mockKnowledgeEntryRepo) ListByType(ctx context.Context, entryType knowledgedomain.EntryType) ([]knowledgedomain.KnowledgeEntry, error) {
+	return m.entries, nil
+}
+func (m *mockKnowledgeEntryRepo) ListPublished(ctx context.Context) ([]knowledgedomain.KnowledgeEntry, error) {
+	return m.entries, nil
+}
+func (m *mockKnowledgeEntryRepo) Update(ctx context.Context, entry *knowledgedomain.KnowledgeEntry) error {
+	return nil
+}
+func (m *mockKnowledgeEntryRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+
+type mockKnowledgeCourseRepo struct{}
+
+func (m *mockKnowledgeCourseRepo) AddChapter(ctx context.Context, courseID int64, chapterEntryID int64, sectionTitle string, chapterOrder int) error {
+	return nil
+}
+func (m *mockKnowledgeCourseRepo) RemoveChapter(ctx context.Context, courseID int64, chapterEntryID int64) error {
+	return nil
+}
+func (m *mockKnowledgeCourseRepo) UpdateChapterOrder(ctx context.Context, courseID int64, chapterEntryID int64, sectionTitle string, chapterOrder int) error {
+	return nil
+}
+func (m *mockKnowledgeCourseRepo) ReorderChapters(ctx context.Context, courseID int64, chapterIDs []int64) error {
+	return nil
+}
+func (m *mockKnowledgeCourseRepo) GetCourseHierarchy(ctx context.Context, courseID int64) (*knowledgedomain.CourseHierarchy, error) {
+	return &knowledgedomain.CourseHierarchy{
+		Course: knowledgedomain.KnowledgeEntry{ID: courseID, Title: "Formation Diva", EntryType: knowledgedomain.EntryTypeCourse},
+		Sections: []knowledgedomain.CourseSection{
+			{
+				SectionTitle: "Partie 1",
+				Chapters: []knowledgedomain.CourseChapterItem{
+					{ChapterID: 1, Title: "Chapitre 1", ChapterOrder: 1},
+				},
+			},
+		},
+		AllChapters: []knowledgedomain.CourseChapterItem{
+			{ChapterID: 1, Title: "Chapitre 1", ChapterOrder: 1},
+		},
+	}, nil
+}
+func (m *mockKnowledgeCourseRepo) GetCourseForChapter(ctx context.Context, chapterID int64) (*knowledgedomain.KnowledgeEntry, error) {
+	return &knowledgedomain.KnowledgeEntry{ID: 1, Title: "Formation Diva", EntryType: knowledgedomain.EntryTypeCourse}, nil
+}
+
+type mockKnowledgeFieldDefRepo struct {
+	defs []knowledgedomain.CategoryFieldDefinition
+}
+
+func (m *mockKnowledgeFieldDefRepo) ListByCategoryID(ctx context.Context, categoryID int64) ([]knowledgedomain.CategoryFieldDefinition, error) {
+	return m.defs, nil
+}
+func (m *mockKnowledgeFieldDefRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.CategoryFieldDefinition, error) {
+	return &knowledgedomain.CategoryFieldDefinition{ID: id, CategoryID: 1, Key: "power", Label: "Power", DataType: knowledgedomain.DataTypeInt}, nil
+}
+func (m *mockKnowledgeFieldDefRepo) GetByCategoryAndKey(ctx context.Context, categoryID int64, key string) (*knowledgedomain.CategoryFieldDefinition, error) {
+	for _, d := range m.defs {
+		if d.CategoryID == categoryID && d.Key == key {
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+func (m *mockKnowledgeFieldDefRepo) Save(ctx context.Context, fd *knowledgedomain.CategoryFieldDefinition) error {
+	fd.ID = int64(len(m.defs) + 1)
+	m.defs = append(m.defs, *fd)
+	return nil
+}
+func (m *mockKnowledgeFieldDefRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+func (m *mockKnowledgeFieldDefRepo) DeleteByCategoryID(ctx context.Context, categoryID int64) error {
+	return nil
+}
+
+type mockKnowledgePropertyRepo struct {
+	props []knowledgedomain.EntryPropertyValue
+}
+
+func (m *mockKnowledgePropertyRepo) ListByEntryID(ctx context.Context, entryID int64) ([]knowledgedomain.EntryPropertyValue, error) {
+	return m.props, nil
+}
+func (m *mockKnowledgePropertyRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.EntryPropertyValue, error) {
+	return &knowledgedomain.EntryPropertyValue{ID: id, EntryID: 1, Key: "power", Value: "100", DataType: knowledgedomain.DataTypeInt}, nil
+}
+func (m *mockKnowledgePropertyRepo) Save(ctx context.Context, prop *knowledgedomain.EntryPropertyValue) error {
+	prop.ID = int64(len(m.props) + 1)
+	m.props = append(m.props, *prop)
+	return nil
+}
+func (m *mockKnowledgePropertyRepo) BatchSave(ctx context.Context, entryID int64, props []knowledgedomain.EntryPropertyValue) error {
+	for _, p := range props {
+		p.EntryID = entryID
+		_ = m.Save(ctx, &p)
+	}
+	return nil
+}
+func (m *mockKnowledgePropertyRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+func (m *mockKnowledgePropertyRepo) DeleteByEntryID(ctx context.Context, entryID int64) error {
+	return nil
+}
+
+type mockKnowledgeLinkRepo struct {
+	links []knowledgedomain.KnowledgeLink
+}
+
+func (m *mockKnowledgeLinkRepo) Create(ctx context.Context, link *knowledgedomain.KnowledgeLink) error {
+	link.ID = int64(len(m.links) + 1)
+	m.links = append(m.links, *link)
+	return nil
+}
+func (m *mockKnowledgeLinkRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.KnowledgeLink, error) {
+	return &knowledgedomain.KnowledgeLink{ID: id, SourceID: 1, TargetType: "person", TargetID: 1, RelationType: "used_by"}, nil
+}
+func (m *mockKnowledgeLinkRepo) ListBySourceID(ctx context.Context, sourceID int64) ([]knowledgedomain.KnowledgeLink, error) {
+	return m.links, nil
+}
+func (m *mockKnowledgeLinkRepo) ListByTarget(ctx context.Context, targetType string, targetID int64) ([]knowledgedomain.KnowledgeLink, error) {
+	return m.links, nil
+}
+func (m *mockKnowledgeLinkRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+func (m *mockKnowledgeLinkRepo) DeleteBySourceID(ctx context.Context, sourceID int64) error {
+	return nil
+}
 
 type mockTaskRepo struct {
 	tasks []projectsdomain.Task
@@ -222,6 +414,30 @@ func (m *mockMetadataTagRepo) FindEntityTags(ctx context.Context, e string, eid 
 func (m *mockMetadataTagRepo) FindEntitiesWithTag(ctx context.Context, e string, tid int64) ([]int64, error) {
 	return []int64{1}, nil
 }
+type mockClassificationCategoryFieldRepo struct {
+	defs []classificationdomain.FieldDefinition
+}
+
+func (m *mockClassificationCategoryFieldRepo) Create(ctx context.Context, fd *classificationdomain.FieldDefinition) error {
+	fd.ID = int64(len(m.defs) + 1)
+	m.defs = append(m.defs, *fd)
+	return nil
+}
+func (m *mockClassificationCategoryFieldRepo) Update(ctx context.Context, fd *classificationdomain.FieldDefinition) error {
+	return nil
+}
+func (m *mockClassificationCategoryFieldRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+func (m *mockClassificationCategoryFieldRepo) FindByID(ctx context.Context, id int64) (*classificationdomain.FieldDefinition, error) {
+	return &classificationdomain.FieldDefinition{ID: id, CategoryID: 1, FieldKey: "power_watts", Label: "Puissance", FieldType: classificationdomain.FieldTypeInt}, nil
+}
+func (m *mockClassificationCategoryFieldRepo) ListByCategoryID(ctx context.Context, categoryID int64) ([]classificationdomain.FieldDefinition, error) {
+	return m.defs, nil
+}
+func (m *mockClassificationCategoryFieldRepo) Reorder(ctx context.Context, categoryID int64, fieldIDs []int64) error {
+	return nil
+}
 
 func setupTestMux(t *testing.T) *http.ServeMux {
 	renderer, err := view.NewRenderer()
@@ -240,8 +456,18 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	typeSvc := classificationapp.NewMetadataTypeService(&mockMetadataTypeRepo{types: []classificationdomain.MetadataType{{ID: 1, Name: "Type A"}}})
 	catSvc := classificationapp.NewMetadataCategoryService(&mockMetadataCategoryRepo{categories: []classificationdomain.MetadataCategory{{ID: 1, Name: "Cat A"}}})
 	tagSvc := classificationapp.NewMetadataTagService(&mockMetadataTagRepo{tags: []classificationdomain.MetadataTag{{ID: 1, Name: "Tag A"}}})
+	catFieldSvc := classificationapp.NewCategoryFieldService(&mockClassificationCategoryFieldRepo{
+		defs: []classificationdomain.FieldDefinition{{ID: 1, CategoryID: 1, FieldKey: "power_watts", Label: "Puissance", FieldType: classificationdomain.FieldTypeInt, Options: []string{}}},
+	})
+	tbSvc := agendaapp.NewTimeBlockService(&mockTimeBlockRepo{tbs: []agendadomain.TimeBlock{{ID: 1, Title: "Existing TB", StartTime: time.Now(), EndTime: time.Now().Add(time.Hour)}}})
+	kEntryRepo := &mockKnowledgeEntryRepo{entries: []knowledgedomain.KnowledgeEntry{{ID: 1, Title: "Knowledge 1", Summary: "Summary 1"}}}
+	kFieldDefRepo := &mockKnowledgeFieldDefRepo{defs: []knowledgedomain.CategoryFieldDefinition{{ID: 1, CategoryID: 1, Key: "power", Label: "Power", DataType: knowledgedomain.DataTypeInt}}}
+	kPropRepo := &mockKnowledgePropertyRepo{props: []knowledgedomain.EntryPropertyValue{{ID: 1, EntryID: 1, Key: "power", Value: "100", DataType: knowledgedomain.DataTypeInt}}}
+	kLinkRepo := &mockKnowledgeLinkRepo{links: []knowledgedomain.KnowledgeLink{{ID: 1, SourceID: 1, TargetType: "person", TargetID: 1, RelationType: "used_by"}}}
+	kCourseRepo := &mockKnowledgeCourseRepo{}
+	kSvc := knowledgeapp.NewKnowledgeService(kEntryRepo, kFieldDefRepo, kPropRepo, kLinkRepo, kCourseRepo)
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc)
+	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -292,10 +518,22 @@ func TestAppRoutes(t *testing.T) {
 		{"New Metadata Category Page", "GET", "/metadata/categories/new", "", "", 200},
 		{"Edit Metadata Category Page", "GET", "/metadata/categories/1/edit", "", "", 200},
 		{"Create Metadata Category", "POST", "/metadata/categories", "name=Ops&applicable_entity_types=task", "application/x-www-form-urlencoded", 303},
+		{"Admin Category Fields", "GET", "/admin/categories/1/fields", "", "", 200},
+		{"Category Form Fields Fragment", "GET", "/categories/1/form-fields", "", "", 200},
 		{"Metadata Tags List", "GET", "/metadata/tags", "", "", 200},
 		{"New Metadata Tag Page", "GET", "/metadata/tags/new", "", "", 200},
 		{"Edit Metadata Tag Page", "GET", "/metadata/tags/1/edit", "", "", 200},
 		{"Create Metadata Tag", "POST", "/metadata/tags", "name=urgent&applicable_entity_types=task", "application/x-www-form-urlencoded", 303},
+		{"Knowledge List", "GET", "/knowledge", "", "", 200},
+		{"New Knowledge Page", "GET", "/knowledge/new", "", "", 200},
+		{"Knowledge Fields Template", "GET", "/knowledge/fields-template?category_id=1", "", "", 200},
+		{"Knowledge Detail Page", "GET", "/knowledge/1", "", "", 200},
+		{"Edit Knowledge Page", "GET", "/knowledge/1/edit", "", "", 200},
+		{"Create Knowledge Entry", "POST", "/knowledge", "title=TestDoc&summary=SomeSummary", "application/x-www-form-urlencoded", 303},
+		{"Knowledge Markdown Preview", "POST", "/knowledge/preview-markdown", "content_markdown=#+Test", "application/x-www-form-urlencoded", 200},
+		{"Course TOC Page", "GET", "/knowledge/courses/1/toc", "", "", 200},
+		{"Course Reader Page", "GET", "/knowledge/courses/1/read", "", "", 200},
+		{"Course Reader Chapter Page", "GET", "/knowledge/courses/1/read/1", "", "", 200},
 	}
 
 	for _, tt := range tests {
@@ -449,5 +687,101 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 	mux.ServeHTTP(wTagDel, reqTagDel)
 	if wTagDel.Code != http.StatusOK {
 		t.Errorf("deleteMetadataTag HTMX expected 200, got %d", wTagDel.Code)
+	}
+
+	// Knowledge Update, Delete, Properties & Links
+	reqKUpd := httptest.NewRequest("POST", "/knowledge/1/update", strings.NewReader("title=UpdatedDoc&summary=NewSummary"))
+	reqKUpd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	wKUpd := httptest.NewRecorder()
+	mux.ServeHTTP(wKUpd, reqKUpd)
+	if wKUpd.Code != http.StatusSeeOther {
+		t.Errorf("updateKnowledge expected 303, got %d", wKUpd.Code)
+	}
+
+	reqKDel := httptest.NewRequest("DELETE", "/knowledge/1", nil)
+	reqKDel.Header.Set("HX-Request", "true")
+	wKDel := httptest.NewRecorder()
+	mux.ServeHTTP(wKDel, reqKDel)
+	if wKDel.Code != http.StatusOK {
+		t.Errorf("deleteKnowledge HTMX expected 200, got %d", wKDel.Code)
+	}
+
+	reqProp := httptest.NewRequest("POST", "/knowledge/1/properties", strings.NewReader("key=power_watts&value=100&property_type=INT"))
+	reqProp.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqProp.Header.Set("HX-Request", "true")
+	wProp := httptest.NewRecorder()
+	mux.ServeHTTP(wProp, reqProp)
+	if wProp.Code != http.StatusOK {
+		t.Errorf("addProperty HTMX expected 200, got %d", wProp.Code)
+	}
+
+	reqPropDel := httptest.NewRequest("DELETE", "/knowledge/1/properties/1", nil)
+	reqPropDel.Header.Set("HX-Request", "true")
+	wPropDel := httptest.NewRecorder()
+	mux.ServeHTTP(wPropDel, reqPropDel)
+	if wPropDel.Code != http.StatusOK {
+		t.Errorf("deleteProperty HTMX expected 200, got %d", wPropDel.Code)
+	}
+
+	reqLink := httptest.NewRequest("POST", "/knowledge/1/links", strings.NewReader("target_type=person&target_id=1&relation_type=used_by&notes=TestNote"))
+	reqLink.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqLink.Header.Set("HX-Request", "true")
+	wLink := httptest.NewRecorder()
+	mux.ServeHTTP(wLink, reqLink)
+	if wLink.Code != http.StatusOK {
+		t.Errorf("addLink HTMX expected 200, got %d", wLink.Code)
+	}
+
+	reqLinkDel := httptest.NewRequest("DELETE", "/knowledge/1/links/1", nil)
+	reqLinkDel.Header.Set("HX-Request", "true")
+	wLinkDel := httptest.NewRecorder()
+	mux.ServeHTTP(wLinkDel, reqLinkDel)
+	if wLinkDel.Code != http.StatusOK {
+		t.Errorf("deleteLink HTMX expected 200, got %d", wLinkDel.Code)
+	}
+
+	// Category Field Definitions CRUD (Admin)
+	reqAdminCatField := httptest.NewRequest("POST", "/admin/categories/1/fields", strings.NewReader("field_key=power_watts&label=Puissance&field_type=INT&is_required=true&display_order=1"))
+	reqAdminCatField.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqAdminCatField.Header.Set("HX-Request", "true")
+	wAdminCatField := httptest.NewRecorder()
+	mux.ServeHTTP(wAdminCatField, reqAdminCatField)
+	if wAdminCatField.Code != http.StatusOK {
+		t.Errorf("admin createCategoryField HTMX expected 200, got %d", wAdminCatField.Code)
+	}
+
+	reqAdminCatFieldReorder := httptest.NewRequest("POST", "/admin/categories/1/fields/reorder", strings.NewReader("field_id=1"))
+	reqAdminCatFieldReorder.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqAdminCatFieldReorder.Header.Set("HX-Request", "true")
+	wAdminCatFieldReorder := httptest.NewRecorder()
+	mux.ServeHTTP(wAdminCatFieldReorder, reqAdminCatFieldReorder)
+	if wAdminCatFieldReorder.Code != http.StatusOK {
+		t.Errorf("admin reorderCategoryFields HTMX expected 200, got %d", wAdminCatFieldReorder.Code)
+	}
+
+	reqAdminCatFieldDel := httptest.NewRequest("DELETE", "/admin/categories/1/fields/1", nil)
+	reqAdminCatFieldDel.Header.Set("HX-Request", "true")
+	wAdminCatFieldDel := httptest.NewRecorder()
+	mux.ServeHTTP(wAdminCatFieldDel, reqAdminCatFieldDel)
+	if wAdminCatFieldDel.Code != http.StatusOK {
+		t.Errorf("admin deleteCategoryField HTMX expected 200, got %d", wAdminCatFieldDel.Code)
+	}
+
+	// Course Chapters Add & Remove
+	reqCourseChapterAdd := httptest.NewRequest("POST", "/knowledge/courses/1/chapters", strings.NewReader("new_chapter_title=Chapitre+Nouveau&section_title=Intro"))
+	reqCourseChapterAdd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqCourseChapterAdd.Header.Set("HX-Request", "true")
+	wCourseChapterAdd := httptest.NewRecorder()
+	mux.ServeHTTP(wCourseChapterAdd, reqCourseChapterAdd)
+	if wCourseChapterAdd.Code != http.StatusOK {
+		t.Errorf("addCourseChapter HTMX expected 200, got %d", wCourseChapterAdd.Code)
+	}
+
+	reqCourseChapterDel := httptest.NewRequest("DELETE", "/knowledge/courses/1/chapters/1", nil)
+	reqCourseChapterDel.Header.Set("HX-Request", "true")
+	wCourseChapterDel := httptest.NewRecorder()
+	mux.ServeHTTP(wCourseChapterDel, reqCourseChapterDel)
+	if wCourseChapterDel.Code != http.StatusOK {
+		t.Errorf("removeCourseChapter HTMX expected 200, got %d", wCourseChapterDel.Code)
 	}
 }

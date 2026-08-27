@@ -1,0 +1,107 @@
+{{define "category-fields-manage"}}
+<div id="category-fields-manage-container" class="space-y-4">
+    <div class="flex items-center justify-between">
+        <div>
+            <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-700">Gabarit d'attributs de la catégorie</h3>
+            <p class="text-xs text-slate-500">Champs attendus lors de la création d'une fiche rattachée à cette catégorie.</p>
+        </div>
+        <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">{{len .CategoryFieldDefinitions}} champ(s)</span>
+    </div>
+
+    {{if .CategoryFieldDefinitions}}
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-xs">
+            <thead class="bg-slate-50 font-semibold text-slate-600">
+                <tr>
+                    <th class="px-4 py-2.5">Clé</th>
+                    <th class="px-4 py-2.5">Libellé</th>
+                    <th class="px-4 py-2.5">Type</th>
+                    <th class="px-4 py-2.5">Options / Valeurs</th>
+                    <th class="px-4 py-2.5">Requis</th>
+                    <th class="px-4 py-2.5 text-right">Action</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {{$catID := .MetadataCategory.ID}}
+                {{range .CategoryFieldDefinitions}}
+                <tr class="hover:bg-slate-50/75 transition">
+                    <td class="px-4 py-2.5 font-mono font-semibold text-slate-800">{{.Key}}</td>
+                    <td class="px-4 py-2.5 text-slate-700">{{.Label}}</td>
+                    <td class="px-4 py-2.5">
+                        <span class="inline-flex rounded bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">{{.DataType}}</span>
+                    </td>
+                    <td class="px-4 py-2.5 text-slate-500 max-w-xs truncate">
+                        {{if .EnumOptions}}{{.EnumOptions}}{{else}}-{{end}}
+                    </td>
+                    <td class="px-4 py-2.5">
+                        {{if .Required}}
+                        <span class="inline-flex rounded bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">Oui</span>
+                        {{else}}
+                        <span class="text-slate-400">Non</span>
+                        {{end}}
+                    </td>
+                    <td class="px-4 py-2.5 text-right">
+                        <button class="text-rose-600 hover:text-rose-800 transition font-medium"
+                                hx-delete="/metadata/categories/{{$catID}}/fields/{{.ID}}"
+                                hx-target="#category-fields-manage-container"
+                                hx-swap="outerHTML"
+                                hx-confirm="Supprimer ce champ du gabarit ?">
+                            Supprimer
+                        </button>
+                    </td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500">
+        Aucun champ dans le gabarit pour cette catégorie.
+    </div>
+    {{end}}
+
+    <!-- Formulaire d'ajout de champ au gabarit -->
+    <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+        <h4 class="text-xs font-semibold text-slate-700 mb-3">Ajouter un champ au gabarit</h4>
+        <form hx-post="/metadata/categories/{{.MetadataCategory.ID}}/fields"
+              hx-target="#category-fields-manage-container"
+              hx-swap="outerHTML"
+              class="grid gap-3 sm:grid-cols-12 items-end">
+            <div class="sm:col-span-3">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Clé technique</label>
+                <input type="text" name="key" required placeholder="ex: power_watts" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-brand-500">
+            </div>
+            <div class="sm:col-span-3">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Libellé affiché</label>
+                <input type="text" name="label" required placeholder="ex: Puissance (Watts)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-brand-500">
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Type de données</label>
+                <select name="data_type" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 outline-none focus:border-brand-500">
+                    <option value="STRING">STRING</option>
+                    <option value="INT">INT</option>
+                    <option value="FLOAT">FLOAT</option>
+                    <option value="BOOLEAN">BOOLEAN</option>
+                    <option value="ENUM">ENUM</option>
+                    <option value="DATE">DATE</option>
+                </select>
+            </div>
+            <div class="sm:col-span-2">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Options ENUM (CSV)</label>
+                <input type="text" name="enum_options" placeholder="ex: Tube,Solid State" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-brand-500">
+            </div>
+            <div class="sm:col-span-1 flex items-center justify-center pb-2">
+                <label class="inline-flex items-center gap-1 text-[11px] text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="required" value="true" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    Requis
+                </label>
+            </div>
+            <div class="sm:col-span-1">
+                <button type="submit" class="w-full rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-600">
+                    Ajouter
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{{end}}

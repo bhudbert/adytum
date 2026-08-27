@@ -1,0 +1,58 @@
+{{define "knowledge-fields-template"}}
+<div id="category-fields-container" class="space-y-4">
+    {{if .FieldsWithValues}}
+    <div class="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-blue-900">Gabarit d'attributs de la catégorie</h4>
+            <span class="rounded bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-800">{{len .FieldsWithValues}} champ(s) attendu(s)</span>
+        </div>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+            {{range .FieldsWithValues}}
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                    <label for="prop_{{.Definition.Key}}" class="text-xs font-medium text-slate-700">
+                        {{.Definition.Label}}
+                        {{if .Definition.Required}}<span class="text-rose-500 font-bold">*</span>{{end}}
+                    </label>
+                    <span class="text-[10px] font-mono rounded px-1.5 py-0.2 text-slate-500 bg-slate-200/70">{{.Definition.DataType}}</span>
+                </div>
+
+                {{if eq .Definition.DataType "BOOLEAN"}}
+                <select id="prop_{{.Definition.Key}}" name="prop_{{.Definition.Key}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+                    <option value="false" {{if eq .Value "false"}}selected{{end}}>Non / Faux</option>
+                    <option value="true" {{if or (eq .Value "true") (eq .Value "1") (eq .Value "yes")}}selected{{end}}>Oui / Vrai</option>
+                </select>
+
+                {{else if eq .Definition.DataType "ENUM"}}
+                <select id="prop_{{.Definition.Key}}" name="prop_{{.Definition.Key}}" {{if .Definition.Required}}required{{end}} class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+                    <option value="">-- Sélectionner une option --</option>
+                    {{$currVal := .Value}}
+                    {{range .Definition.GetEnumOptionsList}}
+                    <option value="{{.}}" {{if eq . $currVal}}selected{{end}}>{{.}}</option>
+                    {{end}}
+                </select>
+
+                {{else if eq .Definition.DataType "INT"}}
+                <input id="prop_{{.Definition.Key}}" name="prop_{{.Definition.Key}}" type="number" step="1" value="{{.Value}}" {{if .Definition.Required}}required{{end}} placeholder="ex: 100" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+
+                {{else if eq .Definition.DataType "FLOAT"}}
+                <input id="prop_{{.Definition.Key}}" name="prop_{{.Definition.Key}}" type="number" step="any" value="{{.Value}}" {{if .Definition.Required}}required{{end}} placeholder="ex: 3.14" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+
+                {{else if eq .Definition.DataType "DATE"}}
+                <input id="prop_{{.Definition.Key}}" name="prop_{{.Definition.Key}}" type="date" value="{{.Value}}" {{if .Definition.Required}}required{{end}} class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+
+                {{else}}
+                <input id="prop_{{.Definition.Key}}" name="prop_{{.Definition.Key}}" type="text" value="{{.Value}}" {{if .Definition.Required}}required{{end}} placeholder="Valeur..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-brand-500">
+                {{end}}
+            </div>
+            {{end}}
+        </div>
+    </div>
+    {{else if .SelectedCategoryID}}
+    <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-center text-xs text-slate-400">
+        Aucun gabarit d'attribut spécifique défini pour cette catégorie.
+    </div>
+    {{end}}
+</div>
+{{end}}
