@@ -1,0 +1,209 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log"
+	"os"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"adytum/internal/config"
+	agendapostgres "adytum/internal/core/agenda/adapters/out/postgres"
+	agendasqlite "adytum/internal/core/agenda/adapters/out/sqlite"
+	agendaapp "adytum/internal/core/agenda/application"
+	agendadomain "adytum/internal/core/agenda/domain"
+	knowledgepostgres "adytum/internal/core/knowledge/adapters/out/postgres"
+	knowledgesqlite "adytum/internal/core/knowledge/adapters/out/sqlite"
+	knowledgeapp "adytum/internal/core/knowledge/application"
+	knowledgedomain "adytum/internal/core/knowledge/domain"
+	projectspostgres "adytum/internal/core/projects/adapters/out/postgres"
+	projectssqlite "adytum/internal/core/projects/adapters/out/sqlite"
+	projectsapp "adytum/internal/core/projects/application"
+	projectsdomain "adytum/internal/core/projects/domain"
+	classificationpostgres "adytum/internal/shared/classification/adapters/out/postgres"
+	classificationsqlite "adytum/internal/shared/classification/adapters/out/sqlite"
+	classificationapp "adytum/internal/shared/classification/application"
+	classificationdomain "adytum/internal/shared/classification/domain"
+	identitypostgres "adytum/internal/shared/identity/adapters/out/postgres"
+	identitysqlite "adytum/internal/shared/identity/adapters/out/sqlite"
+	identitydomain "adytum/internal/shared/identity/domain"
+	"adytum/internal/shared/postgres"
+	"adytum/internal/shared/sqlite"
+)
+
+func main() {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("failed to load config: %v", err)
+	}
+
+	ctx := context.Background()
+
+	var db *sql.DB
+	var taskRepo projectsdomain.TaskRepository
+	var personRepo identitydomain.PersonRepository
+	var projectRepo projectsdomain.ProjectRepository
+	var metadataTypeRepo classificationdomain.MetadataTypeRepository
+	var metadataCategoryRepo classificationdomain.MetadataCategoryRepository
+	var metadataTagRepo classificationdomain.MetadataTagRepository
+	var categoryFieldRepo classificationdomain.FieldDefinitionRepository
+	var timeBlockRepo agendadomain.TimeBlockRepository
+	var knowledgeEntryRepo knowledgedomain.KnowledgeEntryRepository
+	var knowledgeFieldDefRepo knowledgedomain.CategoryFieldDefinitionRepository
+	var knowledgePropertyRepo knowledgedomain.EntryPropertyValueRepository
+	var knowledgeLinkRepo knowledgedomain.KnowledgeLinkRepository
+	var knowledgeCourseRepo knowledgedomain.CourseRepository
+
+	if cfg.DBDriver == "postgres" {
+		var err error
+		db, err = postgres.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			log.Fatalf("init postgres db: %v", err)
+		}
+		if err := runPostgresMigrations(ctx, db); err != nil {
+			_ = db.Close()
+			log.Fatalf("run postgres migrations: %v", err)
+		}
+
+		taskRepo = projectspostgres.NewTaskRepository(db)
+		personRepo = identitypostgres.NewPersonRepository(db)
+		projectRepo = projectspostgres.NewProjectRepository(db)
+		metadataTypeRepo = classificationpostgres.NewMetadataTypeRepository(db)
+		metadataCategoryRepo = classificationpostgres.NewMetadataCategoryRepository(db)
+		metadataTagRepo = classificationpostgres.NewMetadataTagRepository(db)
+		categoryFieldRepo = classificationpostgres.NewCategoryFieldRepository(db)
+		timeBlockRepo = agendapostgres.NewTimeBlockRepository(db)
+		knowledgeEntryRepo = knowledgepostgres.NewKnowledgeEntryRepository(db)
+		knowledgeFieldDefRepo = knowledgepostgres.NewCategoryFieldDefinitionRepository(db)
+		knowledgePropertyRepo = knowledgepostgres.NewEntryPropertyValueRepository(db)
+		knowledgeLinkRepo = knowledgepostgres.NewKnowledgeLinkRepository(db)
+		knowledgeCourseRepo = knowledgepostgres.NewCourseRepository(db)
+	} else {
+		var err error
+		db, err = sqlite.Open(ctx, cfg.DBPath)
+		if err != nil {
+			log.Fatalf("init sqlite db: %v", err)
+		}
+		if err := runSQLiteMigrations(ctx, db); err != nil {
+			_ = db.Close()
+			log.Fatalf("run sqlite migrations: %v", err)
+		}
+
+		taskRepo = projectssqlite.NewTaskRepository(db)
+		personRepo = identitysqlite.NewPersonRepository(db)
+		projectRepo = projectssqlite.NewProjectRepository(db)
+		metadataTypeRepo = classificationsqlite.NewMetadataTypeRepository(db)
+		metadataCategoryRepo = classificationsqlite.NewMetadataCategoryRepository(db)
+		metadataTagRepo = classificationsqlite.NewMetadataTagRepository(db)
+		categoryFieldRepo = classificationsqlite.NewCategoryFieldRepository(db)
+		timeBlockRepo = agendasqlite.NewTimeBlockRepository(db)
+		knowledgeEntryRepo = knowledgesqlite.NewKnowledgeEntryRepository(db)
+		knowledgeFieldDefRepo = knowledgesqlite.NewCategoryFieldDefinitionRepository(db)
+		knowledgePropertyRepo = knowledgesqlite.NewEntryPropertyValueRepository(db)
+		knowledgeLinkRepo = knowledgesqlite.NewKnowledgeLinkRepository(db)
+		knowledgeCourseRepo = knowledgesqlite.NewCourseRepository(db)
+	}
+	defer db.Close()
+
+	// Initialisation des services applicatifs
+	_ = personRepo
+	_ = metadataTypeRepo
+	_ = metadataTagRepo
+	taskService := projectsapp.NewTaskService(taskRepo)
+	projectService := projectsapp.NewProjectService(projectRepo)
+	metadataCategoryService := classificationapp.NewMetadataCategoryService(metadataCategoryRepo)
+	categoryFieldService := classificationapp.NewCategoryFieldService(categoryFieldRepo)
+	timeBlockService := agendaapp.NewTimeBlockService(timeBlockRepo)
+	knowledgeService := knowledgeapp.NewKnowledgeService(
+		knowledgeEntryRepo,
+		knowledgeFieldDefRepo,
+		knowledgePropertyRepo,
+		knowledgeLinkRepo,
+		knowledgeCourseRepo,
+	)
+
+	// Modèle racine TUI
+	appModel := NewAppModel(
+		timeBlockService,
+		knowledgeService,
+		taskService,
+		projectService,
+		metadataCategoryService,
+		categoryFieldService,
+	)
+
+	p := tea.NewProgram(
+		appModel,
+		tea.WithAltScreen(),
+		tea.WithMouseCellMotion(),
+	)
+
+	if _, err := p.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "Erreur d'exécution de la TUI : %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
+	if err := agendapostgres.EnsureTimeBlockSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationpostgres.EnsureMetadataTypeSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationpostgres.EnsureMetadataCategorySchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationpostgres.EnsureCategoryFieldDefinitionSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationpostgres.EnsureMetadataTagSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := projectspostgres.EnsureProjectSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := projectspostgres.EnsureTaskSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := identitypostgres.EnsurePersonSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := knowledgepostgres.EnsureKnowledgeSchema(ctx, db); err != nil {
+		return err
+	}
+	return nil
+}
+
+func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
+	if err := agendasqlite.EnsureTimeBlockSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationsqlite.EnsureMetadataTypeSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationsqlite.EnsureMetadataCategorySchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationsqlite.EnsureCategoryFieldDefinitionSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := classificationsqlite.EnsureMetadataTagSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := projectssqlite.EnsureProjectSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := projectssqlite.EnsureTaskSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := identitysqlite.EnsurePersonSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := knowledgesqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		return err
+	}
+	return nil
+}

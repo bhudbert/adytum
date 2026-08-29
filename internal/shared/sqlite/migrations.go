@@ -1,0 +1,182 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+)
+
+// EnsureAllSchemas initialise l'ensemble des schémas SQLite pour tous les modules.
+func EnsureAllSchemas(ctx context.Context, db *sql.DB) error {
+	const schema = `
+CREATE TABLE IF NOT EXISTS metadata_types (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    applicable_entity_types TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS metadata_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    applicable_entity_types TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS category_field_definitions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER NOT NULL REFERENCES metadata_categories(id) ON DELETE CASCADE,
+    field_key TEXT NOT NULL,
+    label TEXT NOT NULL,
+    field_type TEXT NOT NULL,
+    options TEXT DEFAULT '[]',
+    is_required INTEGER NOT NULL DEFAULT 0,
+    display_order INTEGER NOT NULL DEFAULT 0,
+    key TEXT,
+    data_type TEXT DEFAULT 'STRING',
+    enum_options TEXT DEFAULT '',
+    required INTEGER DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_category_field_key UNIQUE(category_id, field_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_category_field_order ON category_field_definitions(category_id, display_order);
+
+CREATE TABLE IF NOT EXISTS metadata_tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT,
+    applicable_entity_types TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS entity_tag_associations (
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    tag_id INTEGER NOT NULL REFERENCES metadata_tags(id) ON DELETE CASCADE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (entity_type, entity_id, tag_id)
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT,
+    type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL,
+    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
+    type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL,
+    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS persons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_name TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    nickname TEXT NOT NULL,
+    birth_date TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    tel TEXT NOT NULL,
+    adress_first_line TEXT NOT NULL,
+    adress_second_line TEXT NOT NULL,
+    zip_code TEXT NOT NULL,
+    city TEXT NOT NULL,
+    country TEXT NOT NULL,
+    password TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS time_blocks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    start_time DATETIME NOT NULL,
+    end_time DATETIME NOT NULL,
+    project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS time_block_persons (
+    time_block_id INTEGER NOT NULL REFERENCES time_blocks(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+    PRIMARY KEY (time_block_id, person_id)
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    slug TEXT UNIQUE,
+    summary TEXT NOT NULL DEFAULT '',
+    content_markdown TEXT NOT NULL DEFAULT '',
+    entry_type TEXT NOT NULL DEFAULT 'SPEC_SHEET',
+    is_published INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_ke_category ON knowledge_entries(category_id);
+CREATE INDEX IF NOT EXISTS idx_ke_slug ON knowledge_entries(slug);
+CREATE INDEX IF NOT EXISTS idx_ke_type ON knowledge_entries(entry_type);
+
+CREATE TABLE IF NOT EXISTS entry_property_values (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entry_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    field_definition_id INTEGER REFERENCES category_field_definitions(id) ON DELETE SET NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_entry_prop_key UNIQUE(entry_id, key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_epv_entry ON entry_property_values(entry_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    target_type TEXT NOT NULL DEFAULT 'knowledge_entry',
+    target_id INTEGER NOT NULL,
+    relation_type TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_kl_source ON knowledge_links(source_id);
+CREATE INDEX IF NOT EXISTS idx_kl_target ON knowledge_links(target_type, target_id);
+
+CREATE TABLE IF NOT EXISTS course_structures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    course_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    chapter_entry_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    section_title TEXT NOT NULL DEFAULT 'Général',
+    chapter_order INTEGER NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_course_chapter UNIQUE(course_id, chapter_entry_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cs_course_order ON course_structures(course_id, chapter_order);
+`
+	if _, err := db.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("ensure all sqlite schemas: %w", err)
+	}
+	return nil
+}

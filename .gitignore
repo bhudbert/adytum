@@ -1,9 +1,14 @@
 # Binaires compilés
 adytum
 /cmd/web/web
+bin/
+data/
+backups/
 
 # Fichier de configuration locale (ne pas commiter)
 .env
+.env.prod
+.env.rec
 
 # Dépendances Go (vendor optionnel)
 vendor/

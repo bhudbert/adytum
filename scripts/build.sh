@@ -10,8 +10,15 @@ echo "======================================"
 echo "=> Build de l'application Adytum..."
 echo "======================================"
 
-# Compiler le binaire dans le dossier bin/
+# Compiler les binaires dans le dossier bin/
 mkdir -p bin
+
+echo "=> Compilation du serveur Web (cmd/web)..."
 go build -v -o bin/adytum ./cmd/web/
 
-echo "=> Build terminé avec succès : bin/adytum"
+echo "=> Compilation de la TUI uConsole (cmd/tui)..."
+go build -v -o bin/adytum-tui ./cmd/tui/
+
+echo "=> Build terminé avec succès :"
+echo "   - Serveur Web : bin/adytum"
+echo "   - TUI uConsole : bin/adytum-tui"
