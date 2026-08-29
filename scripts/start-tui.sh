@@ -24,11 +24,27 @@ if [[ "$DB_DIR" != "." && "$DB_DIR" != "/" ]]; then
   mkdir -p "$DB_DIR"
 fi
 
-# Vérifier si l'application TUI est compilée, sinon la compiler
-if [[ ! -x "${ROOT_DIR}/bin/adytum-tui" ]]; then
-  echo "=> Binaire TUI introuvable. Compilation en cours..."
+# Détecter la plateforme courante
+if command -v go >/dev/null 2>&1; then
+  HOST_OS="$(go env GOOS)"
+  HOST_ARCH="$(go env GOARCH)"
+else
+  HOST_OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  case "$(uname -m)" in
+    x86_64|amd64) HOST_ARCH="amd64" ;;
+    aarch64|arm64) HOST_ARCH="arm64" ;;
+    armv7*|armhf) HOST_ARCH="arm" ;;
+    i386|i686) HOST_ARCH="386" ;;
+    *) HOST_ARCH="$(uname -m)" ;;
+  esac
+fi
+PLATFORM="${HOST_OS}-${HOST_ARCH}"
+
+BIN_PATH="${ROOT_DIR}/bin/adytum-tui-${PLATFORM}"
+if [[ ! -x "$BIN_PATH" ]]; then
+  echo "=> Binaire TUI introuvable pour ${PLATFORM}. Compilation..."
   "${SCRIPT_DIR}/build.sh"
 fi
 
 cd "$ROOT_DIR"
-exec ./bin/adytum-tui
+exec "$BIN_PATH"

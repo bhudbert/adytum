@@ -251,8 +251,26 @@ func (m *Model) resetForm() {
 	m.blurAllInputs()
 }
 
+var daysFr = [...]string{
+	"Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi",
+}
+
+var monthsFr = [...]string{
+	"", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
+	"Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
+}
+
+func formatFrenchDate(t time.Time) string {
+	w := t.Weekday()
+	m := t.Month()
+	if int(w) >= 0 && int(w) < len(daysFr) && int(m) >= 1 && int(m) < len(monthsFr) {
+		return fmt.Sprintf("%s %02d %s %04d", daysFr[w], t.Day(), monthsFr[m], t.Year())
+	}
+	return t.Format("2006-01-02")
+}
+
 func (m *Model) View() string {
-	dateTitle := m.currentDate.Format("Lundi 02 Janvier 2006")
+	dateTitle := formatFrenchDate(m.currentDate)
 	headerLine := fmt.Sprintf("📅 %s  %s",
 		ui.StyleHighlight.Render(dateTitle),
 		ui.StyleDim.Render("(←/h jour préc.  •  →/l jour suiv.  •  t: aujourd'hui)"),
@@ -365,4 +383,8 @@ func (m *Model) StatusMsg() string {
 	msg := m.statusMsg
 	m.statusMsg = ""
 	return msg
+}
+
+func (m *Model) IsTyping() bool {
+	return m.mode == ModeAgendaCreate
 }

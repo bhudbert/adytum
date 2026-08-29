@@ -43,13 +43,29 @@ else
   echo "=> Fichier SQLite : $DB_PATH"
 fi
 
-# Vérifier si l'application est compilée, sinon la compiler
-if [[ ! -x "${ROOT_DIR}/bin/adytum" ]]; then
-  echo "=> Binaire introuvable ou non exécutable. Lancement du build..."
+# Détecter la plateforme courante
+if command -v go >/dev/null 2>&1; then
+  HOST_OS="$(go env GOOS)"
+  HOST_ARCH="$(go env GOARCH)"
+else
+  HOST_OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  case "$(uname -m)" in
+    x86_64|amd64) HOST_ARCH="amd64" ;;
+    aarch64|arm64) HOST_ARCH="arm64" ;;
+    armv7*|armhf) HOST_ARCH="arm" ;;
+    i386|i686) HOST_ARCH="386" ;;
+    *) HOST_ARCH="$(uname -m)" ;;
+  esac
+fi
+PLATFORM="${HOST_OS}-${HOST_ARCH}"
+
+BIN_PATH="${ROOT_DIR}/bin/adytum-${PLATFORM}"
+if [[ ! -x "$BIN_PATH" ]]; then
+  echo "=> Binaire introuvable pour ${PLATFORM}. Lancement du build..."
   "${SCRIPT_DIR}/build.sh"
 fi
 
 # Lancer l'application en remplaçant le processus courant (exec)
-echo "=> Démarrage du serveur Adytum..."
+echo "=> Démarrage du serveur Adytum (${BIN_PATH})..."
 cd "$ROOT_DIR"
-exec ./bin/adytum
+exec "$BIN_PATH"

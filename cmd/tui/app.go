@@ -90,8 +90,8 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
-		// Touches directes 1-4 pour basculer d'onglet quand on n'est pas dans un sous-modèle en train de taper
-		if msg.String() == "1" || msg.String() == "2" || msg.String() == "3" || msg.String() == "4" {
+		// Touches directes 1-4 pour basculer d'onglet UNIQUEMENT quand on ne saisit pas du texte
+		if !m.isChildTyping() && (msg.String() == "1" || msg.String() == "2" || msg.String() == "3" || msg.String() == "4") {
 			// On permet le changement d'onglet rapide
 			switch msg.String() {
 			case "1":
@@ -185,4 +185,19 @@ func (m *AppModel) View() string {
 		Render(content)
 
 	return lipgloss.JoinVertical(lipgloss.Left, header, styledContent, footer)
+}
+
+func (m *AppModel) isChildTyping() bool {
+	switch m.activeTab {
+	case 0:
+		return m.agendaModel != nil && m.agendaModel.IsTyping()
+	case 1:
+		return m.knowledgeModel != nil && m.knowledgeModel.IsTyping()
+	case 2:
+		return m.projectsModel != nil && m.projectsModel.IsTyping()
+	case 3:
+		return m.classificationModel != nil && m.classificationModel.IsTyping()
+	default:
+		return false
+	}
 }

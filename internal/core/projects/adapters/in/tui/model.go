@@ -291,3 +291,7 @@ func (m *Model) StatusMsg() string {
 	m.statusMsg = ""
 	return msg
 }
+
+func (m *Model) IsTyping() bool {
+	return m.isCreating
+}
