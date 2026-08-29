@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -13,16 +14,22 @@ import (
 // En production les vraies variables d'environnement ont toujours la priorité :
 // godotenv.Load n'écrase jamais une variable déjà définie dans le processus.
 type Config struct {
-	Addr        string
-	DatabaseURL string
+	Addr string
 
-	// Paramètres PostgreSQL individuels (utilisés si DATABASE_URL n'est pas défini).
-	PGHost     string
-	PGPort     string
-	PGUser     string
-	PGPassword string
-	PGDatabase string
-	PGSSLMode  string
+	// Choix du driver : "sqlite" (défaut) ou "postgres"
+	DBDriver string
+
+	// Paramètre SQLite
+	DBPath string
+
+	// Paramètres PostgreSQL
+	DatabaseURL string
+	PGHost      string
+	PGPort      string
+	PGUser      string
+	PGPassword  string
+	PGDatabase  string
+	PGSSLMode   string
 }
 
 // Load charge le fichier .env s'il existe, puis construit la Config.
@@ -33,8 +40,16 @@ func Load() (Config, error) {
 	// qui les respecte. L'erreur est ignorée si le fichier est absent.
 	_ = godotenv.Load()
 
+	driver := strings.ToLower(strings.TrimSpace(getenv("DB_DRIVER", "sqlite")))
+	if driver != "postgres" && driver != "sqlite" {
+		driver = "sqlite"
+	}
+
 	cfg := Config{
 		Addr: getenv("ADYTUM_ADDR", ":8080"),
+
+		DBDriver: driver,
+		DBPath:   getenv("DB_PATH", "./data/adytum.db"),
 
 		PGHost:     getenv("POSTGRES_HOST", "localhost"),
 		PGPort:     getenv("POSTGRES_PORT", "5432"),
@@ -44,7 +59,7 @@ func Load() (Config, error) {
 		PGSSLMode:  getenv("POSTGRES_SSLMODE", "disable"),
 	}
 
-	// DATABASE_URL est prioritaire sur les variables individuelles.
+	// DATABASE_URL est prioritaire sur les variables individuelles pour Postgres.
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
 		cfg.DatabaseURL = dsn
 	} else {

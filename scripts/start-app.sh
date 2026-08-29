@@ -24,13 +24,24 @@ else
   echo "=> Aucun fichier de configuration trouvé ($ENV_FILE)."
 fi
 
-# Démarrer la base de données
-echo "=> Démarrage de la base PostgreSQL..."
-"${SCRIPT_DIR}/start-postgres.sh" "$ENV_FILE"
+DB_DRIVER="${DB_DRIVER:-sqlite}"
 
-echo "=> Attente de 3 secondes pour l'initialisation de PostgreSQL..."
-sleep 3
+if [[ "$DB_DRIVER" == "postgres" ]]; then
+  echo "=> Mode PostgreSQL activé."
+  echo "=> Démarrage du conteneur PostgreSQL..."
+  "${SCRIPT_DIR}/start-postgres.sh" "$ENV_FILE"
 
+  echo "=> Attente de 3 secondes pour l'initialisation de PostgreSQL..."
+  sleep 3
+else
+  echo "=> Mode SQLite activé (DB_DRIVER=$DB_DRIVER)."
+  DB_PATH="${DB_PATH:-./data/adytum.db}"
+  DB_DIR="$(dirname "$DB_PATH")"
+  if [[ "$DB_DIR" != "." && "$DB_DIR" != "/" ]]; then
+    mkdir -p "$DB_DIR"
+  fi
+  echo "=> Fichier SQLite : $DB_PATH"
+fi
 
 # Vérifier si l'application est compilée, sinon la compiler
 if [[ ! -x "${ROOT_DIR}/bin/adytum" ]]; then

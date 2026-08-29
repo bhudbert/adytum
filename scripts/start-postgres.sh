@@ -52,3 +52,4 @@ podman run -d \
 
 echo "PostgreSQL lancé dans le conteneur ${CONTAINER_NAME}."
 echo "Connexion locale : postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:${HOST_PORT}/${POSTGRES_DB}?sslmode=disable"
+export DB_DRIVER="postgres"
