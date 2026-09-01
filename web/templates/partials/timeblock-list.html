@@ -3,8 +3,9 @@
     <div class="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h2 class="text-base font-semibold text-slate-900">Créneaux de l'agenda</h2>
+            <p class="text-xs text-slate-500">Suivi des événements prévus et pointage des réalisations.</p>
         </div>
-        <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .TimeBlocks}} créneau(x)</span>
+        <span class="inline-flex w-fit rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-700">{{len .TimeBlocks}} créneau(x)</span>
     </div>
 
     {{if .TimeBlocks}}
@@ -12,9 +13,9 @@
         <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
             <thead class="bg-slate-50 text-xs uppercase tracking-[0.12em] text-slate-500">
                 <tr>
+                    <th scope="col" class="px-5 py-3 font-medium">Statut / Pointage</th>
                     <th scope="col" class="px-5 py-3 font-medium">Titre</th>
-                    <th scope="col" class="px-5 py-3 font-medium">Début</th>
-                    <th scope="col" class="px-5 py-3 font-medium">Fin</th>
+                    <th scope="col" class="px-5 py-3 font-medium">Horaires / Période</th>
                     <th scope="col" class="px-5 py-3 text-right font-medium">Action</th>
                 </tr>
             </thead>
@@ -35,20 +36,40 @@
 {{end}}
 
 {{define "timeblock-row"}}
-<tr class="transition hover:bg-slate-50">
+<tr class="transition hover:bg-slate-50 {{if .IsCompleted}}bg-emerald-50/30{{end}}">
+    <td class="whitespace-nowrap px-5 py-4">
+        <button type="button" hx-post="/timeblocks/{{.ID}}/toggle-complete" hx-target="#timeblock-list" hx-swap="outerHTML" class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition {{if .IsCompleted}}bg-emerald-100 text-emerald-800 hover:bg-emerald-200{{else}}bg-slate-100 text-slate-600 hover:bg-slate-200{{end}}" title="Cliquer pour basculer le statut pointé">
+            {{if .IsCompleted}}
+            <span>✓ Pointé</span>
+            {{else}}
+            <span class="text-slate-400">○</span> <span>Prévu</span>
+            {{end}}
+        </button>
+    </td>
     <td class="px-5 py-4">
-        <div class="flex items-center gap-3">
-            <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-sm font-semibold text-emerald-700">#{{.ID}}</span>
-            <strong class="font-medium text-slate-900">{{.Title}}</strong>
+        <div class="flex items-center gap-2">
+            <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-600">#{{.ID}}</span>
+            <div>
+                <strong class="font-medium text-slate-900 {{if .IsCompleted}}line-through text-slate-500{{end}}">{{.Title}}</strong>
+                {{if .Description}}<p class="text-xs text-slate-500 line-clamp-1">{{.Description}}</p>{{end}}
+            </div>
+            {{if .IsAllDay}}
+            <span class="inline-flex rounded-md bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">Journée</span>
+            {{end}}
         </div>
     </td>
-    <td class="whitespace-nowrap px-5 py-4 text-slate-500">{{.StartTime.Format "02/01/2006 15:04"}}</td>
-    <td class="whitespace-nowrap px-5 py-4 text-slate-500">{{.EndTime.Format "02/01/2006 15:04"}}</td>
-    <td class="px-5 py-4 text-right">
-        <a href="/timeblocks/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200">
+    <td class="whitespace-nowrap px-5 py-4 text-slate-600">
+        {{if .IsAllDay}}
+        <span class="font-medium text-slate-800">{{.StartTime.Format "02/01/2006"}}</span> <span class="text-xs text-slate-400">(Toute la journée)</span>
+        {{else}}
+        <span>{{.StartTime.Format "02/01/2006 15:04"}}</span> → <span>{{.EndTime.Format "15:04"}}</span>
+        {{end}}
+    </td>
+    <td class="px-5 py-4 text-right whitespace-nowrap">
+        <a href="/timeblocks/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-sm font-medium text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200">
             Modifier
         </a>
-        <button class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/timeblocks/{{.ID}}" hx-target="#timeblock-list" hx-swap="outerHTML" hx-confirm="Supprimer ce créneau ?">
+        <button class="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/timeblocks/{{.ID}}" hx-target="#timeblock-list" hx-swap="outerHTML" hx-confirm="Supprimer ce créneau ?">
             Supprimer
         </button>
     </td>

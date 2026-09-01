@@ -61,6 +61,8 @@ func TestTimeBlockRepository_SQLite(t *testing.T) {
 		Description: "Discussion architecture",
 		StartTime:   now,
 		EndTime:     now.Add(2 * time.Hour),
+		IsAllDay:    true,
+		IsCompleted: true,
 		ProjectID:   0,
 		PersonIDs:   []int64{},
 	}
@@ -79,9 +81,18 @@ func TestTimeBlockRepository_SQLite(t *testing.T) {
 	if found.Title != "Réunion Conception" {
 		t.Fatalf("expected title 'Réunion Conception', got %q", found.Title)
 	}
+	if !found.IsAllDay {
+		t.Fatalf("expected IsAllDay=true, got false")
+	}
+	if !found.IsCompleted {
+		t.Fatalf("expected IsCompleted=true, got false")
+	}
 
 	list, err := repo.List(ctx)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("expected 1 timeblock, got %d, err: %v", len(list), err)
+	}
+	if !list[0].IsAllDay || !list[0].IsCompleted {
+		t.Fatalf("expected list item to have IsAllDay=true and IsCompleted=true")
 	}
 }

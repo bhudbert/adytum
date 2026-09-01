@@ -118,14 +118,31 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// Soumission
 				title := strings.TrimSpace(m.titleInput.Value())
 				if title != "" {
-					startTime, err1 := m.parseTimeToday(m.startInput.Value(), 9, 0)
-					endTime, err2 := m.parseTimeToday(m.endInput.Value(), 10, 0)
-					if err1 == nil && err2 == nil && endTime.After(startTime) {
+					startVal := strings.TrimSpace(m.startInput.Value())
+					endVal := strings.TrimSpace(m.endInput.Value())
+
+					isAllDay := startVal == "" || strings.EqualFold(startVal, "all") || strings.EqualFold(startVal, "journee") || strings.EqualFold(startVal, "journée")
+
+					var startTime, endTime time.Time
+					var err1, err2 error
+
+					if isAllDay {
+						now := m.currentDate
+						startTime = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+						endTime = time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location())
+					} else {
+						startTime, err1 = m.parseTimeToday(startVal, 9, 0)
+						endTime, err2 = m.parseTimeToday(endVal, 10, 0)
+					}
+
+					if isAllDay || (err1 == nil && err2 == nil && (endTime.After(startTime) || endTime.Equal(startTime))) {
 						tb := &agendadomain.TimeBlock{
 							Title:       title,
 							Description: m.descInput.Value(),
 							StartTime:   startTime,
 							EndTime:     endTime,
+							IsAllDay:    isAllDay,
+							IsCompleted: false,
 						}
 						if err := m.service.Create(context.Background(), tb); err == nil {
 							m.statusMsg = "Créneau ajouté !"
@@ -136,7 +153,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							m.statusMsg = fmt.Sprintf("Erreur: %v", err)
 						}
 					} else {
-						m.statusMsg = "Horaires invalides (format HH:MM attendu)"
+						m.statusMsg = "Horaires invalides (format HH:MM ou vide pour journée entière)"
 					}
 				}
 				return m, nil
@@ -188,14 +205,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.ReloadTimeBlocks()
 				m.statusMsg = "Créneau supprimé"
 			}
-		case "v":
+		case "v", "x", " ":
 			if len(m.timeBlocks) > 0 && m.selectedIndex < len(m.timeBlocks) {
 				tb := m.timeBlocks[m.selectedIndex]
-				if !strings.HasPrefix(tb.Title, "✓ ") {
-					tb.Title = "✓ " + tb.Title
-					_ = m.service.Update(context.Background(), &tb)
-					m.ReloadTimeBlocks()
-					m.statusMsg = "Créneau pointé/validé !"
+				tb.IsCompleted = !tb.IsCompleted
+				_ = m.service.Update(context.Background(), &tb)
+				m.ReloadTimeBlocks()
+				if tb.IsCompleted {
+					m.statusMsg = "Créneau pointé / réalisé !"
+				} else {
+					m.statusMsg = "Créneau remis à l'état prévu"
 				}
 			}
 		}
@@ -288,17 +307,28 @@ func (m *Model) View() string {
 		left.WriteString("\n" + ui.StyleDim.Render("Aucun créneau planifié pour cette journée.\nAppuyez sur [a] pour en ajouter un."))
 	} else {
 		for i, tb := range m.timeBlocks {
-			timeSpan := fmt.Sprintf("%02d:%02d - %02d:%02d", tb.StartTime.Hour(), tb.StartTime.Minute(), tb.EndTime.Hour(), tb.EndTime.Minute())
-			title := tb.Title
-			if len(title) > colWidth-20 {
-				title = title[:colWidth-23] + "..."
+			timeSpan := fmt.Sprintf("%02d:%02d-%02d:%02d", tb.StartTime.Hour(), tb.StartTime.Minute(), tb.EndTime.Hour(), tb.EndTime.Minute())
+			if tb.IsAllDay {
+				timeSpan = " [JOURNÉE]  "
 			}
-			line := fmt.Sprintf("%-13s %s", timeSpan, title)
+			checkMark := "[ ]"
+			if tb.IsCompleted {
+				checkMark = "[✓]"
+			}
+			title := tb.Title
+			if len(title) > colWidth-25 {
+				title = title[:colWidth-28] + "..."
+			}
+			line := fmt.Sprintf("%s %-12s %s", checkMark, timeSpan, title)
 
 			if i == m.selectedIndex {
 				left.WriteString(ui.StyleSelected.Render("> " + line) + "\n")
 			} else {
-				left.WriteString("  " + ui.StyleMuted.Render(line) + "\n")
+				if tb.IsCompleted {
+					left.WriteString(ui.StyleDim.Render("  " + line) + "\n")
+				} else {
+					left.WriteString("  " + ui.StyleMuted.Render(line) + "\n")
+				}
 			}
 		}
 	}
@@ -315,10 +345,10 @@ func (m *Model) View() string {
 		rf.WriteString(ui.StyleKey.Render("Titre :") + "\n")
 		rf.WriteString(m.titleInput.View() + "\n\n")
 
-		rf.WriteString(ui.StyleKey.Render("Heure Début (HH:MM) :") + "\n")
+		rf.WriteString(ui.StyleKey.Render("Heure Début (HH:MM ou vide si journée) :") + "\n")
 		rf.WriteString(m.startInput.View() + "\n\n")
 
-		rf.WriteString(ui.StyleKey.Render("Heure Fin (HH:MM) :") + "\n")
+		rf.WriteString(ui.StyleKey.Render("Heure Fin (HH:MM ou vide si journée) :") + "\n")
 		rf.WriteString(m.endInput.View() + "\n\n")
 
 		rf.WriteString(ui.StyleKey.Render("Notes / Description :") + "\n")
@@ -334,11 +364,22 @@ func (m *Model) View() string {
 		if len(m.timeBlocks) > 0 && m.selectedIndex < len(m.timeBlocks) {
 			tb := m.timeBlocks[m.selectedIndex]
 			rd.WriteString(ui.StyleTitle.Render(tb.Title) + "\n\n")
-			rd.WriteString(fmt.Sprintf("%s %02d:%02d  ➜  %02d:%02d\n\n",
-				ui.StyleKey.Render("Horaire:"),
-				tb.StartTime.Hour(), tb.StartTime.Minute(),
-				tb.EndTime.Hour(), tb.EndTime.Minute(),
-			))
+
+			if tb.IsCompleted {
+				rd.WriteString(fmt.Sprintf("%s %s\n\n", ui.StyleKey.Render("Statut:"), ui.StyleSuccess.Render("✓ Pointé / Réalisé")))
+			} else {
+				rd.WriteString(fmt.Sprintf("%s %s\n\n", ui.StyleKey.Render("Statut:"), ui.StyleDim.Render("○ Prévu")))
+			}
+
+			if tb.IsAllDay {
+				rd.WriteString(fmt.Sprintf("%s %s\n\n", ui.StyleKey.Render("Période:"), ui.StyleHighlight.Render("Journée entière")))
+			} else {
+				rd.WriteString(fmt.Sprintf("%s %02d:%02d  ➜  %02d:%02d\n\n",
+					ui.StyleKey.Render("Horaire:"),
+					tb.StartTime.Hour(), tb.StartTime.Minute(),
+					tb.EndTime.Hour(), tb.EndTime.Minute(),
+				))
+			}
 
 			if tb.Description != "" {
 				rd.WriteString(ui.StyleKey.Render("Notes / Activités :") + "\n")
@@ -349,7 +390,7 @@ func (m *Model) View() string {
 				rd.WriteString(fmt.Sprintf("%s %d personne(s) associée(s)\n\n", ui.StyleKey.Render("Intervenants:"), len(tb.PersonIDs)))
 			}
 
-			rd.WriteString(ui.StyleDim.Render("Raccourcis :\n• [v] Pointer/Valider\n• [d] Supprimer\n• [a] Nouveau créneau"))
+			rd.WriteString(ui.StyleDim.Render("Raccourcis :\n• [v / Espace] Pointer/Valider\n• [d] Supprimer\n• [a] Nouveau créneau"))
 		} else {
 			rd.WriteString("\n" + ui.StyleDim.Render("Sélectionnez un créneau à gauche\nou appuyez sur [a] pour en créer un."))
 		}

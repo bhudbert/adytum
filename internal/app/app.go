@@ -266,6 +266,7 @@ func buildMux(
 	mux.HandleFunc("GET /timeblocks/{id}/edit", agendaHandler.TimeBlockEditPage)
 	mux.HandleFunc("POST /timeblocks", agendaHandler.CreateTimeBlock)
 	mux.HandleFunc("POST /timeblocks/{id}/update", agendaHandler.UpdateTimeBlock)
+	mux.HandleFunc("POST /timeblocks/{id}/toggle-complete", agendaHandler.ToggleCompleteTimeBlock)
 	mux.HandleFunc("PUT /timeblocks/{id}", agendaHandler.UpdateTimeBlock)
 	mux.HandleFunc("DELETE /timeblocks/{id}", agendaHandler.DeleteTimeBlock)
 	mux.HandleFunc("GET /tasks", projectsHandler.TasksPage)

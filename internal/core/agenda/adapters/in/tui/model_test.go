@@ -57,8 +57,8 @@ func TestAgendaCLIModel(t *testing.T) {
 	// Pointer / valider avec v
 	_, _ = model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}})
 	viewAfterValidate := model.View()
-	if !strings.Contains(viewAfterValidate, "✓ Test Créneau 1") {
-		t.Errorf("expected validated timeblock to contain checkmark, got: %s", viewAfterValidate)
+	if !strings.Contains(viewAfterValidate, "[✓]") || !strings.Contains(viewAfterValidate, "Pointé / Réalisé") {
+		t.Errorf("expected validated timeblock to contain checkmark [✓] and Pointé / Réalisé, got: %s", viewAfterValidate)
 	}
 }
 

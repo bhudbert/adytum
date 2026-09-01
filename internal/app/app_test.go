@@ -576,6 +576,13 @@ func TestAppRoutes(t *testing.T) {
 		{"Course Reader Chapter Page", "GET", "/knowledge/courses/1/read/1", "", "", 200},
 		{"Settings Sync Page", "GET", "/settings/sync", "", "", 200},
 		{"Sync API Status", "GET", "/api/v1/sync/status", "", "", 200},
+		{"TimeBlocks List", "GET", "/timeblocks", "", "", 200},
+		{"Agenda Page", "GET", "/agenda", "", "", 200},
+		{"API TimeBlocks", "GET", "/api/timeblocks", "", "", 200},
+		{"New TimeBlock Page", "GET", "/timeblocks/new", "", "", 200},
+		{"Edit TimeBlock Page", "GET", "/timeblocks/1/edit", "", "", 200},
+		{"Create TimeBlock Valid", "POST", "/timeblocks", "title=NewTB&start_time=2026-09-02T10:00&end_time=2026-09-02T11:00&is_all_day=on&is_completed=on", "application/x-www-form-urlencoded", 303},
+		{"Toggle Complete TimeBlock", "POST", "/timeblocks/1/toggle-complete", "", "application/x-www-form-urlencoded", 303},
 	}
 
 	for _, tt := range tests {

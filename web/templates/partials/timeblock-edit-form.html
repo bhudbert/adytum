@@ -12,14 +12,42 @@
                 <textarea name="description" id="description" rows="3" class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">{{.TimeBlock.Description}}</textarea>
             </div>
 
-            <div>
-                <label for="start_time" class="block text-sm font-medium text-slate-700">Date et heure de début</label>
-                <input type="datetime-local" name="start_time" id="start_time" value="{{.TimeBlock.StartTime.Format "2006-01-02T15:04"}}" required class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+            <!-- Options Journée entière et Pointage -->
+            <div class="sm:col-span-2 grid sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <label class="flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox" name="is_all_day" id="is_all_day" {{if .TimeBlock.IsAllDay}}checked{{end}} onchange="toggleAllDay(this.checked)" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <div>
+                        <span class="text-sm font-medium text-slate-800">Journée entière</span>
+                        <p class="text-xs text-slate-500">Événement sans horaire précis pour toute la journée</p>
+                    </div>
+                </label>
+
+                <label class="flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox" name="is_completed" id="is_completed" {{if .TimeBlock.IsCompleted}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500">
+                    <div>
+                        <span class="text-sm font-medium text-slate-800">Événement réalisé / Pointé</span>
+                        <p class="text-xs text-slate-500">Valider que l'événement a bien eu lieu (pointage journal)</p>
+                    </div>
+                </label>
             </div>
 
-            <div>
-                <label for="end_time" class="block text-sm font-medium text-slate-700">Date et heure de fin</label>
-                <input type="datetime-local" name="end_time" id="end_time" value="{{.TimeBlock.EndTime.Format "2006-01-02T15:04"}}" required class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+            <!-- Saisie horaire standard -->
+            <div id="time_inputs_container" class="contents {{if .TimeBlock.IsAllDay}}hidden{{end}}">
+                <div>
+                    <label for="start_time" class="block text-sm font-medium text-slate-700">Date et heure de début</label>
+                    <input type="datetime-local" name="start_time" id="start_time" value="{{.TimeBlock.StartTime.Format "2006-01-02T15:04"}}" {{if not .TimeBlock.IsAllDay}}required{{end}} class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                </div>
+
+                <div>
+                    <label for="end_time" class="block text-sm font-medium text-slate-700">Date et heure de fin</label>
+                    <input type="datetime-local" name="end_time" id="end_time" value="{{.TimeBlock.EndTime.Format "2006-01-02T15:04"}}" {{if not .TimeBlock.IsAllDay}}required{{end}} class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                </div>
+            </div>
+
+            <!-- Saisie date pour journée entière -->
+            <div id="allday_input_container" class="sm:col-span-2 {{if not .TimeBlock.IsAllDay}}hidden{{end}}">
+                <label for="all_day_date" class="block text-sm font-medium text-slate-700">Date de l'événement (Journée)</label>
+                <input type="date" name="all_day_date" id="all_day_date" value="{{.TimeBlock.StartTime.Format "2006-01-02"}}" {{if .TimeBlock.IsAllDay}}required{{end}} class="mt-2 block w-full rounded-xl border border-slate-300 px-4 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
             </div>
 
             <div>
@@ -48,6 +76,34 @@
                 </select>
             </div>
         </div>
+
+        <script>
+            function toggleAllDay(isAllDay) {
+                var timeContainer = document.getElementById('time_inputs_container');
+                var alldayContainer = document.getElementById('allday_input_container');
+                var startTime = document.getElementById('start_time');
+                var endTime = document.getElementById('end_time');
+                var allDayDate = document.getElementById('all_day_date');
+
+                if (isAllDay) {
+                    timeContainer.classList.add('hidden');
+                    alldayContainer.classList.remove('hidden');
+                    startTime.removeAttribute('required');
+                    endTime.removeAttribute('required');
+                    allDayDate.setAttribute('required', 'required');
+                    if (!allDayDate.value && startTime.value) {
+                        allDayDate.value = startTime.value.split('T')[0];
+                    }
+                } else {
+                    timeContainer.classList.remove('hidden');
+                    alldayContainer.classList.add('hidden');
+                    startTime.setAttribute('required', 'required');
+                    endTime.setAttribute('required', 'required');
+                    allDayDate.removeAttribute('required');
+                }
+            }
+        </script>
+
         <div class="mt-8 flex items-center justify-between border-t border-slate-100 pt-6">
             <button type="button" class="rounded-xl px-4 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50" hx-delete="/timeblocks/{{.TimeBlock.ID}}" hx-confirm="Voulez-vous vraiment supprimer ce créneau ?">Supprimer</button>
             <div class="flex gap-3">

@@ -296,12 +296,12 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 
 	// 8. TimeBlocks
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, title, description, start_time, end_time, COALESCE(project_id, 0), created_at, updated_at FROM time_blocks WHERE updated_at > $1`, since)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, description, start_time, end_time, is_all_day, is_completed, COALESCE(project_id, 0), created_at, updated_at FROM time_blocks WHERE updated_at > $1`, since)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var item agendadomain.TimeBlock
-				if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.StartTime, &item.EndTime, &item.ProjectID, &item.CreatedAt, &item.UpdatedAt); err == nil {
+				if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.StartTime, &item.EndTime, &item.IsAllDay, &item.IsCompleted, &item.ProjectID, &item.CreatedAt, &item.UpdatedAt); err == nil {
 					payload.TimeBlocks = append(payload.TimeBlocks, item)
 				}
 			}
@@ -548,11 +548,11 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 			projID = &item.ProjectID
 		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE time_blocks SET title=$1, description=$2, start_time=$3, end_time=$4, project_id=$5, updated_at=$6 WHERE id=$7`,
-				item.Title, item.Description, item.StartTime, item.EndTime, projID, item.UpdatedAt, item.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE time_blocks SET title=$1, description=$2, start_time=$3, end_time=$4, is_all_day=$5, is_completed=$6, project_id=$7, updated_at=$8 WHERE id=$9`,
+				item.Title, item.Description, item.StartTime, item.EndTime, item.IsAllDay, item.IsCompleted, projID, item.UpdatedAt, item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO time_blocks (id, title, description, start_time, end_time, project_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-				item.ID, item.Title, item.Description, item.StartTime, item.EndTime, projID, item.CreatedAt, item.UpdatedAt)
+			_, err = tx.ExecContext(ctx, `INSERT INTO time_blocks (id, title, description, start_time, end_time, is_all_day, is_completed, project_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+				item.ID, item.Title, item.Description, item.StartTime, item.EndTime, item.IsAllDay, item.IsCompleted, projID, item.CreatedAt, item.UpdatedAt)
 		}
 		if err == nil {
 			appliedCount++

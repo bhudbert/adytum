@@ -352,13 +352,16 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 
 	// 8. TimeBlocks
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, title, description, start_time, end_time, COALESCE(project_id, 0), created_at, updated_at FROM time_blocks WHERE updated_at > ?`, sinceStr)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, description, start_time, end_time, is_all_day, is_completed, COALESCE(project_id, 0), created_at, updated_at FROM time_blocks WHERE updated_at > ?`, sinceStr)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var item agendadomain.TimeBlock
 				var sStr, eStr, cStr, uStr sql.NullString
-				if err := rows.Scan(&item.ID, &item.Title, &item.Description, &sStr, &eStr, &item.ProjectID, &cStr, &uStr); err == nil {
+				var isAllDayInt, isCompletedInt int
+				if err := rows.Scan(&item.ID, &item.Title, &item.Description, &sStr, &eStr, &isAllDayInt, &isCompletedInt, &item.ProjectID, &cStr, &uStr); err == nil {
+					item.IsAllDay = isAllDayInt != 0
+					item.IsCompleted = isCompletedInt != 0
 					if sStr.Valid {
 						item.StartTime, _ = time.Parse(time.RFC3339, sStr.String)
 					}
@@ -652,12 +655,20 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		if item.ProjectID > 0 {
 			projID = &item.ProjectID
 		}
+		isAllDayInt := 0
+		if item.IsAllDay {
+			isAllDayInt = 1
+		}
+		isCompletedInt := 0
+		if item.IsCompleted {
+			isCompletedInt = 1
+		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE time_blocks SET title=?, description=?, start_time=?, end_time=?, project_id=?, updated_at=? WHERE id=?`,
-				item.Title, item.Description, item.StartTime.Format(time.RFC3339), item.EndTime.Format(time.RFC3339), projID, item.UpdatedAt.Format(time.RFC3339), item.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE time_blocks SET title=?, description=?, start_time=?, end_time=?, is_all_day=?, is_completed=?, project_id=?, updated_at=? WHERE id=?`,
+				item.Title, item.Description, item.StartTime.Format(time.RFC3339), item.EndTime.Format(time.RFC3339), isAllDayInt, isCompletedInt, projID, item.UpdatedAt.Format(time.RFC3339), item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO time_blocks (id, title, description, start_time, end_time, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				item.ID, item.Title, item.Description, item.StartTime.Format(time.RFC3339), item.EndTime.Format(time.RFC3339), projID, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+			_, err = tx.ExecContext(ctx, `INSERT INTO time_blocks (id, title, description, start_time, end_time, is_all_day, is_completed, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Title, item.Description, item.StartTime.Format(time.RFC3339), item.EndTime.Format(time.RFC3339), isAllDayInt, isCompletedInt, projID, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
 		}
 		if err == nil {
 			appliedCount++

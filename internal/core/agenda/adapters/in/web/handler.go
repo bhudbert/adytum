@@ -124,20 +124,42 @@ func (h *Handler) GetTimeBlocksJSON(w http.ResponseWriter, r *http.Request) {
 
 	// Format for FullCalendar
 	type fcEvent struct {
-		ID    string `json:"id"`
-		Title string `json:"title"`
-		Start string `json:"start"`
-		End   string `json:"end"`
-		Url   string `json:"url"`
+		ID        string `json:"id"`
+		Title     string `json:"title"`
+		Start     string `json:"start"`
+		End       string `json:"end"`
+		AllDay    bool   `json:"allDay"`
+		Url       string `json:"url"`
+		Color     string `json:"color,omitempty"`
+		TextColor string `json:"textColor,omitempty"`
 	}
 	events := make([]fcEvent, 0, len(tbs))
 	for _, tb := range tbs {
+		color := "#3b82f6" // bleu standard
+		if tb.IsCompleted {
+			color = "#059669" // vert émeraude pour pointé / réalisé
+		}
+		title := tb.Title
+		if tb.IsCompleted {
+			title = "✓ " + title
+		}
+
+		startStr := tb.StartTime.Format(time.RFC3339)
+		endStr := tb.EndTime.Format(time.RFC3339)
+		if tb.IsAllDay {
+			startStr = tb.StartTime.Format("2006-01-02")
+			// FullCalendar allDay end is exclusive so if start==end, end can be same or next day
+			endStr = tb.EndTime.Format("2006-01-02")
+		}
+
 		events = append(events, fcEvent{
-			ID:    strconv.FormatInt(tb.ID, 10),
-			Title: tb.Title,
-			Start: tb.StartTime.Format(time.RFC3339),
-			End:   tb.EndTime.Format(time.RFC3339),
-			Url:   "/timeblocks/" + strconv.FormatInt(tb.ID, 10) + "/edit",
+			ID:     strconv.FormatInt(tb.ID, 10),
+			Title:  title,
+			Start:  startStr,
+			End:    endStr,
+			AllDay: tb.IsAllDay,
+			Url:    "/timeblocks/" + strconv.FormatInt(tb.ID, 10) + "/edit",
+			Color:  color,
 		})
 	}
 
@@ -189,24 +211,54 @@ func (h *Handler) TimeBlockEditPage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func parseDateTimeOrDate(val string, defaultEndOfDay bool) time.Time {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return time.Now()
+	}
+	if t, err := time.Parse("2006-01-02T15:04", val); err == nil {
+		return t
+	}
+	if t, err := time.Parse("2006-01-02", val); err == nil {
+		if defaultEndOfDay {
+			return time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, 0, t.Location())
+		}
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	}
+	if t, err := time.Parse(time.RFC3339, val); err == nil {
+		return t
+	}
+	return time.Now()
+}
+
 func (h *Handler) CreateTimeBlock(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid form payload", http.StatusBadRequest)
 		return
 	}
 
+	isAllDay := r.FormValue("is_all_day") == "true" || r.FormValue("is_all_day") == "on" || r.FormValue("is_all_day") == "1"
+	isCompleted := r.FormValue("is_completed") == "true" || r.FormValue("is_completed") == "on" || r.FormValue("is_completed") == "1"
+
 	tb := &agendadomain.TimeBlock{
 		Title:       r.FormValue("title"),
 		Description: r.FormValue("description"),
+		IsAllDay:    isAllDay,
+		IsCompleted: isCompleted,
 	}
 
-	layout := "2006-01-02T15:04"
-	if t, err := time.Parse(layout, r.FormValue("start_time")); err == nil {
-		tb.StartTime = t
+	if isAllDay {
+		dateStr := r.FormValue("all_day_date")
+		if dateStr == "" {
+			dateStr = r.FormValue("start_time")
+		}
+		tb.StartTime = parseDateTimeOrDate(dateStr, false)
+		tb.EndTime = parseDateTimeOrDate(dateStr, true)
+	} else {
+		tb.StartTime = parseDateTimeOrDate(r.FormValue("start_time"), false)
+		tb.EndTime = parseDateTimeOrDate(r.FormValue("end_time"), true)
 	}
-	if t, err := time.Parse(layout, r.FormValue("end_time")); err == nil {
-		tb.EndTime = t
-	}
+
 	if raw := r.FormValue("project_id"); raw != "" {
 		if v, err := strconv.ParseInt(raw, 10, 64); err == nil {
 			tb.ProjectID = v
@@ -251,14 +303,21 @@ func (h *Handler) UpdateTimeBlock(w http.ResponseWriter, r *http.Request) {
 		}
 		input.Title = r.FormValue("title")
 		input.Description = r.FormValue("description")
+		input.IsAllDay = r.FormValue("is_all_day") == "true" || r.FormValue("is_all_day") == "on" || r.FormValue("is_all_day") == "1"
+		input.IsCompleted = r.FormValue("is_completed") == "true" || r.FormValue("is_completed") == "on" || r.FormValue("is_completed") == "1"
 
-		layout := "2006-01-02T15:04"
-		if t, err := time.Parse(layout, r.FormValue("start_time")); err == nil {
-			input.StartTime = t
+		if input.IsAllDay {
+			dateStr := r.FormValue("all_day_date")
+			if dateStr == "" {
+				dateStr = r.FormValue("start_time")
+			}
+			input.StartTime = parseDateTimeOrDate(dateStr, false)
+			input.EndTime = parseDateTimeOrDate(dateStr, true)
+		} else {
+			input.StartTime = parseDateTimeOrDate(r.FormValue("start_time"), false)
+			input.EndTime = parseDateTimeOrDate(r.FormValue("end_time"), true)
 		}
-		if t, err := time.Parse(layout, r.FormValue("end_time")); err == nil {
-			input.EndTime = t
-		}
+
 		if raw := r.FormValue("project_id"); raw != "" {
 			if v, err := strconv.ParseInt(raw, 10, 64); err == nil {
 				input.ProjectID = v
@@ -282,6 +341,38 @@ func (h *Handler) UpdateTimeBlock(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, input)
 		return
 	}
+	http.Redirect(w, r, "/timeblocks", http.StatusSeeOther)
+}
+
+func (h *Handler) ToggleCompleteTimeBlock(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid identifier", http.StatusBadRequest)
+		return
+	}
+
+	tb, err := h.timeblocks.GetByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "unable to load time block", http.StatusInternalServerError)
+		return
+	}
+
+	tb.IsCompleted = !tb.IsCompleted
+	if err := h.timeblocks.Update(r.Context(), tb); err != nil {
+		slog.ErrorContext(r.Context(), "toggleCompleteTimeBlock: update", "id", id, "error", err)
+		http.Error(w, "unable to toggle completed status", http.StatusInternalServerError)
+		return
+	}
+
+	if isHTMXRequest(r) {
+		h.renderTimeBlockList(w, r)
+		return
+	}
+
 	http.Redirect(w, r, "/timeblocks", http.StatusSeeOther)
 }
 

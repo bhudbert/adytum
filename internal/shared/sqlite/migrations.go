@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS time_blocks (
     description TEXT NOT NULL DEFAULT '',
     start_time DATETIME NOT NULL,
     end_time DATETIME NOT NULL,
+    is_all_day INTEGER NOT NULL DEFAULT 0,
+    is_completed INTEGER NOT NULL DEFAULT 0,
     project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -199,5 +201,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure all sqlite schemas: %w", err)
 	}
+	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_all_day INTEGER NOT NULL DEFAULT 0;")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_completed INTEGER NOT NULL DEFAULT 0;")
 	return nil
 }

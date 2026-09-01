@@ -11,6 +11,8 @@ type TimeBlock struct {
 	Description string
 	StartTime   time.Time
 	EndTime     time.Time
+	IsAllDay    bool
+	IsCompleted bool
 	ProjectID   int64
 	PersonIDs   []int64
 	CreatedAt   time.Time

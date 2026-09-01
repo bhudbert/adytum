@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS time_blocks (
     description TEXT NOT NULL DEFAULT '',
     start_time DATETIME NOT NULL,
     end_time DATETIME NOT NULL,
+    is_all_day INTEGER NOT NULL DEFAULT 0,
+    is_completed INTEGER NOT NULL DEFAULT 0,
     project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -34,6 +36,8 @@ CREATE TABLE IF NOT EXISTS time_block_persons (
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure time_blocks schema sqlite: %w", err)
 	}
+	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_all_day INTEGER NOT NULL DEFAULT 0;")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_completed INTEGER NOT NULL DEFAULT 0;")
 	return nil
 }
 
@@ -47,11 +51,19 @@ func NewTimeBlockRepository(db *sql.DB) *TimeBlockRepository {
 
 func (r *TimeBlockRepository) Create(ctx context.Context, tb *domain.TimeBlock) error {
 	const query = `
-INSERT INTO time_blocks (title, description, start_time, end_time, project_id, created_at, updated_at) 
-VALUES (?, ?, ?, ?, NULLIF(?, 0), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) 
+INSERT INTO time_blocks (title, description, start_time, end_time, is_all_day, is_completed, project_id, created_at, updated_at) 
+VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, 0), CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) 
 RETURNING id;
 `
-	err := r.db.QueryRowContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format(time.RFC3339), tb.EndTime.Format(time.RFC3339), tb.ProjectID).Scan(&tb.ID)
+	isAllDayInt := 0
+	if tb.IsAllDay {
+		isAllDayInt = 1
+	}
+	isCompletedInt := 0
+	if tb.IsCompleted {
+		isCompletedInt = 1
+	}
+	err := r.db.QueryRowContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format(time.RFC3339), tb.EndTime.Format(time.RFC3339), isAllDayInt, isCompletedInt, tb.ProjectID).Scan(&tb.ID)
 	if err != nil {
 		return fmt.Errorf("repo time_blocks create sqlite: %w", err)
 	}
@@ -67,13 +79,14 @@ RETURNING id;
 
 func (r *TimeBlockRepository) GetByID(ctx context.Context, id int64) (*domain.TimeBlock, error) {
 	const query = `
-SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
+SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, tb.is_all_day, tb.is_completed, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
        COALESCE((SELECT json_group_array(person_id) FROM time_block_persons WHERE time_block_id = tb.id), '[]')
 FROM time_blocks tb
 WHERE tb.id = ?;
 `
 	tb := &domain.TimeBlock{}
 	var startTimeStr, endTimeStr string
+	var isAllDayInt, isCompletedInt int
 	var createdAt, updatedAt any
 	var personsRaw string
 
@@ -83,6 +96,8 @@ WHERE tb.id = ?;
 		&tb.Description,
 		&startTimeStr,
 		&endTimeStr,
+		&isAllDayInt,
+		&isCompletedInt,
 		&tb.ProjectID,
 		&createdAt,
 		&updatedAt,
@@ -97,6 +112,8 @@ WHERE tb.id = ?;
 
 	tb.StartTime = sqlite.ParseTime(startTimeStr)
 	tb.EndTime = sqlite.ParseTime(endTimeStr)
+	tb.IsAllDay = isAllDayInt != 0
+	tb.IsCompleted = isCompletedInt != 0
 	tb.CreatedAt = sqlite.ParseTime(createdAt)
 	tb.UpdatedAt = sqlite.ParseTime(updatedAt)
 	importJson([]byte(personsRaw), &tb.PersonIDs)
@@ -106,7 +123,7 @@ WHERE tb.id = ?;
 
 func (r *TimeBlockRepository) List(ctx context.Context) ([]domain.TimeBlock, error) {
 	const query = `
-SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
+SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, tb.is_all_day, tb.is_completed, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
        COALESCE((SELECT json_group_array(person_id) FROM time_block_persons WHERE time_block_id = tb.id), '[]')
 FROM time_blocks tb 
 ORDER BY start_time ASC;
@@ -121,6 +138,7 @@ ORDER BY start_time ASC;
 	for rows.Next() {
 		var tb domain.TimeBlock
 		var startTimeStr, endTimeStr string
+		var isAllDayInt, isCompletedInt int
 		var createdAt, updatedAt any
 		var personsRaw string
 
@@ -130,6 +148,8 @@ ORDER BY start_time ASC;
 			&tb.Description,
 			&startTimeStr,
 			&endTimeStr,
+			&isAllDayInt,
+			&isCompletedInt,
 			&tb.ProjectID,
 			&createdAt,
 			&updatedAt,
@@ -139,6 +159,8 @@ ORDER BY start_time ASC;
 		}
 		tb.StartTime = sqlite.ParseTime(startTimeStr)
 		tb.EndTime = sqlite.ParseTime(endTimeStr)
+		tb.IsAllDay = isAllDayInt != 0
+		tb.IsCompleted = isCompletedInt != 0
 		tb.CreatedAt = sqlite.ParseTime(createdAt)
 		tb.UpdatedAt = sqlite.ParseTime(updatedAt)
 		importJson([]byte(personsRaw), &tb.PersonIDs)
@@ -153,7 +175,7 @@ ORDER BY start_time ASC;
 
 func (r *TimeBlockRepository) ListByDateRange(ctx context.Context, start, end time.Time) ([]domain.TimeBlock, error) {
 	const query = `
-SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
+SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, tb.is_all_day, tb.is_completed, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
        COALESCE((SELECT json_group_array(person_id) FROM time_block_persons WHERE time_block_id = tb.id), '[]')
 FROM time_blocks tb 
 WHERE tb.end_time >= ? AND tb.start_time <= ?
@@ -169,6 +191,7 @@ ORDER BY start_time ASC;
 	for rows.Next() {
 		var tb domain.TimeBlock
 		var startTimeStr, endTimeStr string
+		var isAllDayInt, isCompletedInt int
 		var createdAt, updatedAt any
 		var personsRaw string
 
@@ -178,6 +201,8 @@ ORDER BY start_time ASC;
 			&tb.Description,
 			&startTimeStr,
 			&endTimeStr,
+			&isAllDayInt,
+			&isCompletedInt,
 			&tb.ProjectID,
 			&createdAt,
 			&updatedAt,
@@ -187,6 +212,8 @@ ORDER BY start_time ASC;
 		}
 		tb.StartTime = sqlite.ParseTime(startTimeStr)
 		tb.EndTime = sqlite.ParseTime(endTimeStr)
+		tb.IsAllDay = isAllDayInt != 0
+		tb.IsCompleted = isCompletedInt != 0
 		tb.CreatedAt = sqlite.ParseTime(createdAt)
 		tb.UpdatedAt = sqlite.ParseTime(updatedAt)
 		importJson([]byte(personsRaw), &tb.PersonIDs)
@@ -202,10 +229,18 @@ ORDER BY start_time ASC;
 func (r *TimeBlockRepository) Update(ctx context.Context, tb *domain.TimeBlock) error {
 	const query = `
 UPDATE time_blocks 
-SET title = ?, description = ?, start_time = ?, end_time = ?, project_id = NULLIF(?, 0), updated_at = CURRENT_TIMESTAMP 
+SET title = ?, description = ?, start_time = ?, end_time = ?, is_all_day = ?, is_completed = ?, project_id = NULLIF(?, 0), updated_at = CURRENT_TIMESTAMP 
 WHERE id = ?;
 `
-	res, err := r.db.ExecContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format(time.RFC3339), tb.EndTime.Format(time.RFC3339), tb.ProjectID, tb.ID)
+	isAllDayInt := 0
+	if tb.IsAllDay {
+		isAllDayInt = 1
+	}
+	isCompletedInt := 0
+	if tb.IsCompleted {
+		isCompletedInt = 1
+	}
+	res, err := r.db.ExecContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format(time.RFC3339), tb.EndTime.Format(time.RFC3339), isAllDayInt, isCompletedInt, tb.ProjectID, tb.ID)
 	if err != nil {
 		return fmt.Errorf("repo time_blocks update sqlite: %w", err)
 	}

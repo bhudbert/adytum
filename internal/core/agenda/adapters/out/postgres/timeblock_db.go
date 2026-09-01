@@ -19,6 +19,8 @@ func EnsureTimeBlockSchema(ctx context.Context, db *sql.DB) error {
 		description TEXT NOT NULL DEFAULT '',
 		start_time TIMESTAMP NOT NULL,
 		end_time TIMESTAMP NOT NULL,
+		is_all_day BOOLEAN NOT NULL DEFAULT FALSE,
+		is_completed BOOLEAN NOT NULL DEFAULT FALSE,
 		project_id INT REFERENCES projects(id) ON DELETE SET NULL,
 		created_at TIMESTAMP NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMP NOT NULL DEFAULT NOW()
@@ -29,6 +31,9 @@ func EnsureTimeBlockSchema(ctx context.Context, db *sql.DB) error {
 		person_id INT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
 		PRIMARY KEY (time_block_id, person_id)
 	);
+
+	ALTER TABLE time_blocks ADD COLUMN IF NOT EXISTS is_all_day BOOLEAN NOT NULL DEFAULT FALSE;
+	ALTER TABLE time_blocks ADD COLUMN IF NOT EXISTS is_completed BOOLEAN NOT NULL DEFAULT FALSE;
 	`
 	_, err := db.ExecContext(ctx, query)
 	if err != nil {
@@ -47,11 +52,11 @@ func NewTimeBlockRepository(db *sql.DB) *TimeBlockRepository {
 
 func (r *TimeBlockRepository) Create(ctx context.Context, tb *domain.TimeBlock) error {
 	query := `
-		INSERT INTO time_blocks (title, description, start_time, end_time, project_id, created_at, updated_at) 
-		VALUES ($1, $2, $3, $4, NULLIF($5, 0), NOW(), NOW()) 
+		INSERT INTO time_blocks (title, description, start_time, end_time, is_all_day, is_completed, project_id, created_at, updated_at) 
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, 0), NOW(), NOW()) 
 		RETURNING id
 	`
-	err := r.db.QueryRowContext(ctx, query, tb.Title, tb.Description, tb.StartTime, tb.EndTime, tb.ProjectID).Scan(&tb.ID)
+	err := r.db.QueryRowContext(ctx, query, tb.Title, tb.Description, tb.StartTime, tb.EndTime, tb.IsAllDay, tb.IsCompleted, tb.ProjectID).Scan(&tb.ID)
 	if err != nil {
 		return fmt.Errorf("repo time_blocks create: %w", err)
 	}
@@ -67,14 +72,14 @@ func (r *TimeBlockRepository) Create(ctx context.Context, tb *domain.TimeBlock) 
 
 func (r *TimeBlockRepository) GetByID(ctx context.Context, id int64) (*domain.TimeBlock, error) {
 	query := `
-		SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
+		SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, tb.is_all_day, tb.is_completed, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
 		COALESCE((SELECT json_agg(person_id) FROM time_block_persons WHERE time_block_id = tb.id), '[]')
 		FROM time_blocks tb
 		WHERE tb.id = $1
 	`
 	tb := &domain.TimeBlock{}
 	var personsJSON []byte
-	err := r.db.QueryRowContext(ctx, query, id).Scan(&tb.ID, &tb.Title, &tb.Description, &tb.StartTime, &tb.EndTime, &tb.ProjectID, &tb.CreatedAt, &tb.UpdatedAt, &personsJSON)
+	err := r.db.QueryRowContext(ctx, query, id).Scan(&tb.ID, &tb.Title, &tb.Description, &tb.StartTime, &tb.EndTime, &tb.IsAllDay, &tb.IsCompleted, &tb.ProjectID, &tb.CreatedAt, &tb.UpdatedAt, &personsJSON)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("repo time_blocks get: not found")
@@ -87,7 +92,7 @@ func (r *TimeBlockRepository) GetByID(ctx context.Context, id int64) (*domain.Ti
 
 func (r *TimeBlockRepository) List(ctx context.Context) ([]domain.TimeBlock, error) {
 	query := `
-		SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
+		SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, tb.is_all_day, tb.is_completed, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
 		COALESCE((SELECT json_agg(person_id) FROM time_block_persons WHERE time_block_id = tb.id), '[]')
 		FROM time_blocks tb 
 		ORDER BY start_time ASC
@@ -102,7 +107,7 @@ func (r *TimeBlockRepository) List(ctx context.Context) ([]domain.TimeBlock, err
 	for rows.Next() {
 		var tb domain.TimeBlock
 		var personsJSON []byte
-		if err := rows.Scan(&tb.ID, &tb.Title, &tb.Description, &tb.StartTime, &tb.EndTime, &tb.ProjectID, &tb.CreatedAt, &tb.UpdatedAt, &personsJSON); err != nil {
+		if err := rows.Scan(&tb.ID, &tb.Title, &tb.Description, &tb.StartTime, &tb.EndTime, &tb.IsAllDay, &tb.IsCompleted, &tb.ProjectID, &tb.CreatedAt, &tb.UpdatedAt, &personsJSON); err != nil {
 			return nil, fmt.Errorf("repo time_blocks list scan: %w", err)
 		}
 		importJson(personsJSON, &tb.PersonIDs)
@@ -116,7 +121,7 @@ func (r *TimeBlockRepository) List(ctx context.Context) ([]domain.TimeBlock, err
 
 func (r *TimeBlockRepository) ListByDateRange(ctx context.Context, start, end time.Time) ([]domain.TimeBlock, error) {
 	query := `
-		SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
+		SELECT tb.id, tb.title, tb.description, tb.start_time, tb.end_time, tb.is_all_day, tb.is_completed, COALESCE(tb.project_id, 0), tb.created_at, tb.updated_at,
 		COALESCE((SELECT json_agg(person_id) FROM time_block_persons WHERE time_block_id = tb.id), '[]')
 		FROM time_blocks tb 
 		WHERE tb.end_time >= $1 AND tb.start_time <= $2
@@ -132,7 +137,7 @@ func (r *TimeBlockRepository) ListByDateRange(ctx context.Context, start, end ti
 	for rows.Next() {
 		var tb domain.TimeBlock
 		var personsJSON []byte
-		if err := rows.Scan(&tb.ID, &tb.Title, &tb.Description, &tb.StartTime, &tb.EndTime, &tb.ProjectID, &tb.CreatedAt, &tb.UpdatedAt, &personsJSON); err != nil {
+		if err := rows.Scan(&tb.ID, &tb.Title, &tb.Description, &tb.StartTime, &tb.EndTime, &tb.IsAllDay, &tb.IsCompleted, &tb.ProjectID, &tb.CreatedAt, &tb.UpdatedAt, &personsJSON); err != nil {
 			return nil, fmt.Errorf("repo time_blocks list_by_date scan: %w", err)
 		}
 		importJson(personsJSON, &tb.PersonIDs)
@@ -147,10 +152,10 @@ func (r *TimeBlockRepository) ListByDateRange(ctx context.Context, start, end ti
 func (r *TimeBlockRepository) Update(ctx context.Context, tb *domain.TimeBlock) error {
 	query := `
 		UPDATE time_blocks 
-		SET title = $1, description = $2, start_time = $3, end_time = $4, project_id = NULLIF($5, 0), updated_at = NOW() 
-		WHERE id = $6
+		SET title = $1, description = $2, start_time = $3, end_time = $4, is_all_day = $5, is_completed = $6, project_id = NULLIF($7, 0), updated_at = NOW() 
+		WHERE id = $8
 	`
-	res, err := r.db.ExecContext(ctx, query, tb.Title, tb.Description, tb.StartTime, tb.EndTime, tb.ProjectID, tb.ID)
+	res, err := r.db.ExecContext(ctx, query, tb.Title, tb.Description, tb.StartTime, tb.EndTime, tb.IsAllDay, tb.IsCompleted, tb.ProjectID, tb.ID)
 	if err != nil {
 		return fmt.Errorf("repo time_blocks update: %w", err)
 	}
