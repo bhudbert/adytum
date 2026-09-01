@@ -310,12 +310,12 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 
 	// 9. Knowledge Entries
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at FROM knowledge_entries WHERE updated_at > $1`, since)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), COALESCE(type_id, 0), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at FROM knowledge_entries WHERE updated_at > $1`, since)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var item knowledgedomain.KnowledgeEntry
-				if err := rows.Scan(&item.ID, &item.CategoryID, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &item.EntryType, &item.IsPublished, &item.CreatedAt, &item.UpdatedAt); err == nil {
+				if err := rows.Scan(&item.ID, &item.CategoryID, &item.TypeID, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &item.EntryType, &item.IsPublished, &item.CreatedAt, &item.UpdatedAt); err == nil {
 					payload.KnowledgeEntries = append(payload.KnowledgeEntries, item)
 				}
 			}
@@ -569,12 +569,16 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		if item.CategoryID > 0 {
 			catID = &item.CategoryID
 		}
+		var typeID *int64
+		if item.TypeID > 0 {
+			typeID = &item.TypeID
+		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=$1, title=$2, slug=$3, summary=$4, content_markdown=$5, entry_type=$6, is_published=$7, updated_at=$8 WHERE id=$9`,
-				catID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.UpdatedAt, item.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=$1, type_id=$2, title=$3, slug=$4, summary=$5, content_markdown=$6, entry_type=$7, is_published=$8, updated_at=$9 WHERE id=$10`,
+				catID, typeID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.UpdatedAt, item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-				item.ID, catID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.CreatedAt, item.UpdatedAt)
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, type_id, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				item.ID, catID, typeID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.CreatedAt, item.UpdatedAt)
 		}
 		if err == nil {
 			appliedCount++

@@ -35,8 +35,8 @@ func TestCourseRepository_CRUD(t *testing.T) {
 		// Mock course get
 		mock.ExpectQuery("SELECT e.id, e.title, COALESCE.*FROM knowledge_entries e.*WHERE e.id = \\$1").
 			WithArgs(int64(1)).
-			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name"}).
-				AddRow(1, "Masterclass Diva", 1, "masterclass-diva", "Summary", "# Intro", "COURSE", true, now, now, "Synths"))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "type_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name", "type_name"}).
+				AddRow(1, "Masterclass Diva", 1, 2, "masterclass-diva", "Summary", "# Intro", "COURSE", true, now, now, "Synths", "Type Course"))
 
 		// Mock chapters list
 		mock.ExpectQuery("SELECT cs.chapter_entry_id, cs.course_id, e.title, COALESCE.*FROM course_structures cs.*WHERE cs.course_id = \\$1").

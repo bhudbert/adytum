@@ -106,12 +106,13 @@ func (r *CourseRepository) ReorderChapters(ctx context.Context, courseID int64, 
 
 func (r *CourseRepository) GetCourseHierarchy(ctx context.Context, courseID int64) (*domain.CourseHierarchy, error) {
 	const courseQuery = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'COURSE'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM knowledge_entries e
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		WHERE e.id = ?;
 	`
 	course := domain.KnowledgeEntry{}
@@ -123,6 +124,7 @@ func (r *CourseRepository) GetCourseHierarchy(ctx context.Context, courseID int6
 		&course.ID,
 		&course.Title,
 		&course.CategoryID,
+		&course.TypeID,
 		&course.Slug,
 		&course.Summary,
 		&course.ContentMarkdown,
@@ -131,6 +133,7 @@ func (r *CourseRepository) GetCourseHierarchy(ctx context.Context, courseID int6
 		&createdAt,
 		&updatedAt,
 		&course.CategoryName,
+		&course.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -213,13 +216,14 @@ func (r *CourseRepository) GetCourseHierarchy(ctx context.Context, courseID int6
 
 func (r *CourseRepository) GetCourseForChapter(ctx context.Context, chapterID int64) (*domain.KnowledgeEntry, error) {
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'COURSE'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM course_structures cs
 		INNER JOIN knowledge_entries e ON e.id = cs.course_id
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		WHERE cs.chapter_entry_id = ?
 		LIMIT 1;
 	`
@@ -232,6 +236,7 @@ func (r *CourseRepository) GetCourseForChapter(ctx context.Context, chapterID in
 		&course.ID,
 		&course.Title,
 		&course.CategoryID,
+		&course.TypeID,
 		&course.Slug,
 		&course.Summary,
 		&course.ContentMarkdown,
@@ -240,6 +245,7 @@ func (r *CourseRepository) GetCourseForChapter(ctx context.Context, chapterID in
 		&createdAt,
 		&updatedAt,
 		&course.CategoryName,
+		&course.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,7 @@ type pageData struct {
 	CourseHierarchy          *knowledgedomain.CourseHierarchy
 	CourseNavigation         knowledgedomain.CourseNavigation
 	MarkdownHTML             template.HTML
+	MetadataTypes            []classificationdomain.MetadataType
 	MetadataCategories       []classificationdomain.MetadataCategory
 	MetadataCategory         classificationdomain.MetadataCategory
 	Persons                  []identitydomain.Person
@@ -49,6 +51,7 @@ type pageData struct {
 
 type Handler struct {
 	knowledge          *knowledgeapp.KnowledgeService
+	metadataTypes      *classificationapp.MetadataTypeService
 	metadataCategories *classificationapp.MetadataCategoryService
 	persons            *identityapp.PersonService
 	projects           *projectsapp.ProjectService
@@ -58,6 +61,7 @@ type Handler struct {
 
 func NewHandler(
 	knowledge *knowledgeapp.KnowledgeService,
+	metadataTypes *classificationapp.MetadataTypeService,
 	metadataCategories *classificationapp.MetadataCategoryService,
 	persons *identityapp.PersonService,
 	projects *projectsapp.ProjectService,
@@ -66,12 +70,28 @@ func NewHandler(
 ) *Handler {
 	return &Handler{
 		knowledge:          knowledge,
+		metadataTypes:      metadataTypes,
 		metadataCategories: metadataCategories,
 		persons:            persons,
 		projects:           projects,
 		tasks:              tasks,
 		renderer:           renderer,
 	}
+}
+
+func (h *Handler) getKnowledgeTypes(ctx context.Context) []classificationdomain.MetadataType {
+	if h.metadataTypes == nil {
+		return nil
+	}
+	types, err := h.metadataTypes.ListForEntity(ctx, "knowledge")
+	if err == nil && len(types) > 0 {
+		return types
+	}
+	allTypes, err := h.metadataTypes.List(ctx)
+	if err == nil {
+		return allTypes
+	}
+	return nil
 }
 
 // PreviewMarkdown renders Markdown content in real-time for HTMX preview
@@ -109,24 +129,20 @@ func (h *Handler) FieldsTemplate(w http.ResponseWriter, r *http.Request) {
 	var propValues []knowledgedomain.EntryPropertyValue
 
 	if categoryID > 0 {
-		defs, err := h.knowledge.ListFieldDefinitionsByCategory(r.Context(), categoryID)
-		if err == nil {
-			fieldDefs = defs
-		}
+		fieldDefs, _ = h.knowledge.ListFieldDefinitionsByCategory(r.Context(), categoryID)
 	}
 
-	valMap := make(map[string]string)
 	if entryID > 0 {
-		props, err := h.knowledge.ListProperties(r.Context(), entryID)
-		if err == nil {
-			propValues = props
-			for _, p := range props {
-				valMap[p.Key] = p.Value
-			}
+		if entry, err := h.knowledge.GetEntry(r.Context(), entryID, false); err == nil {
+			propValues = entry.PropertyValues
 		}
 	}
 
 	var fieldsWithVals []FieldWithValue
+	valMap := make(map[string]string)
+	for _, p := range propValues {
+		valMap[p.Key] = p.Value
+	}
 	for _, def := range fieldDefs {
 		fieldsWithVals = append(fieldsWithVals, FieldWithValue{
 			Definition: def,
@@ -170,11 +186,13 @@ func (h *Handler) KnowledgePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	categories, _ := h.metadataCategories.List(r.Context())
+	types := h.getKnowledgeTypes(r.Context())
 
 	data := pageData{
 		Title:              "Base de connaissances - Adytum",
 		Page:               "knowledge",
 		KnowledgeEntries:   entries,
+		MetadataTypes:      types,
 		MetadataCategories: categories,
 		SelectedCategoryID: selectedCatID,
 	}
@@ -195,6 +213,7 @@ func (h *Handler) KnowledgePage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) KnowledgeNewPage(w http.ResponseWriter, r *http.Request) {
 	categories, _ := h.metadataCategories.List(r.Context())
+	types := h.getKnowledgeTypes(r.Context())
 
 	categoryIDStr := r.URL.Query().Get("category_id")
 	var selectedCatID int64
@@ -214,6 +233,7 @@ func (h *Handler) KnowledgeNewPage(w http.ResponseWriter, r *http.Request) {
 	data := pageData{
 		Title:                    "Nouvelle fiche de connaissance - Adytum",
 		Page:                     "knowledge-new",
+		MetadataTypes:            types,
 		MetadataCategories:       categories,
 		SelectedCategoryID:       selectedCatID,
 		CategoryFieldDefinitions: fieldDefs,
@@ -248,6 +268,7 @@ func (h *Handler) KnowledgeDetailPage(w http.ResponseWriter, r *http.Request) {
 	persons, _ := h.persons.List(r.Context())
 	projects, _ := h.projects.List(r.Context())
 	tasks, _ := h.tasks.List(r.Context())
+	types := h.getKnowledgeTypes(r.Context())
 
 	data := pageData{
 		Title:               entry.Title + " - Connaissance - Adytum",
@@ -256,6 +277,7 @@ func (h *Handler) KnowledgeDetailPage(w http.ResponseWriter, r *http.Request) {
 		KnowledgeProperties: entry.PropertyValues,
 		KnowledgeLinks:      entry.Links,
 		KnowledgeEntries:    otherEntries,
+		MetadataTypes:       types,
 		Persons:             persons,
 		Projects:            projects,
 		Tasks:               tasks,
@@ -286,6 +308,7 @@ func (h *Handler) KnowledgeEditPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	categories, _ := h.metadataCategories.List(r.Context())
+	types := h.getKnowledgeTypes(r.Context())
 
 	var fieldsWithVals []FieldWithValue
 	if entry.CategoryID > 0 {
@@ -306,6 +329,7 @@ func (h *Handler) KnowledgeEditPage(w http.ResponseWriter, r *http.Request) {
 		Title:               "Modifier fiche - Adytum",
 		Page:                "knowledge-edit",
 		KnowledgeEntry:      *entry,
+		MetadataTypes:       types,
 		MetadataCategories:  categories,
 		FieldsWithValues:    fieldsWithVals,
 		KnowledgeProperties: entry.PropertyValues,
@@ -334,11 +358,21 @@ func (h *Handler) CreateKnowledgeEntry(w http.ResponseWriter, r *http.Request) {
 		entry.Slug = r.FormValue("slug")
 		entry.Summary = r.FormValue("summary")
 		entry.ContentMarkdown = r.FormValue("content_markdown")
-		entry.EntryType = knowledgedomain.EntryType(r.FormValue("entry_type"))
+
+		entryTypeStr := r.FormValue("entry_type")
+		if entryTypeStr != "" {
+			entry.EntryType = knowledgedomain.EntryType(entryTypeStr)
+		} else {
+			entry.EntryType = knowledgedomain.EntryTypeSpecSheet
+		}
+
 		entry.IsPublished = r.FormValue("is_published") == "true" || r.FormValue("is_published") == "on" || r.FormValue("is_published") == "1"
 
 		catID, _ := strconv.ParseInt(r.FormValue("category_id"), 10, 64)
 		entry.CategoryID = catID
+
+		typeID, _ := strconv.ParseInt(r.FormValue("type_id"), 10, 64)
+		entry.TypeID = typeID
 
 		// Extract dynamic properties prefixed with "prop_"
 		for key, vals := range r.PostForm {
@@ -388,11 +422,21 @@ func (h *Handler) UpdateKnowledgeEntry(w http.ResponseWriter, r *http.Request) {
 		entry.Slug = r.FormValue("slug")
 		entry.Summary = r.FormValue("summary")
 		entry.ContentMarkdown = r.FormValue("content_markdown")
-		entry.EntryType = knowledgedomain.EntryType(r.FormValue("entry_type"))
+
+		entryTypeStr := r.FormValue("entry_type")
+		if entryTypeStr != "" {
+			entry.EntryType = knowledgedomain.EntryType(entryTypeStr)
+		} else {
+			entry.EntryType = knowledgedomain.EntryTypeSpecSheet
+		}
+
 		entry.IsPublished = r.FormValue("is_published") == "true" || r.FormValue("is_published") == "on" || r.FormValue("is_published") == "1"
 
 		catID, _ := strconv.ParseInt(r.FormValue("category_id"), 10, 64)
 		entry.CategoryID = catID
+
+		typeID, _ := strconv.ParseInt(r.FormValue("type_id"), 10, 64)
+		entry.TypeID = typeID
 
 		for key, vals := range r.PostForm {
 			if strings.HasPrefix(key, "prop_") && len(vals) > 0 {

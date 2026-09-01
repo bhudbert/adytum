@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS time_block_persons (
 CREATE TABLE IF NOT EXISTS knowledge_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL,
     title TEXT NOT NULL,
     slug TEXT UNIQUE,
     summary TEXT NOT NULL DEFAULT '',
@@ -203,5 +204,7 @@ CREATE TABLE IF NOT EXISTS sync_state (
 	}
 	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_all_day INTEGER NOT NULL DEFAULT 0;")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_completed INTEGER NOT NULL DEFAULT 0;")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_ke_type_id ON knowledge_entries(type_id);")
 	return nil
 }

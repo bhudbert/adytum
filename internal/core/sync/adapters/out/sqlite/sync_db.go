@@ -382,14 +382,14 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 
 	// 9. Knowledge Entries
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at FROM knowledge_entries WHERE updated_at > ?`, sinceStr)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), COALESCE(type_id, 0), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at FROM knowledge_entries WHERE updated_at > ?`, sinceStr)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var item knowledgedomain.KnowledgeEntry
 				var isPub int
 				var cStr, uStr sql.NullString
-				if err := rows.Scan(&item.ID, &item.CategoryID, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &item.EntryType, &isPub, &cStr, &uStr); err == nil {
+				if err := rows.Scan(&item.ID, &item.CategoryID, &item.TypeID, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &item.EntryType, &isPub, &cStr, &uStr); err == nil {
 					item.IsPublished = isPub == 1
 					if cStr.Valid {
 						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
@@ -685,16 +685,20 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		if item.CategoryID > 0 {
 			catID = &item.CategoryID
 		}
+		var typeID *int64
+		if item.TypeID > 0 {
+			typeID = &item.TypeID
+		}
 		isPub := 0
 		if item.IsPublished {
 			isPub = 1
 		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=?, title=?, slug=?, summary=?, content_markdown=?, entry_type=?, is_published=?, updated_at=? WHERE id=?`,
-				catID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.UpdatedAt.Format(time.RFC3339), item.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=?, type_id=?, title=?, slug=?, summary=?, content_markdown=?, entry_type=?, is_published=?, updated_at=? WHERE id=?`,
+				catID, typeID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.UpdatedAt.Format(time.RFC3339), item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				item.ID, catID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, type_id, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, catID, typeID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
 		}
 		if err == nil {
 			appliedCount++

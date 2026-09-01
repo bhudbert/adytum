@@ -26,6 +26,14 @@ func TestKnowledgeRepositories_SQLite(t *testing.T) {
 			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);
+		CREATE TABLE IF NOT EXISTS metadata_types (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			description TEXT,
+			applicable_entity_types TEXT NOT NULL,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);
 		CREATE TABLE IF NOT EXISTS persons (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			first_name TEXT, last_name TEXT
@@ -39,9 +47,10 @@ func TestKnowledgeRepositories_SQLite(t *testing.T) {
 			title TEXT
 		);
 		INSERT INTO metadata_categories (id, name, applicable_entity_types) VALUES (1, 'Synthesizer', 'knowledge_entry');
+		INSERT INTO metadata_types (id, name, applicable_entity_types) VALUES (1, 'Documentation', 'knowledge');
 	`)
 	if err != nil {
-		t.Fatalf("ensure metadata_categories: %v", err)
+		t.Fatalf("ensure metadata_categories/types: %v", err)
 	}
 
 	if err := knowledgesqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
@@ -57,6 +66,8 @@ func TestKnowledgeRepositories_SQLite(t *testing.T) {
 	// 1. Create Course Entry
 	course := &domain.KnowledgeEntry{
 		Title:           "Formation Synthèse",
+		CategoryID:      1,
+		TypeID:          1,
 		Slug:            "formation-synthese",
 		Summary:         "Apprendre la synthèse sonore",
 		ContentMarkdown: "# Introduction au cours\n\nBienvenue !",
@@ -68,6 +79,14 @@ func TestKnowledgeRepositories_SQLite(t *testing.T) {
 	}
 	if course.ID <= 0 {
 		t.Fatalf("expected course ID > 0, got %d", course.ID)
+	}
+
+	retrieved, err := entryRepo.GetByID(ctx, course.ID)
+	if err != nil {
+		t.Fatalf("get by id: %v", err)
+	}
+	if retrieved.TypeID != 1 || retrieved.TypeName != "Documentation" {
+		t.Errorf("expected TypeID 1 and TypeName 'Documentation', got %d / '%s'", retrieved.TypeID, retrieved.TypeName)
 	}
 
 	// 2. Create Chapter Entry

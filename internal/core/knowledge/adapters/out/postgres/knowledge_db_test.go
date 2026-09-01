@@ -127,6 +127,7 @@ func TestKnowledgeEntryRepository(t *testing.T) {
 		entry := &domain.KnowledgeEntry{
 			Title:           "Test Entry",
 			CategoryID:      1,
+			TypeID:          2,
 			Slug:            "test-entry",
 			Summary:         "Some summary",
 			ContentMarkdown: "# Header",
@@ -135,7 +136,7 @@ func TestKnowledgeEntryRepository(t *testing.T) {
 		}
 
 		mock.ExpectQuery("INSERT INTO knowledge_entries").
-			WithArgs(entry.Title, entry.CategoryID, entry.Slug, entry.Summary, entry.ContentMarkdown, string(entry.EntryType), entry.IsPublished).
+			WithArgs(entry.Title, entry.CategoryID, entry.TypeID, entry.Slug, entry.Summary, entry.ContentMarkdown, string(entry.EntryType), entry.IsPublished).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).AddRow(1, now, now))
 
 		if err := repo.Create(context.Background(), entry); err != nil {
@@ -153,14 +154,14 @@ func TestKnowledgeEntryRepository(t *testing.T) {
 		repo := NewKnowledgeEntryRepository(db)
 		mock.ExpectQuery("SELECT e.id, e.title, COALESCE").
 			WithArgs(int64(1)).
-			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name"}).
-				AddRow(1, "Test Entry", 1, "test-entry", "Some summary", "# Header", "ARTICLE", true, now, now, "Category 1"))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "type_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name", "type_name"}).
+				AddRow(1, "Test Entry", 1, 2, "test-entry", "Some summary", "# Header", "ARTICLE", true, now, now, "Category 1", "Type 1"))
 
 		entry, err := repo.GetByID(context.Background(), 1)
 		if err != nil {
 			t.Fatalf("GetByID failed: %v", err)
 		}
-		if entry.Title != "Test Entry" || entry.CategoryName != "Category 1" || entry.EntryType != domain.EntryTypeArticle {
+		if entry.Title != "Test Entry" || entry.CategoryName != "Category 1" || entry.TypeName != "Type 1" || entry.EntryType != domain.EntryTypeArticle {
 			t.Errorf("unexpected entry data: %+v", entry)
 		}
 	})
@@ -172,8 +173,8 @@ func TestKnowledgeEntryRepository(t *testing.T) {
 		repo := NewKnowledgeEntryRepository(db)
 		mock.ExpectQuery("SELECT e.id, e.title, COALESCE").
 			WithArgs("test-slug").
-			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name"}).
-				AddRow(1, "Test Slug Entry", 1, "test-slug", "Some summary", "# Header", "ARTICLE", true, now, now, "Category 1"))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "type_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name", "type_name"}).
+				AddRow(1, "Test Slug Entry", 1, 2, "test-slug", "Some summary", "# Header", "ARTICLE", true, now, now, "Category 1", "Type 1"))
 
 		entry, err := repo.GetBySlug(context.Background(), "test-slug")
 		if err != nil {
@@ -190,9 +191,9 @@ func TestKnowledgeEntryRepository(t *testing.T) {
 
 		repo := NewKnowledgeEntryRepository(db)
 		mock.ExpectQuery("SELECT e.id, e.title, COALESCE").
-			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name"}).
-				AddRow(1, "Entry 1", 1, "entry-1", "Summary 1", "", "SPEC_SHEET", false, now, now, "Cat 1").
-				AddRow(2, "Entry 2", 0, "entry-2", "Summary 2", "", "COURSE", true, now, now, ""))
+			WillReturnRows(sqlmock.NewRows([]string{"id", "title", "category_id", "type_id", "slug", "summary", "content_markdown", "entry_type", "is_published", "created_at", "updated_at", "category_name", "type_name"}).
+				AddRow(1, "Entry 1", 1, 2, "entry-1", "Summary 1", "", "SPEC_SHEET", false, now, now, "Cat 1", "Type 1").
+				AddRow(2, "Entry 2", 0, 0, "entry-2", "Summary 2", "", "COURSE", true, now, now, "", ""))
 
 		entries, err := repo.List(context.Background())
 		if err != nil || len(entries) != 2 {

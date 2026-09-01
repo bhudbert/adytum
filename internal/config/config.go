@@ -47,8 +47,14 @@ func Load() (Config, error) {
 	// qui les respecte. L'erreur est ignorée si le fichier est absent.
 	_ = godotenv.Load()
 
-	driver := strings.ToLower(strings.TrimSpace(getenv("DB_DRIVER", "sqlite")))
-	if driver != "postgres" && driver != "sqlite" {
+	driver := strings.ToLower(strings.TrimSpace(getenv("DB_DRIVER", "")))
+	if driver == "" {
+		if os.Getenv("DATABASE_URL") != "" || os.Getenv("POSTGRES_PORT") != "" || os.Getenv("POSTGRES_HOST") != "" {
+			driver = "postgres"
+		} else {
+			driver = "sqlite"
+		}
+	} else if driver != "postgres" && driver != "sqlite" {
 		driver = "sqlite"
 	}
 

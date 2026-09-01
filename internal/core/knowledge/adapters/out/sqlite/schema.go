@@ -12,6 +12,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		title TEXT NOT NULL,
 		category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+		type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL,
 		slug TEXT,
 		summary TEXT NOT NULL DEFAULT '',
 		content_markdown TEXT NOT NULL DEFAULT '',
@@ -86,9 +87,11 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	CREATE INDEX IF NOT EXISTS idx_knowledge_links_source ON knowledge_links(source_id);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_links_target ON knowledge_links(target_type, target_id);
 	`
-	_, err := db.ExecContext(ctx, query)
-	if err != nil {
+	if _, err := db.ExecContext(ctx, query); err != nil {
 		return fmt.Errorf("create knowledge schema sqlite: %w", err)
 	}
+
+	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type_id ON knowledge_entries(type_id);")
 	return nil
 }

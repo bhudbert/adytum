@@ -12,6 +12,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		id BIGSERIAL PRIMARY KEY,
 		title TEXT NOT NULL,
 		category_id BIGINT REFERENCES metadata_categories(id) ON DELETE SET NULL,
+		type_id BIGINT REFERENCES metadata_types(id) ON DELETE SET NULL,
 		slug VARCHAR(255),
 		summary TEXT NOT NULL DEFAULT '',
 		content_markdown TEXT NOT NULL DEFAULT '',
@@ -21,12 +22,14 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	);
 
+	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS type_id BIGINT REFERENCES metadata_types(id) ON DELETE SET NULL;
 	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS slug VARCHAR(255);
 	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS content_markdown TEXT NOT NULL DEFAULT '';
 	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS entry_type VARCHAR(50) NOT NULL DEFAULT 'SPEC_SHEET';
 	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT FALSE;
 
 	CREATE UNIQUE INDEX IF NOT EXISTS idx_knowledge_entries_slug ON knowledge_entries(slug) WHERE slug IS NOT NULL AND slug != '';
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type_id ON knowledge_entries(type_id);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type ON knowledge_entries(entry_type);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_published ON knowledge_entries(is_published);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_category ON knowledge_entries(category_id);

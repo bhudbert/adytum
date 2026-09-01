@@ -5,6 +5,9 @@
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div class="space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
+                    {{if .KnowledgeEntry.TypeName}}
+                    <span class="rounded-lg bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-800 uppercase tracking-wider">{{.KnowledgeEntry.TypeName}}</span>
+                    {{else}}
                     {{if eq .KnowledgeEntry.EntryType "COURSE"}}
                     <span class="rounded-lg bg-indigo-100 px-2.5 py-1 text-xs font-bold text-indigo-800 uppercase tracking-wider">Formation / Cours</span>
                     {{else if eq .KnowledgeEntry.EntryType "CHAPTER"}}
@@ -12,7 +15,8 @@
                     {{else if eq .KnowledgeEntry.EntryType "ARTICLE"}}
                     <span class="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 uppercase tracking-wider">Article / Doc</span>
                     {{else}}
-                    <span class="rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-800 uppercase tracking-wider">Fiche matériel</span>
+                    <span class="rounded-lg bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-800 uppercase tracking-wider">Fiche</span>
+                    {{end}}
                     {{end}}
 
                     {{if .KnowledgeEntry.CategoryName}}

@@ -167,6 +167,8 @@ func main() {
 		appModel,
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
+		tea.WithInput(os.Stdin),
+		tea.WithOutput(os.Stdout),
 	)
 
 	if _, err := p.Run(); err != nil {

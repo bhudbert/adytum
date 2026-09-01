@@ -25,8 +25,8 @@ func (r *KnowledgeEntryRepository) Create(ctx context.Context, entry *domain.Kno
 	}
 
 	const query = `
-		INSERT INTO knowledge_entries (title, category_id, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at)
-		VALUES (?, NULLIF(?, 0), NULLIF(?, ''), ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		INSERT INTO knowledge_entries (title, category_id, type_id, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at)
+		VALUES (?, NULLIF(?, 0), NULLIF(?, 0), NULLIF(?, ''), ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 		RETURNING id, created_at, updated_at;
 	`
 	isPubInt := 0
@@ -38,6 +38,7 @@ func (r *KnowledgeEntryRepository) Create(ctx context.Context, entry *domain.Kno
 	err := r.db.QueryRowContext(ctx, query,
 		entry.Title,
 		entry.CategoryID,
+		entry.TypeID,
 		entry.Slug,
 		entry.Summary,
 		entry.ContentMarkdown,
@@ -56,12 +57,13 @@ func (r *KnowledgeEntryRepository) Create(ctx context.Context, entry *domain.Kno
 
 func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id int64) (*domain.KnowledgeEntry, error) {
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM knowledge_entries e
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		WHERE e.id = ?;
 	`
 	entry := &domain.KnowledgeEntry{}
@@ -73,6 +75,7 @@ func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id int64) (*doma
 		&entry.ID,
 		&entry.Title,
 		&entry.CategoryID,
+		&entry.TypeID,
 		&entry.Slug,
 		&entry.Summary,
 		&entry.ContentMarkdown,
@@ -81,6 +84,7 @@ func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id int64) (*doma
 		&createdAt,
 		&updatedAt,
 		&entry.CategoryName,
+		&entry.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -103,12 +107,13 @@ func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (
 	}
 
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM knowledge_entries e
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		WHERE e.slug = ?;
 	`
 	entry := &domain.KnowledgeEntry{}
@@ -120,6 +125,7 @@ func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (
 		&entry.ID,
 		&entry.Title,
 		&entry.CategoryID,
+		&entry.TypeID,
 		&entry.Slug,
 		&entry.Summary,
 		&entry.ContentMarkdown,
@@ -128,6 +134,7 @@ func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (
 		&createdAt,
 		&updatedAt,
 		&entry.CategoryName,
+		&entry.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -145,12 +152,13 @@ func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (
 
 func (r *KnowledgeEntryRepository) List(ctx context.Context) ([]domain.KnowledgeEntry, error) {
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM knowledge_entries e
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		ORDER BY e.created_at DESC, e.id DESC;
 	`
 	return r.queryEntries(ctx, query)
@@ -158,12 +166,13 @@ func (r *KnowledgeEntryRepository) List(ctx context.Context) ([]domain.Knowledge
 
 func (r *KnowledgeEntryRepository) ListByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM knowledge_entries e
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		WHERE e.category_id = ?
 		ORDER BY e.created_at DESC, e.id DESC;
 	`
@@ -172,12 +181,13 @@ func (r *KnowledgeEntryRepository) ListByCategory(ctx context.Context, categoryI
 
 func (r *KnowledgeEntryRepository) ListByType(ctx context.Context, entryType domain.EntryType) ([]domain.KnowledgeEntry, error) {
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM knowledge_entries e
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		WHERE e.entry_type = ?
 		ORDER BY e.created_at DESC, e.id DESC;
 	`
@@ -186,12 +196,13 @@ func (r *KnowledgeEntryRepository) ListByType(ctx context.Context, entryType dom
 
 func (r *KnowledgeEntryRepository) ListPublished(ctx context.Context) ([]domain.KnowledgeEntry, error) {
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.slug, ''), e.summary,
+		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
 		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
 		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name
+		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
 		FROM knowledge_entries e
 		LEFT JOIN metadata_categories c ON c.id = e.category_id
+		LEFT JOIN metadata_types t ON t.id = e.type_id
 		WHERE e.is_published = 1
 		ORDER BY e.created_at DESC, e.id DESC;
 	`
@@ -216,6 +227,7 @@ func (r *KnowledgeEntryRepository) queryEntries(ctx context.Context, query strin
 			&entry.ID,
 			&entry.Title,
 			&entry.CategoryID,
+			&entry.TypeID,
 			&entry.Slug,
 			&entry.Summary,
 			&entry.ContentMarkdown,
@@ -224,6 +236,7 @@ func (r *KnowledgeEntryRepository) queryEntries(ctx context.Context, query strin
 			&createdAt,
 			&updatedAt,
 			&entry.CategoryName,
+			&entry.TypeName,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("repo knowledge scan sqlite: %w", err)
@@ -247,7 +260,7 @@ func (r *KnowledgeEntryRepository) Update(ctx context.Context, entry *domain.Kno
 
 	const query = `
 		UPDATE knowledge_entries
-		SET title = ?, category_id = NULLIF(?, 0), slug = NULLIF(?, ''), summary = ?,
+		SET title = ?, category_id = NULLIF(?, 0), type_id = NULLIF(?, 0), slug = NULLIF(?, ''), summary = ?,
 		    content_markdown = ?, entry_type = ?, is_published = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ?
 		RETURNING updated_at;
@@ -261,6 +274,7 @@ func (r *KnowledgeEntryRepository) Update(ctx context.Context, entry *domain.Kno
 	err := r.db.QueryRowContext(ctx, query,
 		entry.Title,
 		entry.CategoryID,
+		entry.TypeID,
 		entry.Slug,
 		entry.Summary,
 		entry.ContentMarkdown,

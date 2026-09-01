@@ -8,12 +8,13 @@
             </div>
 
             <div class="sm:col-span-4 space-y-2">
-                <label for="entry_type" class="text-sm font-medium text-slate-700">Type de fiche <span class="text-rose-500">*</span></label>
-                <select id="entry_type" name="entry_type" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                    <option value="SPEC_SHEET" {{if eq .KnowledgeEntry.EntryType "SPEC_SHEET"}}selected{{end}}>Fiche matériel (Spec Sheet)</option>
-                    <option value="ARTICLE" {{if eq .KnowledgeEntry.EntryType "ARTICLE"}}selected{{end}}>Article / Documentation</option>
-                    <option value="COURSE" {{if eq .KnowledgeEntry.EntryType "COURSE"}}selected{{end}}>Cours / Formation (Parent)</option>
-                    <option value="CHAPTER" {{if eq .KnowledgeEntry.EntryType "CHAPTER"}}selected{{end}}>Chapitre de cours</option>
+                <label for="type_id" class="text-sm font-medium text-slate-700">Type de fiche</label>
+                <select id="type_id" name="type_id" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                    <option value="">-- Aucun type --</option>
+                    {{$currentType := .KnowledgeEntry.TypeID}}
+                    {{range .MetadataTypes}}
+                    <option value="{{.ID}}" {{if eq .ID $currentType}}selected{{end}}>{{.Name}}</option>
+                    {{end}}
                 </select>
             </div>
         </div>

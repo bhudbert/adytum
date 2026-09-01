@@ -458,8 +458,12 @@ func (m *Model) viewDetail() string {
 	var b strings.Builder
 
 	b.WriteString(ui.StyleTitle.Render("FICHE : " + e.Title) + "\n")
+	typeDisplay := e.TypeName
+	if typeDisplay == "" {
+		typeDisplay = string(e.EntryType)
+	}
 	b.WriteString(fmt.Sprintf("%s %s  •  %s %s  •  %s %s\n\n",
-		ui.StyleSubtitle.Render("Type:"), e.EntryType,
+		ui.StyleSubtitle.Render("Type:"), typeDisplay,
 		ui.StyleSubtitle.Render("Catégorie:"), e.CategoryName,
 		ui.StyleSubtitle.Render("Slug:"), e.Slug,
 	))

@@ -37,6 +37,7 @@ type KnowledgeEntry struct {
 	ID              int64                `json:"id"`
 	Title           string               `json:"title"`
 	CategoryID      int64                `json:"category_id"`
+	TypeID          int64                `json:"type_id"`
 	Slug            string               `json:"slug"`
 	Summary         string               `json:"summary"`
 	ContentMarkdown string               `json:"content_markdown"`
@@ -50,6 +51,8 @@ type KnowledgeEntry struct {
 
 	// CategoryName enriched for display
 	CategoryName string `json:"category_name,omitempty"`
+	// TypeName enriched for display
+	TypeName string `json:"type_name,omitempty"`
 }
 
 var slugRegex = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
