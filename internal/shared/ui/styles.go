@@ -118,13 +118,14 @@ var (
 			Foreground(ColorTextMuted)
 )
 
-// RenderHeader affiche le header global avec les 4 onglets principaux.
+// RenderHeader affiche le header global avec les 5 onglets principaux.
 func RenderHeader(activeTab int, width int) string {
 	tabs := []string{
 		"[1] Agenda",
 		"[2] Connaissances",
 		"[3] Projets & Kanban",
 		"[4] Catégories",
+		"[5] Paramètres",
 	}
 
 	var renderedTabs []string

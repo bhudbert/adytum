@@ -38,6 +38,13 @@ import (
 	identitysqlite "adytum/internal/shared/identity/adapters/out/sqlite"
 	identityapp "adytum/internal/shared/identity/application"
 	identitydomain "adytum/internal/shared/identity/domain"
+	syncapi "adytum/internal/core/sync/adapters/in/api"
+	syncweb "adytum/internal/core/sync/adapters/in/web"
+	synchttp "adytum/internal/core/sync/adapters/out/http_client"
+	syncpostgres "adytum/internal/core/sync/adapters/out/postgres"
+	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
+	syncapp "adytum/internal/core/sync/application"
+	syncdomain "adytum/internal/core/sync/domain"
 	"adytum/internal/shared/postgres"
 	"adytum/internal/shared/sqlite"
 	"adytum/internal/view"
@@ -67,6 +74,9 @@ func Run() error {
 	var knowledgePropertyRepo knowledgedomain.EntryPropertyValueRepository
 	var knowledgeLinkRepo knowledgedomain.KnowledgeLinkRepository
 	var knowledgeCourseRepo knowledgedomain.CourseRepository
+	var syncLogRepo syncdomain.SyncLogRepository
+	var syncStateRepo syncdomain.SyncStateRepository
+	var syncDataRepo syncdomain.SyncDataRepository
 
 	if cfg.DBDriver == "postgres" {
 		slog.Info("initializing PostgreSQL connection", "url", cfg.DatabaseURL)
@@ -93,6 +103,11 @@ func Run() error {
 		knowledgePropertyRepo = knowledgepostgres.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgepostgres.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgepostgres.NewCourseRepository(db)
+
+		pgSyncRepo := syncpostgres.NewSyncRepository(db)
+		syncLogRepo = pgSyncRepo
+		syncStateRepo = pgSyncRepo
+		syncDataRepo = pgSyncRepo
 	} else {
 		slog.Info("initializing SQLite connection", "path", cfg.DBPath)
 		var err error
@@ -118,6 +133,11 @@ func Run() error {
 		knowledgePropertyRepo = knowledgesqlite.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgesqlite.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgesqlite.NewCourseRepository(db)
+
+		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
+		syncLogRepo = sqliteSyncRepo
+		syncStateRepo = sqliteSyncRepo
+		syncDataRepo = sqliteSyncRepo
 	}
 	defer db.Close()
 
@@ -130,6 +150,32 @@ func Run() error {
 	categoryFieldService := classificationapp.NewCategoryFieldService(categoryFieldRepo)
 	timeBlockService := agendaapp.NewTimeBlockService(timeBlockRepo)
 	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeFieldDefRepo, knowledgePropertyRepo, knowledgeLinkRepo, knowledgeCourseRepo)
+
+	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
+	syncConfig := syncapp.SyncConfig{
+		HubURL:          cfg.SyncHubURL,
+		APIKey:          cfg.SyncAPIKey,
+		Mode:            cfg.SyncMode,
+		IntervalMinutes: cfg.SyncIntervalMinutes,
+	}
+	syncService := syncapp.NewSyncService(syncLogRepo, syncStateRepo, syncDataRepo, httpClient, syncConfig)
+
+	// Démarrer la tâche de fond de synchronisation périodique si configurée
+	if cfg.SyncIntervalMinutes > 0 && cfg.SyncHubURL != "" {
+		go func() {
+			ticker := time.NewTicker(time.Duration(cfg.SyncIntervalMinutes) * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					slog.Info("running periodic auto-sync")
+					_, _ = syncService.ExecuteSync(ctx, syncdomain.SyncTypeAuto)
+				}
+			}
+		}()
+	}
 
 	renderer, err := view.NewRenderer()
 	if err != nil {
@@ -153,6 +199,7 @@ func Run() error {
 		categoryFieldService,
 		timeBlockService,
 		knowledgeService,
+		syncService,
 	)
 
 	srv := &http.Server{
@@ -200,12 +247,15 @@ func buildMux(
 	categoryFieldService *classificationapp.CategoryFieldService,
 	timeBlockService *agendaapp.TimeBlockService,
 	knowledgeService *knowledgeapp.KnowledgeService,
+	syncService *syncapp.SyncService,
 ) *http.ServeMux {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
 	projectsHandler := projectsweb.NewHandler(taskService, projectService, metadataTypeService, metadataCategoryService, metadataTagService, renderer)
 	identityHandler := identityweb.NewHandler(personService, renderer)
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
 	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataCategoryService, personService, projectService, taskService, renderer)
+	syncAPIHandler := syncapi.NewAPIHandler(syncService)
+	syncWebHandler := syncweb.NewHandler(syncService, renderer)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", agendaHandler.DashboardPage)
@@ -289,6 +339,13 @@ func buildMux(
 	mux.HandleFunc("POST /metadata/tags/{id}/update", classificationHandler.UpdateMetadataTag)
 	mux.HandleFunc("PUT /metadata/tags/{id}", classificationHandler.UpdateMetadataTag)
 	mux.HandleFunc("DELETE /metadata/tags/{id}", classificationHandler.DeleteMetadataTag)
+
+	// Routes Synchronisation Hub & Spoke
+	mux.HandleFunc("POST /api/v1/sync", syncAPIHandler.SyncEndpoint)
+	mux.HandleFunc("GET /api/v1/sync/status", syncAPIHandler.StatusEndpoint)
+	mux.HandleFunc("GET /settings/sync", syncWebHandler.SettingsSyncPage)
+	mux.HandleFunc("POST /settings/sync/run", syncWebHandler.RunSync)
+
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.Handle("GET /static/", staticH)
 
@@ -338,6 +395,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := knowledgepostgres.EnsureKnowledgeSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := syncpostgres.EnsureSyncSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -367,6 +427,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := knowledgesqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := syncsqlite.EnsureSyncSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

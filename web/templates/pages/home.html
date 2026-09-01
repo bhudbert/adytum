@@ -282,6 +282,14 @@
 <section class="space-y-4">
     {{template "course-toc-manage" .}}
 </section>
+{{else if eq .Page "settings-sync"}}
+<section class="space-y-4">
+    <div>
+        <h2 class="text-lg font-semibold text-slate-900">Synchronisation</h2>
+        <p class="text-sm text-slate-500">Configuration et suivi de la synchronisation bidirectionnelle (Hub & Spoke / LWW).</p>
+    </div>
+    {{template "sync-status-and-logs" .}}
+</section>
 {{else}}
 <p class="text-sm text-slate-500">Page inconnue.</p>
 {{end}}

@@ -1,0 +1,62 @@
+package domain
+
+import (
+	"time"
+
+	agendadomain "adytum/internal/core/agenda/domain"
+	knowledgedomain "adytum/internal/core/knowledge/domain"
+	projectsdomain "adytum/internal/core/projects/domain"
+	classificationdomain "adytum/internal/shared/classification/domain"
+	identitydomain "adytum/internal/shared/identity/domain"
+)
+
+type EntityTagAssociationSync struct {
+	EntityType string    `json:"entity_type"`
+	EntityID   int64     `json:"entity_id"`
+	TagID      int64     `json:"tag_id"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type TimeBlockPersonSync struct {
+	TimeBlockID int64 `json:"time_block_id"`
+	PersonID    int64 `json:"person_id"`
+}
+
+type SyncPayload struct {
+	Timestamp             time.Time                               `json:"timestamp"`
+	ClientID              string                                  `json:"client_id,omitempty"`
+	MetadataTypes         []classificationdomain.MetadataType     `json:"metadata_types,omitempty"`
+	MetadataCategories    []classificationdomain.MetadataCategory `json:"metadata_categories,omitempty"`
+	CategoryFields        []classificationdomain.FieldDefinition  `json:"category_fields,omitempty"`
+	MetadataTags          []classificationdomain.MetadataTag      `json:"metadata_tags,omitempty"`
+	EntityTagAssociations []EntityTagAssociationSync              `json:"entity_tag_associations,omitempty"`
+	Persons               []identitydomain.Person                 `json:"persons,omitempty"`
+	Projects              []projectsdomain.Project                `json:"projects,omitempty"`
+	Tasks                 []projectsdomain.Task                   `json:"tasks,omitempty"`
+	TimeBlocks            []agendadomain.TimeBlock                `json:"time_blocks,omitempty"`
+	TimeBlockPersons      []TimeBlockPersonSync                   `json:"time_block_persons,omitempty"`
+	KnowledgeEntries      []knowledgedomain.KnowledgeEntry        `json:"knowledge_entries,omitempty"`
+	EntryPropertyValues   []knowledgedomain.EntryPropertyValue    `json:"entry_property_values,omitempty"`
+	KnowledgeLinks        []knowledgedomain.KnowledgeLink         `json:"knowledge_links,omitempty"`
+	CourseChapters        []knowledgedomain.CourseChapter         `json:"course_chapters,omitempty"`
+}
+
+func (p *SyncPayload) TotalItemsCount() int {
+	if p == nil {
+		return 0
+	}
+	return len(p.MetadataTypes) +
+		len(p.MetadataCategories) +
+		len(p.CategoryFields) +
+		len(p.MetadataTags) +
+		len(p.EntityTagAssociations) +
+		len(p.Persons) +
+		len(p.Projects) +
+		len(p.Tasks) +
+		len(p.TimeBlocks) +
+		len(p.TimeBlockPersons) +
+		len(p.KnowledgeEntries) +
+		len(p.EntryPropertyValues) +
+		len(p.KnowledgeLinks) +
+		len(p.CourseChapters)
+}

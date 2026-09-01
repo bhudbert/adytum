@@ -59,6 +59,8 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "partials", "category-fields-manage.html"),
 		filepath.Join(root, "web", "templates", "partials", "category-fields-admin.html"),
 		filepath.Join(root, "web", "templates", "partials", "category-form-fields.html"),
+		filepath.Join(root, "web", "templates", "pages", "settings-sync.html"),
+		filepath.Join(root, "web", "templates", "partials", "sync-status-and-logs.html"),
 	}, nil
 }
 

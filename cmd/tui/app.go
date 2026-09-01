@@ -12,18 +12,21 @@ import (
 	projectsapp "adytum/internal/core/projects/application"
 	classificationtui "adytum/internal/shared/classification/adapters/in/tui"
 	classificationapp "adytum/internal/shared/classification/application"
+	synctui "adytum/internal/core/sync/adapters/in/tui"
+	syncapp "adytum/internal/core/sync/application"
 	"adytum/internal/shared/ui"
 )
 
 type AppModel struct {
 	width      int
 	height     int
-	activeTab  int // 0: Agenda, 1: Knowledge, 2: Projects, 3: Categories
+	activeTab  int // 0: Agenda, 1: Knowledge, 2: Projects, 3: Categories, 4: Paramètres & Sync
 
 	agendaModel         *agendatui.Model
 	knowledgeModel      *knowledgetui.Model
 	projectsModel       *projectstui.Model
 	classificationModel *classificationtui.Model
+	settingsModel       *synctui.Model
 }
 
 func NewAppModel(
@@ -33,6 +36,7 @@ func NewAppModel(
 	projectService *projectsapp.ProjectService,
 	categoryService *classificationapp.MetadataCategoryService,
 	categoryFieldService *classificationapp.CategoryFieldService,
+	syncService *syncapp.SyncService,
 ) *AppModel {
 	return &AppModel{
 		activeTab:           0,
@@ -40,6 +44,7 @@ func NewAppModel(
 		knowledgeModel:      knowledgetui.NewModel(knowledgeService, categoryService),
 		projectsModel:       projectstui.NewModel(taskService, projectService),
 		classificationModel: classificationtui.NewModel(categoryService, categoryFieldService),
+		settingsModel:       synctui.NewModel(syncService),
 	}
 }
 
@@ -49,6 +54,7 @@ func (m *AppModel) Init() tea.Cmd {
 		m.knowledgeModel.Init(),
 		m.projectsModel.Init(),
 		m.classificationModel.Init(),
+		m.settingsModel.Init(),
 	)
 }
 
@@ -66,6 +72,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.knowledgeModel.SetSize(contentWidth, contentHeight)
 		m.projectsModel.SetSize(contentWidth, contentHeight)
 		m.classificationModel.SetSize(contentWidth, contentHeight)
+		m.settingsModel.SetSize(contentWidth, contentHeight)
 
 	case tea.KeyMsg:
 		// Raccourcis globaux
@@ -88,10 +95,14 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.activeTab = 3
 			m.classificationModel.Reload()
 			return m, nil
+		case "f5":
+			m.activeTab = 4
+			m.settingsModel.Reload()
+			return m, nil
 		}
 
-		// Touches directes 1-4 pour basculer d'onglet UNIQUEMENT quand on ne saisit pas du texte
-		if !m.isChildTyping() && (msg.String() == "1" || msg.String() == "2" || msg.String() == "3" || msg.String() == "4") {
+		// Touches directes 1-5 pour basculer d'onglet UNIQUEMENT quand on ne saisit pas du texte
+		if !m.isChildTyping() && (msg.String() == "1" || msg.String() == "2" || msg.String() == "3" || msg.String() == "4" || msg.String() == "5") {
 			// On permet le changement d'onglet rapide
 			switch msg.String() {
 			case "1":
@@ -109,6 +120,10 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "4":
 				m.activeTab = 3
 				m.classificationModel.Reload()
+				return m, nil
+			case "5":
+				m.activeTab = 4
+				m.settingsModel.Reload()
 				return m, nil
 			}
 		}
@@ -133,6 +148,10 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var newSub tea.Model
 		newSub, cmd = m.classificationModel.Update(msg)
 		m.classificationModel = newSub.(*classificationtui.Model)
+	case 4:
+		var newSub tea.Model
+		newSub, cmd = m.settingsModel.Update(msg)
+		m.settingsModel = newSub.(*synctui.Model)
 	}
 	cmds = append(cmds, cmd)
 
@@ -167,11 +186,18 @@ func (m *AppModel) View() string {
 		content = m.classificationModel.View()
 		shortcuts = m.classificationModel.Shortcuts()
 		statusMsg = m.classificationModel.StatusMsg()
+	case 4:
+		content = m.settingsModel.View()
+		shortcuts = []ui.Shortcut{
+			{Key: "s", Desc: "Synchroniser"},
+			{Key: "r", Desc: "Rafraîchir"},
+			{Key: "j/k", Desc: "Défiler"},
+		}
 	}
 
 	// Ajout des raccourcis globaux
 	globalShortcuts := append([]ui.Shortcut{
-		{Key: "1-4", Desc: "Onglets"},
+		{Key: "1-5", Desc: "Onglets"},
 	}, shortcuts...)
 
 	footer := ui.RenderFooter(globalShortcuts, statusMsg, m.width)
@@ -197,6 +223,8 @@ func (m *AppModel) isChildTyping() bool {
 		return m.projectsModel != nil && m.projectsModel.IsTyping()
 	case 3:
 		return m.classificationModel != nil && m.classificationModel.IsTyping()
+	case 4:
+		return m.settingsModel != nil && m.settingsModel.IsTyping()
 	default:
 		return false
 	}

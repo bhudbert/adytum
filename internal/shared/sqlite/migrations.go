@@ -174,6 +174,27 @@ CREATE TABLE IF NOT EXISTS course_structures (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cs_course_order ON course_structures(course_id, chapter_order);
+
+CREATE TABLE IF NOT EXISTS sync_logs (
+    id TEXT PRIMARY KEY,
+    synced_at DATETIME NOT NULL,
+    sync_type TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    status TEXT NOT NULL,
+    items_sent_count INTEGER NOT NULL DEFAULT 0,
+    items_received_count INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_sync_logs_synced_at ON sync_logs(synced_at DESC);
+
+CREATE TABLE IF NOT EXISTS sync_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 `
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure all sqlite schemas: %w", err)

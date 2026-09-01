@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -30,6 +31,12 @@ type Config struct {
 	PGPassword  string
 	PGDatabase  string
 	PGSSLMode   string
+
+	// Paramètres de Synchronisation (Hub & Spoke)
+	SyncHubURL          string // URL du serveur Hub distant (ex: "https://sync.domain.fr" ou "http://192.168.1.50:8080")
+	SyncAPIKey          string // Clé d'authentification pour sécuriser les échanges de synchronisation
+	SyncMode            string // "hub", "client", "disabled" (défaut: "disabled" ou "client" si SyncHubURL présent)
+	SyncIntervalMinutes int    // Intervalle en minutes pour la synchronisation automatique en arrière-plan (0 = désactivé/manuel)
 }
 
 // Load charge le fichier .env s'il existe, puis construit la Config.
@@ -57,7 +64,27 @@ func Load() (Config, error) {
 		PGPassword: getenv("POSTGRES_PASSWORD", "adytum"),
 		PGDatabase: getenv("POSTGRES_DB", "adytum"),
 		PGSSLMode:  getenv("POSTGRES_SSLMODE", "disable"),
+
+		SyncHubURL: getenv("SYNC_HUB_URL", ""),
+		SyncAPIKey: getenv("SYNC_API_KEY", ""),
+		SyncMode:   strings.ToLower(strings.TrimSpace(getenv("SYNC_MODE", ""))),
 	}
+
+	if cfg.SyncMode == "" {
+		if cfg.SyncHubURL != "" {
+			cfg.SyncMode = "client"
+		} else {
+			cfg.SyncMode = "disabled"
+		}
+	}
+
+	var interval int
+	if val := os.Getenv("SYNC_INTERVAL_MINUTES"); val != "" {
+		if n, err := strconv.Atoi(val); err == nil && n >= 0 {
+			interval = n
+		}
+	}
+	cfg.SyncIntervalMinutes = interval
 
 	// DATABASE_URL est prioritaire sur les variables individuelles pour Postgres.
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {

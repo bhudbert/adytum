@@ -1,0 +1,751 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	agendadomain "adytum/internal/core/agenda/domain"
+	knowledgedomain "adytum/internal/core/knowledge/domain"
+	projectsdomain "adytum/internal/core/projects/domain"
+	"adytum/internal/core/sync/domain"
+	classificationdomain "adytum/internal/shared/classification/domain"
+	identitydomain "adytum/internal/shared/identity/domain"
+)
+
+type SyncRepository struct {
+	db *sql.DB
+}
+
+func NewSyncRepository(db *sql.DB) *SyncRepository {
+	return &SyncRepository{db: db}
+}
+
+// EnsureSyncSchema crée les tables de synchronisation si elles n'existent pas.
+func EnsureSyncSchema(ctx context.Context, db *sql.DB) error {
+	const query = `
+CREATE TABLE IF NOT EXISTS sync_logs (
+    id TEXT PRIMARY KEY,
+    synced_at DATETIME NOT NULL,
+    sync_type TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    status TEXT NOT NULL,
+    items_sent_count INTEGER NOT NULL DEFAULT 0,
+    items_received_count INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_sync_logs_synced_at ON sync_logs(synced_at DESC);
+
+CREATE TABLE IF NOT EXISTS sync_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+`
+	_, err := db.ExecContext(ctx, query)
+	return err
+}
+
+// -----------------------------------------------------------------------------
+// SyncLogRepository
+// -----------------------------------------------------------------------------
+
+func (r *SyncRepository) Create(ctx context.Context, log *domain.SyncLog) error {
+	if err := log.Validate(); err != nil {
+		return err
+	}
+	const query = `
+INSERT INTO sync_logs (id, synced_at, sync_type, direction, status, items_sent_count, items_received_count, error_message, duration_ms, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+	_, err := r.db.ExecContext(ctx, query,
+		log.ID,
+		log.SyncedAt.Format(time.RFC3339),
+		string(log.SyncType),
+		string(log.Direction),
+		string(log.Status),
+		log.ItemsSentCount,
+		log.ItemsReceivedCount,
+		log.ErrorMessage,
+		log.DurationMs,
+		log.CreatedAt.Format(time.RFC3339),
+	)
+	if err != nil {
+		return fmt.Errorf("sqlite create sync log: %w", err)
+	}
+	return nil
+}
+
+func (r *SyncRepository) List(ctx context.Context, limit int) ([]domain.SyncLog, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	const query = `
+SELECT id, synced_at, sync_type, direction, status, items_sent_count, items_received_count, error_message, duration_ms, created_at
+FROM sync_logs
+ORDER BY synced_at DESC, created_at DESC, rowid DESC
+LIMIT ?
+`
+	rows, err := r.db.QueryContext(ctx, query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite list sync logs: %w", err)
+	}
+	defer rows.Close()
+
+	var logs []domain.SyncLog
+	for rows.Next() {
+		var l domain.SyncLog
+		var syncedAtStr, createdAtStr, errMsg sql.NullString
+		if err := rows.Scan(
+			&l.ID,
+			&syncedAtStr,
+			&l.SyncType,
+			&l.Direction,
+			&l.Status,
+			&l.ItemsSentCount,
+			&l.ItemsReceivedCount,
+			&errMsg,
+			&l.DurationMs,
+			&createdAtStr,
+		); err != nil {
+			return nil, fmt.Errorf("sqlite scan sync log: %w", err)
+		}
+		if syncedAtStr.Valid {
+			l.SyncedAt, _ = time.Parse(time.RFC3339, syncedAtStr.String)
+		}
+		if createdAtStr.Valid {
+			l.CreatedAt, _ = time.Parse(time.RFC3339, createdAtStr.String)
+		}
+		if errMsg.Valid {
+			l.ErrorMessage = errMsg.String
+		}
+		logs = append(logs, l)
+	}
+	return logs, rows.Err()
+}
+
+func (r *SyncRepository) GetLatest(ctx context.Context) (*domain.SyncLog, error) {
+	logs, err := r.List(ctx, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(logs) == 0 {
+		return nil, nil
+	}
+	return &logs[0], nil
+}
+
+// -----------------------------------------------------------------------------
+// SyncStateRepository
+// -----------------------------------------------------------------------------
+
+func (r *SyncRepository) Get(ctx context.Context, key string) (string, error) {
+	const query = `SELECT value FROM sync_state WHERE key = ?`
+	var val string
+	err := r.db.QueryRowContext(ctx, query, key).Scan(&val)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return "", fmt.Errorf("sqlite get sync state: %w", err)
+	}
+	return val, nil
+}
+
+func (r *SyncRepository) Set(ctx context.Context, key, value string) error {
+	const query = `
+INSERT INTO sync_state (key, value, updated_at)
+VALUES (?, ?, CURRENT_TIMESTAMP)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+`
+	_, err := r.db.ExecContext(ctx, query, key, value)
+	if err != nil {
+		return fmt.Errorf("sqlite set sync state: %w", err)
+	}
+	return nil
+}
+
+func (r *SyncRepository) GetLastSyncedAt(ctx context.Context) (time.Time, error) {
+	val, err := r.Get(ctx, domain.StateKeyLastSyncedAt)
+	if err != nil || val == "" {
+		return time.Time{}, err
+	}
+	t, err := time.Parse(time.RFC3339, val)
+	if err != nil {
+		return time.Time{}, nil
+	}
+	return t, nil
+}
+
+func (r *SyncRepository) SetLastSyncedAt(ctx context.Context, t time.Time) error {
+	return r.Set(ctx, domain.StateKeyLastSyncedAt, t.UTC().Format(time.RFC3339))
+}
+
+// -----------------------------------------------------------------------------
+// SyncDataRepository (Delta Export & LWW Ingestion)
+// -----------------------------------------------------------------------------
+
+func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time) (*domain.SyncPayload, error) {
+	payload := &domain.SyncPayload{
+		Timestamp: time.Now().UTC(),
+	}
+	sinceStr := since.UTC().Format(time.RFC3339)
+
+	// 1. Metadata Types
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, name, description, applicable_entity_types, created_at, updated_at FROM metadata_types WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item classificationdomain.MetadataType
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.ApplicableEntityTypes, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.MetadataTypes = append(payload.MetadataTypes, item)
+				}
+			}
+		}
+	}
+
+	// 2. Metadata Categories
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, name, description, applicable_entity_types, created_at, updated_at FROM metadata_categories WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item classificationdomain.MetadataCategory
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.ApplicableEntityTypes, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.MetadataCategories = append(payload.MetadataCategories, item)
+				}
+			}
+		}
+	}
+
+	// 3. Category Field Definitions
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, category_id, field_key, label, field_type, options, is_required, display_order, created_at, updated_at FROM category_field_definitions WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item classificationdomain.FieldDefinition
+				var optStr, cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.CategoryID, &item.FieldKey, &item.Label, &item.FieldType, &optStr, &item.IsRequired, &item.DisplayOrder, &cStr, &uStr); err == nil {
+					if optStr.Valid && optStr.String != "" {
+						_ = json.Unmarshal([]byte(optStr.String), &item.Options)
+					}
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.CategoryFields = append(payload.CategoryFields, item)
+				}
+			}
+		}
+	}
+
+	// 4. Metadata Tags
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, name, description, applicable_entity_types, created_at, updated_at FROM metadata_tags WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item classificationdomain.MetadataTag
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.ApplicableEntityTypes, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.MetadataTags = append(payload.MetadataTags, item)
+				}
+			}
+		}
+	}
+
+	// 5. Persons
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, first_name, last_name, nickname, birth_date, email, tel, adress_first_line, adress_second_line, zip_code, city, country, password, created_at, updated_at FROM persons WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item identitydomain.Person
+				var bStr, cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.FirstName, &item.LastName, &item.NickName, &bStr, &item.Email, &item.Tel, &item.AdressFirstLine, &item.AdressSecondLine, &item.ZipCode, &item.City, &item.Country, &item.Password, &cStr, &uStr); err == nil {
+					if bStr.Valid {
+						item.BirthDate, _ = time.Parse("2006-01-02", bStr.String)
+					}
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.Persons = append(payload.Persons, item)
+				}
+			}
+		}
+	}
+
+	// 6. Projects
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, name, description, COALESCE(type_id, 0), COALESCE(category_id, 0), created_at, updated_at FROM projects WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item projectsdomain.Project
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.TypeID, &item.CategoryID, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.Projects = append(payload.Projects, item)
+				}
+			}
+		}
+	}
+
+	// 7. Tasks
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, COALESCE(project_id, 0), COALESCE(type_id, 0), COALESCE(category_id, 0), created_at, updated_at FROM tasks WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item projectsdomain.Task
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Title, &item.ProjectID, &item.TypeID, &item.CategoryID, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.Tasks = append(payload.Tasks, item)
+				}
+			}
+		}
+	}
+
+	// 8. TimeBlocks
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, description, start_time, end_time, COALESCE(project_id, 0), created_at, updated_at FROM time_blocks WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item agendadomain.TimeBlock
+				var sStr, eStr, cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Title, &item.Description, &sStr, &eStr, &item.ProjectID, &cStr, &uStr); err == nil {
+					if sStr.Valid {
+						item.StartTime, _ = time.Parse(time.RFC3339, sStr.String)
+					}
+					if eStr.Valid {
+						item.EndTime, _ = time.Parse(time.RFC3339, eStr.String)
+					}
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.TimeBlocks = append(payload.TimeBlocks, item)
+				}
+			}
+		}
+	}
+
+	// 9. Knowledge Entries
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at FROM knowledge_entries WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item knowledgedomain.KnowledgeEntry
+				var isPub int
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.CategoryID, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &item.EntryType, &isPub, &cStr, &uStr); err == nil {
+					item.IsPublished = isPub == 1
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.KnowledgeEntries = append(payload.KnowledgeEntries, item)
+				}
+			}
+		}
+	}
+
+	// 10. Entry Property Values
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, entry_id, COALESCE(field_definition_id, 0), key, value, created_at, updated_at FROM entry_property_values WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item knowledgedomain.EntryPropertyValue
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.EntryID, &item.FieldDefinitionID, &item.Key, &item.Value, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.EntryPropertyValues = append(payload.EntryPropertyValues, item)
+				}
+			}
+		}
+	}
+
+	// 11. Knowledge Links
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, source_id, target_type, target_id, relation_type, notes, created_at FROM knowledge_links WHERE created_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item knowledgedomain.KnowledgeLink
+				var cStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.SourceID, &item.TargetType, &item.TargetID, &item.RelationType, &item.Notes, &cStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					payload.KnowledgeLinks = append(payload.KnowledgeLinks, item)
+				}
+			}
+		}
+	}
+
+	// 12. Course Chapters
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, course_id, chapter_entry_id, section_title, chapter_order, created_at, updated_at FROM course_structures WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item knowledgedomain.CourseChapter
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.CourseID, &item.ChapterEntryID, &item.SectionTitle, &item.ChapterOrder, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.CourseChapters = append(payload.CourseChapters, item)
+				}
+			}
+		}
+	}
+
+	return payload, nil
+}
+
+func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *domain.SyncPayload) (int, error) {
+	if payload == nil {
+		return 0, nil
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin sync tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	appliedCount := 0
+
+	// Helper pour vérifier si on doit appliquer selon LWW
+	shouldApply := func(table string, id int64, incomingUpdated time.Time) (bool, bool, error) {
+		var existingUpdatedStr sql.NullString
+		err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT updated_at FROM %s WHERE id = ?", table), id).Scan(&existingUpdatedStr)
+		if errors.Is(err, sql.ErrNoRows) {
+			return true, false, nil // Existe pas -> Insertion
+		}
+		if err != nil {
+			return false, false, err
+		}
+		if !existingUpdatedStr.Valid {
+			return true, true, nil // Existe sans date -> Mise à jour
+		}
+		existingTime, err := time.Parse(time.RFC3339, existingUpdatedStr.String)
+		if err != nil {
+			return true, true, nil
+		}
+		// Règle LWW : Mise à jour uniquement si la date entrante est strictement plus récente
+		return incomingUpdated.After(existingTime), true, nil
+	}
+
+	// 1. Metadata Types
+	for _, item := range payload.MetadataTypes {
+		apply, exists, err := shouldApply("metadata_types", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE metadata_types SET name=?, description=?, applicable_entity_types=?, updated_at=? WHERE id=?`,
+				item.Name, item.Description, item.ApplicableEntityTypes, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO metadata_types (id, name, description, applicable_entity_types, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Name, item.Description, item.ApplicableEntityTypes, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 2. Metadata Categories
+	for _, item := range payload.MetadataCategories {
+		apply, exists, err := shouldApply("metadata_categories", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE metadata_categories SET name=?, description=?, applicable_entity_types=?, updated_at=? WHERE id=?`,
+				item.Name, item.Description, item.ApplicableEntityTypes, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO metadata_categories (id, name, description, applicable_entity_types, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Name, item.Description, item.ApplicableEntityTypes, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 3. Category Fields
+	for _, item := range payload.CategoryFields {
+		apply, exists, err := shouldApply("category_field_definitions", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		optsJSON, _ := json.Marshal(item.Options)
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE category_field_definitions SET category_id=?, field_key=?, label=?, field_type=?, options=?, is_required=?, display_order=?, updated_at=? WHERE id=?`,
+				item.CategoryID, item.FieldKey, item.Label, item.FieldType, string(optsJSON), item.IsRequired, item.DisplayOrder, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO category_field_definitions (id, category_id, field_key, label, field_type, options, is_required, display_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.CategoryID, item.FieldKey, item.Label, item.FieldType, string(optsJSON), item.IsRequired, item.DisplayOrder, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 4. Metadata Tags
+	for _, item := range payload.MetadataTags {
+		apply, exists, err := shouldApply("metadata_tags", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE metadata_tags SET name=?, description=?, applicable_entity_types=?, updated_at=? WHERE id=?`,
+				item.Name, item.Description, item.ApplicableEntityTypes, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO metadata_tags (id, name, description, applicable_entity_types, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Name, item.Description, item.ApplicableEntityTypes, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 5. Persons
+	for _, item := range payload.Persons {
+		apply, exists, err := shouldApply("persons", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		bDate := item.BirthDate.Format("2006-01-02")
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE persons SET first_name=?, last_name=?, nickname=?, birth_date=?, email=?, tel=?, adress_first_line=?, adress_second_line=?, zip_code=?, city=?, country=?, password=?, updated_at=? WHERE id=?`,
+				item.FirstName, item.LastName, item.NickName, bDate, item.Email, item.Tel, item.AdressFirstLine, item.AdressSecondLine, item.ZipCode, item.City, item.Country, item.Password, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO persons (id, first_name, last_name, nickname, birth_date, email, tel, adress_first_line, adress_second_line, zip_code, city, country, password, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.FirstName, item.LastName, item.NickName, bDate, item.Email, item.Tel, item.AdressFirstLine, item.AdressSecondLine, item.ZipCode, item.City, item.Country, item.Password, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 6. Projects
+	for _, item := range payload.Projects {
+		apply, exists, err := shouldApply("projects", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		var typeID, catID *int64
+		if item.TypeID > 0 {
+			typeID = &item.TypeID
+		}
+		if item.CategoryID > 0 {
+			catID = &item.CategoryID
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE projects SET name=?, description=?, type_id=?, category_id=?, updated_at=? WHERE id=?`,
+				item.Name, item.Description, typeID, catID, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO projects (id, name, description, type_id, category_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Name, item.Description, typeID, catID, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 7. Tasks
+	for _, item := range payload.Tasks {
+		apply, exists, err := shouldApply("tasks", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		var projID, typeID, catID *int64
+		if item.ProjectID > 0 {
+			projID = &item.ProjectID
+		}
+		if item.TypeID > 0 {
+			typeID = &item.TypeID
+		}
+		if item.CategoryID > 0 {
+			catID = &item.CategoryID
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE tasks SET title=?, project_id=?, type_id=?, category_id=?, updated_at=? WHERE id=?`,
+				item.Title, projID, typeID, catID, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO tasks (id, title, project_id, type_id, category_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Title, projID, typeID, catID, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 8. TimeBlocks
+	for _, item := range payload.TimeBlocks {
+		apply, exists, err := shouldApply("time_blocks", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		var projID *int64
+		if item.ProjectID > 0 {
+			projID = &item.ProjectID
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE time_blocks SET title=?, description=?, start_time=?, end_time=?, project_id=?, updated_at=? WHERE id=?`,
+				item.Title, item.Description, item.StartTime.Format(time.RFC3339), item.EndTime.Format(time.RFC3339), projID, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO time_blocks (id, title, description, start_time, end_time, project_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Title, item.Description, item.StartTime.Format(time.RFC3339), item.EndTime.Format(time.RFC3339), projID, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 9. Knowledge Entries
+	for _, item := range payload.KnowledgeEntries {
+		apply, exists, err := shouldApply("knowledge_entries", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		var catID *int64
+		if item.CategoryID > 0 {
+			catID = &item.CategoryID
+		}
+		isPub := 0
+		if item.IsPublished {
+			isPub = 1
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=?, title=?, slug=?, summary=?, content_markdown=?, entry_type=?, is_published=?, updated_at=? WHERE id=?`,
+				catID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, catID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 10. Entry Property Values
+	for _, item := range payload.EntryPropertyValues {
+		apply, exists, err := shouldApply("entry_property_values", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		var fieldDefID *int64
+		if item.FieldDefinitionID > 0 {
+			fieldDefID = &item.FieldDefinitionID
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE entry_property_values SET entry_id=?, field_definition_id=?, key=?, value=?, updated_at=? WHERE id=?`,
+				item.EntryID, fieldDefID, item.Key, item.Value, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO entry_property_values (id, entry_id, field_definition_id, key, value, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.EntryID, fieldDefID, item.Key, item.Value, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 11. Knowledge Links
+	for _, item := range payload.KnowledgeLinks {
+		var existsID int64
+		err := tx.QueryRowContext(ctx, `SELECT id FROM knowledge_links WHERE id = ?`, item.ID).Scan(&existsID)
+		if errors.Is(err, sql.ErrNoRows) {
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_links (id, source_id, target_type, target_id, relation_type, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.SourceID, item.TargetType, item.TargetID, item.RelationType, item.Notes, item.CreatedAt.Format(time.RFC3339))
+			if err == nil {
+				appliedCount++
+			}
+		}
+	}
+
+	// 12. Course Chapters
+	for _, item := range payload.CourseChapters {
+		apply, exists, err := shouldApply("course_structures", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE course_structures SET course_id=?, chapter_entry_id=?, section_title=?, chapter_order=?, updated_at=? WHERE id=?`,
+				item.CourseID, item.ChapterEntryID, item.SectionTitle, item.ChapterOrder, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO course_structures (id, course_id, chapter_entry_id, section_title, chapter_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.CourseID, item.ChapterEntryID, item.SectionTitle, item.ChapterOrder, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit sync tx: %w", err)
+	}
+
+	return appliedCount, nil
+}

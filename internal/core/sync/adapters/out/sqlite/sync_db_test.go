@@ -1,0 +1,210 @@
+package sqlite_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	agendadomain "adytum/internal/core/agenda/domain"
+	projectsdomain "adytum/internal/core/projects/domain"
+	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
+	"adytum/internal/core/sync/domain"
+	identitydomain "adytum/internal/shared/identity/domain"
+	"adytum/internal/shared/sqlite"
+)
+
+func TestSyncRepository_SQLite_LogsAndState(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("failed to open in-memory sqlite: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure all schemas: %v", err)
+	}
+
+	repo := syncsqlite.NewSyncRepository(db)
+
+	// 1. Test Sync State
+	lastTime, err := repo.GetLastSyncedAt(ctx)
+	if err != nil {
+		t.Fatalf("get initial last synced: %v", err)
+	}
+	if !lastTime.IsZero() {
+		t.Errorf("expected zero time initially, got: %v", lastTime)
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := repo.SetLastSyncedAt(ctx, now); err != nil {
+		t.Fatalf("set last synced at: %v", err)
+	}
+
+	retrievedTime, err := repo.GetLastSyncedAt(ctx)
+	if err != nil {
+		t.Fatalf("get updated last synced: %v", err)
+	}
+	if retrievedTime.Unix() != now.Unix() {
+		t.Errorf("expected %v, got %v", now, retrievedTime)
+	}
+
+	// 2. Test Sync Logs
+	log1 := domain.NewSyncLog(domain.SyncTypeManual, domain.SyncDirectionFull)
+	log1.SyncedAt = time.Now().UTC().Add(-1 * time.Minute)
+	log1.MarkSuccess(10, 5, 120*time.Millisecond)
+
+	if err := repo.Create(ctx, log1); err != nil {
+		t.Fatalf("create sync log 1: %v", err)
+	}
+
+	log2 := domain.NewSyncLog(domain.SyncTypeAuto, domain.SyncDirectionPull)
+	log2.SyncedAt = time.Now().UTC()
+	log2.MarkFailed(nil, 50*time.Millisecond)
+
+	if err := repo.Create(ctx, log2); err != nil {
+		t.Fatalf("create sync log 2: %v", err)
+	}
+
+	logs, err := repo.List(ctx, 10)
+	if err != nil {
+		t.Fatalf("list sync logs: %v", err)
+	}
+	if len(logs) != 2 {
+		t.Fatalf("expected 2 logs, got %d", len(logs))
+	}
+
+	latest, err := repo.GetLatest(ctx)
+	if err != nil || latest == nil {
+		t.Fatalf("get latest log failed: %v", err)
+	}
+	if latest.ID != log2.ID {
+		t.Errorf("expected latest log ID %s, got %s", log2.ID, latest.ID)
+	}
+}
+
+func TestSyncRepository_SQLite_LWW_Operations(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("failed to open in-memory sqlite: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure all schemas: %v", err)
+	}
+
+	repo := syncsqlite.NewSyncRepository(db)
+
+	t1 := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	t2 := time.Now().UTC().Add(-5 * time.Minute).Truncate(time.Second)
+	t3 := time.Now().UTC().Truncate(time.Second)
+
+	// Ingestion initiale d'entités avec timestamp t1
+	initialPayload := &domain.SyncPayload{
+		Timestamp: t1,
+		Persons: []identitydomain.Person{
+			{
+				ID:        1,
+				FirstName: "Alice",
+				LastName:  "Dupont",
+				NickName:  "al",
+				Email:     "alice@example.com",
+				CreatedAt: t1,
+				UpdatedAt: t1,
+			},
+		},
+		Projects: []projectsdomain.Project{
+			{
+				ID:          1,
+				Name:        "Projet Alpha",
+				Description: "Version 1",
+				CreatedAt:   t1,
+				UpdatedAt:   t1,
+			},
+		},
+		Tasks: []projectsdomain.Task{
+			{
+				ID:        1,
+				Title:     "Tâche 1",
+				ProjectID: 1,
+				CreatedAt: t1,
+				UpdatedAt: t1,
+			},
+		},
+		TimeBlocks: []agendadomain.TimeBlock{
+			{
+				ID:          1,
+				Title:       "Réunion A",
+				Description: "Initiale",
+				StartTime:   t1,
+				EndTime:     t1.Add(time.Hour),
+				CreatedAt:   t1,
+				UpdatedAt:   t1,
+			},
+		},
+	}
+
+	applied, err := repo.ApplyIncomingChanges(ctx, initialPayload)
+	if err != nil {
+		t.Fatalf("initial apply failed: %v", err)
+	}
+	if applied != 4 {
+		t.Errorf("expected 4 applied items, got: %d", applied)
+	}
+
+	// 1. Test LWW avec une mise à jour plus récente (t3 > t1) -> DOIT ÊTRE APPLIQUÉE
+	newerPayload := &domain.SyncPayload{
+		Timestamp: t3,
+		Projects: []projectsdomain.Project{
+			{
+				ID:          1,
+				Name:        "Projet Alpha Mis à Jour",
+				Description: "Version 2 plus récente",
+				CreatedAt:   t1,
+				UpdatedAt:   t3,
+			},
+		},
+	}
+
+	appliedNewer, err := repo.ApplyIncomingChanges(ctx, newerPayload)
+	if err != nil {
+		t.Fatalf("newer apply failed: %v", err)
+	}
+	if appliedNewer != 1 {
+		t.Errorf("expected 1 applied item for newer update, got: %d", appliedNewer)
+	}
+
+	// 2. Test LWW avec une mise à jour plus ancienne (t2 < t3) -> DOIT ÊTRE IGNORÉE
+	stalePayload := &domain.SyncPayload{
+		Timestamp: t2,
+		Projects: []projectsdomain.Project{
+			{
+				ID:          1,
+				Name:        "Projet Alpha Périmé",
+				Description: "Version écrasée par erreur",
+				CreatedAt:   t1,
+				UpdatedAt:   t2,
+			},
+		},
+	}
+
+	appliedStale, err := repo.ApplyIncomingChanges(ctx, stalePayload)
+	if err != nil {
+		t.Fatalf("stale apply failed: %v", err)
+	}
+	if appliedStale != 0 {
+		t.Errorf("expected 0 applied items for stale payload (LWW rule), got: %d", appliedStale)
+	}
+
+	// 3. Test ExportChangesSince
+	exported, err := repo.ExportChangesSince(ctx, t2)
+	if err != nil {
+		t.Fatalf("export changes failed: %v", err)
+	}
+	// Projet 1 a updatedAt = t3 > t2 -> doit être dans l'export
+	if len(exported.Projects) != 1 || exported.Projects[0].Name != "Projet Alpha Mis à Jour" {
+		t.Errorf("expected exported project with updated name, got: %+v", exported.Projects)
+	}
+}

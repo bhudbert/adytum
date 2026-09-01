@@ -29,8 +29,14 @@ import (
 	identitypostgres "adytum/internal/shared/identity/adapters/out/postgres"
 	identitysqlite "adytum/internal/shared/identity/adapters/out/sqlite"
 	identitydomain "adytum/internal/shared/identity/domain"
+	synchttp "adytum/internal/core/sync/adapters/out/http_client"
+	syncpostgres "adytum/internal/core/sync/adapters/out/postgres"
+	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
+	syncapp "adytum/internal/core/sync/application"
+	syncdomain "adytum/internal/core/sync/domain"
 	"adytum/internal/shared/postgres"
 	"adytum/internal/shared/sqlite"
+	"time"
 )
 
 func main() {
@@ -55,6 +61,9 @@ func main() {
 	var knowledgePropertyRepo knowledgedomain.EntryPropertyValueRepository
 	var knowledgeLinkRepo knowledgedomain.KnowledgeLinkRepository
 	var knowledgeCourseRepo knowledgedomain.CourseRepository
+	var syncLogRepo syncdomain.SyncLogRepository
+	var syncStateRepo syncdomain.SyncStateRepository
+	var syncDataRepo syncdomain.SyncDataRepository
 
 	if cfg.DBDriver == "postgres" {
 		var err error
@@ -80,6 +89,11 @@ func main() {
 		knowledgePropertyRepo = knowledgepostgres.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgepostgres.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgepostgres.NewCourseRepository(db)
+
+		pgSyncRepo := syncpostgres.NewSyncRepository(db)
+		syncLogRepo = pgSyncRepo
+		syncStateRepo = pgSyncRepo
+		syncDataRepo = pgSyncRepo
 	} else {
 		var err error
 		db, err = sqlite.Open(ctx, cfg.DBPath)
@@ -104,6 +118,11 @@ func main() {
 		knowledgePropertyRepo = knowledgesqlite.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgesqlite.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgesqlite.NewCourseRepository(db)
+
+		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
+		syncLogRepo = sqliteSyncRepo
+		syncStateRepo = sqliteSyncRepo
+		syncDataRepo = sqliteSyncRepo
 	}
 	defer db.Close()
 
@@ -124,6 +143,15 @@ func main() {
 		knowledgeCourseRepo,
 	)
 
+	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
+	syncConfig := syncapp.SyncConfig{
+		HubURL:          cfg.SyncHubURL,
+		APIKey:          cfg.SyncAPIKey,
+		Mode:            cfg.SyncMode,
+		IntervalMinutes: cfg.SyncIntervalMinutes,
+	}
+	syncService := syncapp.NewSyncService(syncLogRepo, syncStateRepo, syncDataRepo, httpClient, syncConfig)
+
 	// Modèle racine TUI
 	appModel := NewAppModel(
 		timeBlockService,
@@ -132,6 +160,7 @@ func main() {
 		projectService,
 		metadataCategoryService,
 		categoryFieldService,
+		syncService,
 	)
 
 	p := tea.NewProgram(
@@ -174,6 +203,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := knowledgepostgres.EnsureKnowledgeSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := syncpostgres.EnsureSyncSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -203,6 +235,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := knowledgesqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := syncsqlite.EnsureSyncSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

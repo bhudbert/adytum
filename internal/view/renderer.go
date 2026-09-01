@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"os"
+	"strings"
 )
 
 type Renderer struct {
@@ -26,6 +27,7 @@ func NewRenderer() (*Renderer, error) {
 		"AppEnv": func() string {
 			return appEnv
 		},
+		"hasPrefix": strings.HasPrefix,
 	})
 	tpl, err = tpl.ParseFiles(files...)
 	if err != nil {

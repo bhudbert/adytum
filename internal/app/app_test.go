@@ -19,6 +19,8 @@ import (
 	classificationdomain "adytum/internal/shared/classification/domain"
 	identityapp "adytum/internal/shared/identity/application"
 	identitydomain "adytum/internal/shared/identity/domain"
+	syncapp "adytum/internal/core/sync/application"
+	syncdomain "adytum/internal/core/sync/domain"
 	"adytum/internal/view"
 )
 
@@ -438,6 +440,41 @@ func (m *mockClassificationCategoryFieldRepo) ListByCategoryID(ctx context.Conte
 func (m *mockClassificationCategoryFieldRepo) Reorder(ctx context.Context, categoryID int64, fieldIDs []int64) error {
 	return nil
 }
+type mockAppSyncRepo struct {
+	logs []syncdomain.SyncLog
+}
+
+func (m *mockAppSyncRepo) Create(ctx context.Context, log *syncdomain.SyncLog) error {
+	m.logs = append(m.logs, *log)
+	return nil
+}
+func (m *mockAppSyncRepo) List(ctx context.Context, limit int) ([]syncdomain.SyncLog, error) {
+	return m.logs, nil
+}
+func (m *mockAppSyncRepo) GetLatest(ctx context.Context) (*syncdomain.SyncLog, error) {
+	if len(m.logs) == 0 {
+		return nil, nil
+	}
+	return &m.logs[0], nil
+}
+func (m *mockAppSyncRepo) Get(ctx context.Context, key string) (string, error) {
+	return "", nil
+}
+func (m *mockAppSyncRepo) Set(ctx context.Context, key, value string) error {
+	return nil
+}
+func (m *mockAppSyncRepo) GetLastSyncedAt(ctx context.Context) (time.Time, error) {
+	return time.Time{}, nil
+}
+func (m *mockAppSyncRepo) SetLastSyncedAt(ctx context.Context, t time.Time) error {
+	return nil
+}
+func (m *mockAppSyncRepo) ExportChangesSince(ctx context.Context, since time.Time) (*syncdomain.SyncPayload, error) {
+	return &syncdomain.SyncPayload{Timestamp: time.Now().UTC()}, nil
+}
+func (m *mockAppSyncRepo) ApplyIncomingChanges(ctx context.Context, payload *syncdomain.SyncPayload) (int, error) {
+	return 0, nil
+}
 
 func setupTestMux(t *testing.T) *http.ServeMux {
 	renderer, err := view.NewRenderer()
@@ -467,7 +504,10 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	kCourseRepo := &mockKnowledgeCourseRepo{}
 	kSvc := knowledgeapp.NewKnowledgeService(kEntryRepo, kFieldDefRepo, kPropRepo, kLinkRepo, kCourseRepo)
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc)
+	syncRepo := &mockAppSyncRepo{}
+	syncSvc := syncapp.NewSyncService(syncRepo, syncRepo, syncRepo, nil, syncapp.SyncConfig{Mode: "hub"})
+
+	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, syncSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -534,6 +574,8 @@ func TestAppRoutes(t *testing.T) {
 		{"Course TOC Page", "GET", "/knowledge/courses/1/toc", "", "", 200},
 		{"Course Reader Page", "GET", "/knowledge/courses/1/read", "", "", 200},
 		{"Course Reader Chapter Page", "GET", "/knowledge/courses/1/read/1", "", "", 200},
+		{"Settings Sync Page", "GET", "/settings/sync", "", "", 200},
+		{"Sync API Status", "GET", "/api/v1/sync/status", "", "", 200},
 	}
 
 	for _, tt := range tests {
