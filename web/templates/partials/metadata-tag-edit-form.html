@@ -1,9 +1,39 @@
 {{define "metadata-tag-edit-form"}}
 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
     <form class="space-y-4" action="/metadata/tags/{{.MetadataTag.ID}}/update" method="post">
-        <div class="space-y-2"><label for="name" class="text-sm font-medium text-slate-700">Nom</label><input id="name" name="name" type="text" value="{{.MetadataTag.Name}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"></div>
-        <div class="space-y-2"><label for="description" class="text-sm font-medium text-slate-700">Description</label><textarea id="description" name="description" rows="3" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">{{.MetadataTag.Description}}</textarea></div>
-        <div class="space-y-2"><label for="applicable_entity_types" class="text-sm font-medium text-slate-700">Applicable à</label><input id="applicable_entity_types" name="applicable_entity_types" type="text" value="{{.MetadataTag.ApplicableEntityTypes}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"></div>
+        <div class="space-y-2">
+            <label for="name" class="text-sm font-medium text-slate-700">Nom</label>
+            <input id="name" name="name" type="text" value="{{.MetadataTag.Name}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+        </div>
+        <div class="space-y-2">
+            <label for="description" class="text-sm font-medium text-slate-700">Description</label>
+            <textarea id="description" name="description" rows="3" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">{{.MetadataTag.Description}}</textarea>
+        </div>
+        <div class="space-y-2">
+            <label class="text-sm font-medium text-slate-700">Applicable aux entités</label>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="task" {{if containsEntity .MetadataTag.ApplicableEntityTypes "task"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Tâches</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="project" {{if containsEntity .MetadataTag.ApplicableEntityTypes "project"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Projets</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="person" {{if containsEntity .MetadataTag.ApplicableEntityTypes "person"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Personnes</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="knowledge" {{if containsEntity .MetadataTag.ApplicableEntityTypes "knowledge"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Connaissances</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="timeblock" {{if containsEntity .MetadataTag.ApplicableEntityTypes "timeblock"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Agenda</span>
+                </label>
+            </div>
+        </div>
         <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600">Mettre à jour le tag</button>
         <a href="/metadata/tags" class="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">Retour à la liste</a>
     </form>

@@ -104,7 +104,7 @@ func (h *Handler) CreateMetadataType(w http.ResponseWriter, r *http.Request) {
 	_, err := h.metadataTypes.Create(r.Context(), classificationdomain.MetadataType{
 		Name:                  r.FormValue("name"),
 		Description:           r.FormValue("description"),
-		ApplicableEntityTypes: r.FormValue("applicable_entity_types"),
+		ApplicableEntityTypes: parseApplicableEntityTypes(r),
 	})
 	if err != nil {
 		slog.WarnContext(r.Context(), "createMetadataType: create", "error", err)
@@ -135,7 +135,7 @@ func (h *Handler) UpdateMetadataType(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Name = r.FormValue("name")
 		req.Description = r.FormValue("description")
-		req.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
+		req.ApplicableEntityTypes = parseApplicableEntityTypes(r)
 	}
 
 	req.ID = id
@@ -242,7 +242,7 @@ func (h *Handler) CreateMetadataCategory(w http.ResponseWriter, r *http.Request)
 	_, err := h.metadataCategories.Create(r.Context(), classificationdomain.MetadataCategory{
 		Name:                  r.FormValue("name"),
 		Description:           r.FormValue("description"),
-		ApplicableEntityTypes: r.FormValue("applicable_entity_types"),
+		ApplicableEntityTypes: parseApplicableEntityTypes(r),
 	})
 	if err != nil {
 		slog.WarnContext(r.Context(), "createMetadataCategory: create", "error", err)
@@ -273,7 +273,7 @@ func (h *Handler) UpdateMetadataCategory(w http.ResponseWriter, r *http.Request)
 		}
 		req.Name = r.FormValue("name")
 		req.Description = r.FormValue("description")
-		req.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
+		req.ApplicableEntityTypes = parseApplicableEntityTypes(r)
 	}
 
 	req.ID = id
@@ -590,7 +590,7 @@ func (h *Handler) CreateMetadataTag(w http.ResponseWriter, r *http.Request) {
 	_, err := h.metadataTags.Create(r.Context(), classificationdomain.MetadataTag{
 		Name:                  r.FormValue("name"),
 		Description:           r.FormValue("description"),
-		ApplicableEntityTypes: r.FormValue("applicable_entity_types"),
+		ApplicableEntityTypes: parseApplicableEntityTypes(r),
 	})
 	if err != nil {
 		slog.WarnContext(r.Context(), "createMetadataTag: create", "error", err)
@@ -621,7 +621,7 @@ func (h *Handler) UpdateMetadataTag(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Name = r.FormValue("name")
 		req.Description = r.FormValue("description")
-		req.ApplicableEntityTypes = r.FormValue("applicable_entity_types")
+		req.ApplicableEntityTypes = parseApplicableEntityTypes(r)
 	}
 
 	req.ID = id
@@ -744,3 +744,19 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
 }
+
+func parseApplicableEntityTypes(r *http.Request) string {
+	vals := r.Form["applicable_entity_types"]
+	if len(vals) == 0 {
+		return strings.TrimSpace(r.FormValue("applicable_entity_types"))
+	}
+	var cleaned []string
+	for _, v := range vals {
+		v = strings.TrimSpace(v)
+		if v != "" {
+			cleaned = append(cleaned, v)
+		}
+	}
+	return strings.Join(cleaned, ",")
+}
+

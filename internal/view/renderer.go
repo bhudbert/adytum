@@ -28,6 +28,14 @@ func NewRenderer() (*Renderer, error) {
 			return appEnv
 		},
 		"hasPrefix": strings.HasPrefix,
+		"containsEntity": func(csv, entity string) bool {
+			for _, item := range strings.Split(csv, ",") {
+				if strings.EqualFold(strings.TrimSpace(item), strings.TrimSpace(entity)) {
+					return true
+				}
+			}
+			return false
+		},
 	})
 	tpl, err = tpl.ParseFiles(files...)
 	if err != nil {

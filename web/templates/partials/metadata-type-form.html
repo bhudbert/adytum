@@ -1,9 +1,39 @@
 {{define "metadata-type-form"}}
 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
     <form class="space-y-4" action="/metadata/types" method="post">
-        <div class="space-y-2"><label for="name" class="text-sm font-medium text-slate-700">Nom</label><input id="name" name="name" type="text" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"></div>
-        <div class="space-y-2"><label for="description" class="text-sm font-medium text-slate-700">Description</label><textarea id="description" name="description" rows="3" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"></textarea></div>
-        <div class="space-y-2"><label for="applicable_entity_types" class="text-sm font-medium text-slate-700">Applicable à</label><input id="applicable_entity_types" name="applicable_entity_types" type="text" placeholder="project,task,person" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"><p class="text-xs text-slate-500">Liste séparée par des virgules.</p></div>
+        <div class="space-y-2">
+            <label for="name" class="text-sm font-medium text-slate-700">Nom</label>
+            <input id="name" name="name" type="text" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+        </div>
+        <div class="space-y-2">
+            <label for="description" class="text-sm font-medium text-slate-700">Description</label>
+            <textarea id="description" name="description" rows="3" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"></textarea>
+        </div>
+        <div class="space-y-2">
+            <label class="text-sm font-medium text-slate-700">Applicable aux entités</label>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="task" checked class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Tâches</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="project" checked class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Projets</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="person" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Personnes</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="knowledge" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Connaissances</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="timeblock" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Agenda</span>
+                </label>
+            </div>
+        </div>
         <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600">Créer le type</button>
         <a href="/metadata/types" class="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">Retour à la liste</a>
     </form>
