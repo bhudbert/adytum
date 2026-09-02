@@ -74,6 +74,8 @@ func Run() error {
 	var knowledgePropertyRepo knowledgedomain.EntryPropertyValueRepository
 	var knowledgeLinkRepo knowledgedomain.KnowledgeLinkRepository
 	var knowledgeCourseRepo knowledgedomain.CourseRepository
+	var revisionSubjectRepo knowledgedomain.RevisionSubjectRepository
+	var revisionCardRepo knowledgedomain.RevisionCardRepository
 	var syncLogRepo syncdomain.SyncLogRepository
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
@@ -103,6 +105,8 @@ func Run() error {
 		knowledgePropertyRepo = knowledgepostgres.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgepostgres.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgepostgres.NewCourseRepository(db)
+		revisionSubjectRepo = knowledgepostgres.NewRevisionSubjectRepository(db)
+		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
 
 		pgSyncRepo := syncpostgres.NewSyncRepository(db)
 		syncLogRepo = pgSyncRepo
@@ -133,6 +137,8 @@ func Run() error {
 		knowledgePropertyRepo = knowledgesqlite.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgesqlite.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgesqlite.NewCourseRepository(db)
+		revisionSubjectRepo = knowledgesqlite.NewRevisionSubjectRepository(db)
+		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
 
 		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
 		syncLogRepo = sqliteSyncRepo
@@ -150,6 +156,7 @@ func Run() error {
 	categoryFieldService := classificationapp.NewCategoryFieldService(categoryFieldRepo)
 	timeBlockService := agendaapp.NewTimeBlockService(timeBlockRepo)
 	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeFieldDefRepo, knowledgePropertyRepo, knowledgeLinkRepo, knowledgeCourseRepo)
+	revisionService := knowledgeapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
 
 	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
 	syncConfig := syncapp.SyncConfig{
@@ -199,6 +206,7 @@ func Run() error {
 		categoryFieldService,
 		timeBlockService,
 		knowledgeService,
+		revisionService,
 		syncService,
 	)
 
@@ -247,6 +255,7 @@ func buildMux(
 	categoryFieldService *classificationapp.CategoryFieldService,
 	timeBlockService *agendaapp.TimeBlockService,
 	knowledgeService *knowledgeapp.KnowledgeService,
+	revisionService *knowledgeapp.RevisionService,
 	syncService *syncapp.SyncService,
 ) *http.ServeMux {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
@@ -254,6 +263,7 @@ func buildMux(
 	identityHandler := identityweb.NewHandler(personService, renderer)
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
 	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, renderer)
+	revisionHandler := knowledgeweb.NewRevisionHandler(revisionService, renderer)
 	syncAPIHandler := syncapi.NewAPIHandler(syncService)
 	syncWebHandler := syncweb.NewHandler(syncService, renderer)
 
@@ -301,6 +311,19 @@ func buildMux(
 	mux.HandleFunc("DELETE /knowledge/courses/{id}/chapters/{chapterID}", knowledgeHandler.RemoveCourseChapter)
 	mux.HandleFunc("GET /knowledge/courses/{id}/read", knowledgeHandler.CourseReaderPage)
 	mux.HandleFunc("GET /knowledge/courses/{id}/read/{chapterID}", knowledgeHandler.CourseReaderPage)
+	mux.HandleFunc("GET /knowledge/revisions", revisionHandler.Hub)
+	mux.HandleFunc("GET /knowledge/revisions/subjects/new", revisionHandler.NewSubjectForm)
+	mux.HandleFunc("POST /knowledge/revisions/subjects", revisionHandler.CreateSubject)
+	mux.HandleFunc("GET /knowledge/revisions/subjects/{id}/edit", revisionHandler.EditSubjectForm)
+	mux.HandleFunc("POST /knowledge/revisions/subjects/{id}/update", revisionHandler.UpdateSubject)
+	mux.HandleFunc("DELETE /knowledge/revisions/subjects/{id}", revisionHandler.DeleteSubject)
+	mux.HandleFunc("GET /knowledge/revisions/subjects/{id}/cards", revisionHandler.ManageCards)
+	mux.HandleFunc("POST /knowledge/revisions/subjects/{id}/cards", revisionHandler.CreateCard)
+	mux.HandleFunc("GET /knowledge/revisions/cards/{id}/edit", revisionHandler.EditCardForm)
+	mux.HandleFunc("POST /knowledge/revisions/cards/{id}/update", revisionHandler.UpdateCard)
+	mux.HandleFunc("DELETE /knowledge/revisions/cards/{id}", revisionHandler.DeleteCard)
+	mux.HandleFunc("GET /knowledge/revisions/play", revisionHandler.Play)
+	mux.HandleFunc("GET /knowledge/revisions/step", revisionHandler.Step)
 	mux.HandleFunc("GET /knowledge/{id}", knowledgeHandler.KnowledgeDetailPage)
 	mux.HandleFunc("GET /knowledge/{id}/edit", knowledgeHandler.KnowledgeEditPage)
 	mux.HandleFunc("POST /knowledge", knowledgeHandler.CreateKnowledgeEntry)

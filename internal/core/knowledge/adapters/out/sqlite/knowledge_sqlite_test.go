@@ -162,4 +162,85 @@ func TestKnowledgeRepositories_SQLite(t *testing.T) {
 	if err != nil || len(links) != 1 {
 		t.Fatalf("expected 1 link, got %d, err: %v", len(links), err)
 	}
+
+	// 6. Revision Subject & Card Repositories
+	subjectRepo := knowledgesqlite.NewRevisionSubjectRepository(db)
+	subj, err := subjectRepo.Create(ctx, domain.RevisionSubject{
+		Title:       "Architecture Logicielle",
+		Description: "Principes SOLID",
+		Color:       "#4f46e5",
+	})
+	if err != nil {
+		t.Fatalf("create revision subject: %v", err)
+	}
+	if subj.ID <= 0 {
+		t.Fatalf("expected positive subject id, got %d", subj.ID)
+	}
+
+	revisionRepo := knowledgesqlite.NewRevisionCardRepository(db)
+	card := domain.RevisionCard{
+		SubjectID:    subj.ID,
+		Title:        "Principe Ouvert/Fermé (OCP)",
+		Format:       domain.CardFormatThreeSteps,
+		Step1Content: "Indice: Extension vs Modification",
+		Step2Content: "Une classe doit être ouverte à l'extension mais fermée à la modification.",
+	}
+
+	createdCard, err := revisionRepo.Create(ctx, card)
+	if err != nil {
+		t.Fatalf("create revision card: %v", err)
+	}
+	if createdCard.ID <= 0 {
+		t.Fatalf("expected positive card id, got %d", createdCard.ID)
+	}
+
+	fetchedCard, err := revisionRepo.FindByID(ctx, createdCard.ID)
+	if err != nil {
+		t.Fatalf("find revision card: %v", err)
+	}
+	if fetchedCard.Title != card.Title || fetchedCard.Format != domain.CardFormatThreeSteps {
+		t.Fatalf("mismatched fetched card: %+v", fetchedCard)
+	}
+
+	fetchedCard.Title = "Principe OCP (Modifié)"
+	updatedCard, err := revisionRepo.Update(ctx, fetchedCard)
+	if err != nil {
+		t.Fatalf("update revision card: %v", err)
+	}
+	if updatedCard.Title != "Principe OCP (Modifié)" {
+		t.Fatalf("expected updated title, got %s", updatedCard.Title)
+	}
+
+	cardsList, err := revisionRepo.ListBySubject(ctx, subj.ID)
+	if err != nil || len(cardsList) != 1 {
+		t.Fatalf("expected 1 card in list, got %d, err: %v", len(cardsList), err)
+	}
+
+	deck, err := revisionRepo.ListForRevision(ctx, subj.ID)
+	if err != nil || len(deck) != 1 {
+		t.Fatalf("expected 1 card in deck, got %d, err: %v", len(deck), err)
+	}
+
+	// Check subject card_count
+	subjectsList, err := subjectRepo.List(ctx)
+	if err != nil || len(subjectsList) != 1 || subjectsList[0].CardCount != 1 {
+		t.Fatalf("expected 1 subject with card_count 1, got %+v", subjectsList)
+	}
+
+	if err := revisionRepo.Delete(ctx, createdCard.ID); err != nil {
+		t.Fatalf("delete revision card: %v", err)
+	}
+
+	_, err = revisionRepo.FindByID(ctx, createdCard.ID)
+	if err == nil {
+		t.Fatalf("expected error finding deleted revision card, got nil")
+	}
+
+	if err := subjectRepo.Delete(ctx, subj.ID); err != nil {
+		t.Fatalf("delete revision subject: %v", err)
+	}
+	_, err = subjectRepo.FindByID(ctx, subj.ID)
+	if err == nil {
+		t.Fatalf("expected error finding deleted revision subject, got nil")
+	}
 }

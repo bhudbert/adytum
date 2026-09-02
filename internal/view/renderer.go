@@ -36,6 +36,9 @@ func NewRenderer() (*Renderer, error) {
 			}
 			return false
 		},
+		"add": func(a, b int) int {
+			return a + b
+		},
 	})
 	tpl, err = tpl.ParseFiles(files...)
 	if err != nil {

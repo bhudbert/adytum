@@ -476,6 +476,110 @@ func (m *mockAppSyncRepo) ApplyIncomingChanges(ctx context.Context, payload *syn
 	return 0, nil
 }
 
+type mockRevisionSubjectRepo struct {
+	subjects []knowledgedomain.RevisionSubject
+}
+
+func (m *mockRevisionSubjectRepo) Create(ctx context.Context, subject knowledgedomain.RevisionSubject) (knowledgedomain.RevisionSubject, error) {
+	subject.ID = int64(len(m.subjects) + 1)
+	m.subjects = append(m.subjects, subject)
+	return subject, nil
+}
+
+func (m *mockRevisionSubjectRepo) FindByID(ctx context.Context, id int64) (knowledgedomain.RevisionSubject, error) {
+	for _, s := range m.subjects {
+		if s.ID == id {
+			return s, nil
+		}
+	}
+	return knowledgedomain.RevisionSubject{}, knowledgedomain.ErrSubjectNotFound
+}
+
+func (m *mockRevisionSubjectRepo) Update(ctx context.Context, subject knowledgedomain.RevisionSubject) (knowledgedomain.RevisionSubject, error) {
+	for i, s := range m.subjects {
+		if s.ID == subject.ID {
+			m.subjects[i] = subject
+			return subject, nil
+		}
+	}
+	return knowledgedomain.RevisionSubject{}, knowledgedomain.ErrSubjectNotFound
+}
+
+func (m *mockRevisionSubjectRepo) Delete(ctx context.Context, id int64) error {
+	for i, s := range m.subjects {
+		if s.ID == id {
+			now := time.Now()
+			m.subjects[i].DeletedAt = &now
+			return nil
+		}
+	}
+	return knowledgedomain.ErrSubjectNotFound
+}
+
+func (m *mockRevisionSubjectRepo) List(ctx context.Context) ([]knowledgedomain.RevisionSubject, error) {
+	var res []knowledgedomain.RevisionSubject
+	for _, s := range m.subjects {
+		if s.DeletedAt == nil {
+			res = append(res, s)
+		}
+	}
+	return res, nil
+}
+
+type mockRevisionCardRepo struct {
+	cards []knowledgedomain.RevisionCard
+}
+
+func (m *mockRevisionCardRepo) Create(ctx context.Context, card knowledgedomain.RevisionCard) (knowledgedomain.RevisionCard, error) {
+	card.ID = int64(len(m.cards) + 1)
+	m.cards = append(m.cards, card)
+	return card, nil
+}
+
+func (m *mockRevisionCardRepo) FindByID(ctx context.Context, id int64) (knowledgedomain.RevisionCard, error) {
+	for _, c := range m.cards {
+		if c.ID == id {
+			return c, nil
+		}
+	}
+	return knowledgedomain.RevisionCard{}, knowledgedomain.ErrCardNotFound
+}
+
+func (m *mockRevisionCardRepo) Update(ctx context.Context, card knowledgedomain.RevisionCard) (knowledgedomain.RevisionCard, error) {
+	for i, c := range m.cards {
+		if c.ID == card.ID {
+			m.cards[i] = card
+			return card, nil
+		}
+	}
+	return knowledgedomain.RevisionCard{}, knowledgedomain.ErrCardNotFound
+}
+
+func (m *mockRevisionCardRepo) Delete(ctx context.Context, id int64) error {
+	for i, c := range m.cards {
+		if c.ID == id {
+			now := time.Now()
+			m.cards[i].DeletedAt = &now
+			return nil
+		}
+	}
+	return knowledgedomain.ErrCardNotFound
+}
+
+func (m *mockRevisionCardRepo) ListBySubject(ctx context.Context, subjectID int64) ([]knowledgedomain.RevisionCard, error) {
+	var res []knowledgedomain.RevisionCard
+	for _, c := range m.cards {
+		if c.DeletedAt == nil && c.SubjectID == subjectID {
+			res = append(res, c)
+		}
+	}
+	return res, nil
+}
+
+func (m *mockRevisionCardRepo) ListForRevision(ctx context.Context, subjectID int64) ([]knowledgedomain.RevisionCard, error) {
+	return m.ListBySubject(ctx, subjectID)
+}
+
 func setupTestMux(t *testing.T) *http.ServeMux {
 	renderer, err := view.NewRenderer()
 	if err != nil {
@@ -504,10 +608,22 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	kCourseRepo := &mockKnowledgeCourseRepo{}
 	kSvc := knowledgeapp.NewKnowledgeService(kEntryRepo, kFieldDefRepo, kPropRepo, kLinkRepo, kCourseRepo)
 
+	subjRepo := &mockRevisionSubjectRepo{
+		subjects: []knowledgedomain.RevisionSubject{
+			{ID: 1, Title: "Sujet 1", Color: "#4f46e5", CardCount: 1},
+		},
+	}
+	revRepo := &mockRevisionCardRepo{
+		cards: []knowledgedomain.RevisionCard{
+			{ID: 1, SubjectID: 1, Title: "Carte 1", Format: knowledgedomain.CardFormatTwoSteps, Step1Content: "Réponse 1"},
+		},
+	}
+	revSvc := knowledgeapp.NewRevisionService(subjRepo, revRepo)
+
 	syncRepo := &mockAppSyncRepo{}
 	syncSvc := syncapp.NewSyncService(syncRepo, syncRepo, syncRepo, nil, syncapp.SyncConfig{Mode: "hub"})
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, syncSvc)
+	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, syncSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -583,6 +699,15 @@ func TestAppRoutes(t *testing.T) {
 		{"Edit TimeBlock Page", "GET", "/timeblocks/1/edit", "", "", 200},
 		{"Create TimeBlock Valid", "POST", "/timeblocks", "title=NewTB&start_time=2026-09-02T10:00&end_time=2026-09-02T11:00&is_all_day=on&is_completed=on", "application/x-www-form-urlencoded", 303},
 		{"Toggle Complete TimeBlock", "POST", "/timeblocks/1/toggle-complete", "", "application/x-www-form-urlencoded", 303},
+		{"Revision Hub", "GET", "/knowledge/revisions", "", "", 200},
+		{"New Revision Subject Page", "GET", "/knowledge/revisions/subjects/new", "", "", 200},
+		{"Create Revision Subject", "POST", "/knowledge/revisions/subjects", "title=NewSubj&color=%234f46e5", "application/x-www-form-urlencoded", 303},
+		{"Edit Revision Subject Page", "GET", "/knowledge/revisions/subjects/1/edit", "", "", 200},
+		{"Manage Revision Cards Page", "GET", "/knowledge/revisions/subjects/1/cards", "", "", 200},
+		{"Create Revision Card", "POST", "/knowledge/revisions/subjects/1/cards", "title=NewCard&format=TWO_STEPS&step1_content=Answer1", "application/x-www-form-urlencoded", 303},
+		{"Edit Revision Card Page", "GET", "/knowledge/revisions/cards/1/edit", "", "", 200},
+		{"Play Revision Subject", "GET", "/knowledge/revisions/play?subject_id=1", "", "", 200},
+		{"Step Revision Card", "GET", "/knowledge/revisions/step?subject_id=1&deck_index=0&step=0", "", "", 200},
 	}
 
 	for _, tt := range tests {

@@ -290,6 +290,22 @@
     </div>
     {{template "sync-status-and-logs" .}}
 </section>
+{{else if eq .Page "revision-hub"}}
+<section class="space-y-4">
+    {{template "revision-hub" .}}
+</section>
+{{else if eq .Page "subject-manage"}}
+<section class="space-y-4">
+    {{template "subject-manage" .}}
+</section>
+{{else if eq .Page "card-manage"}}
+<section class="space-y-4">
+    {{template "card-manage" .}}
+</section>
+{{else if eq .Page "revision-player"}}
+<section class="space-y-4">
+    {{template "revision-player" .}}
+</section>
 {{else}}
 <p class="text-sm text-slate-500">Page inconnue.</p>
 {{end}}

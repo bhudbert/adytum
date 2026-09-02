@@ -1,0 +1,95 @@
+{{define "subject-manage"}}
+<div class="max-w-2xl mx-auto space-y-6">
+    <div class="flex items-center gap-3">
+        <a href="/knowledge/revisions" class="text-slate-400 hover:text-slate-700 transition">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+        </a>
+        <div>
+            <h2 class="text-lg font-bold text-slate-900">{{if .Subject.ID}}Modifier le Sujet{{else}}Nouveau Sujet de Révision{{end}}</h2>
+            <p class="text-xs text-slate-500">Définissez l'intitulé et la couleur d'identification de ce paquet de cartes.</p>
+        </div>
+    </div>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-soft">
+        {{if .ErrorMessage}}
+        <div class="mb-5 rounded-xl bg-rose-50 p-4 text-xs text-rose-700 border border-rose-200">
+            {{.ErrorMessage}}
+        </div>
+        {{end}}
+
+        <form class="space-y-6" action="{{if .Subject.ID}}/knowledge/revisions/subjects/{{.Subject.ID}}/update{{else}}/knowledge/revisions/subjects{{end}}" method="post">
+            <!-- Titre du Sujet -->
+            <div class="space-y-2">
+                <label for="title" class="text-sm font-semibold text-slate-700">Titre du Sujet <span class="text-rose-500">*</span></label>
+                <input id="title" name="title" type="text" required
+                       value="{{.Subject.Title}}"
+                       placeholder="Ex: Certification AWS DevOps, Vocabulaire Japonais..."
+                       class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+            </div>
+
+            <!-- Description -->
+            <div class="space-y-2">
+                <label for="description" class="text-sm font-semibold text-slate-700">Description / Objectifs</label>
+                <textarea id="description" name="description" rows="3"
+                          placeholder="Ex: Révision des concepts clés pour l'examen du mois prochain..."
+                          class="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Subject.Description}}</textarea>
+            </div>
+
+            <!-- Couleur d'identification -->
+            <div class="space-y-3">
+                <label class="text-sm font-semibold text-slate-700">Couleur d'identification</label>
+                <div class="flex flex-wrap items-center gap-3">
+                    {{$current := .Subject.Color}}
+                    {{if not $current}}{{$current = "#4f46e5"}}{{end}}
+                    <input type="hidden" id="color-input" name="color" value="{{$current}}">
+
+                    <button type="button" onclick="selectSubjectColor('#4f46e5')" data-color="#4f46e5" style="background-color: #4f46e5;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#4f46e5"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                    <button type="button" onclick="selectSubjectColor('#059669')" data-color="#059669" style="background-color: #059669;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#059669"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                    <button type="button" onclick="selectSubjectColor('#d97706')" data-color="#d97706" style="background-color: #d97706;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#d97706"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                    <button type="button" onclick="selectSubjectColor('#e11d48')" data-color="#e11d48" style="background-color: #e11d48;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#e11d48"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                    <button type="button" onclick="selectSubjectColor('#0284c7')" data-color="#0284c7" style="background-color: #0284c7;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#0284c7"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                    <button type="button" onclick="selectSubjectColor('#7c3aed')" data-color="#7c3aed" style="background-color: #7c3aed;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#7c3aed"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                    <button type="button" onclick="selectSubjectColor('#0d9488')" data-color="#0d9488" style="background-color: #0d9488;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#0d9488"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                    <button type="button" onclick="selectSubjectColor('#475569')" data-color="#475569" style="background-color: #475569;"
+                            class="color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center {{if eq $current "#475569"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                </div>
+            </div>
+
+            <!-- Boutons d'action -->
+            <div class="flex items-center justify-between border-t border-slate-100 pt-6">
+                <a href="/knowledge/revisions" class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50">
+                    Annuler
+                </a>
+
+                <button type="submit" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-6 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600">
+                    {{if .Subject.ID}}Enregistrer les modifications{{else}}Créer le Sujet{{end}}
+                </button>
+            </div>
+        </form>
+    </section>
+</div>
+
+<script>
+function selectSubjectColor(hex) {
+    document.getElementById('color-input').value = hex;
+    document.querySelectorAll('.color-btn').forEach(btn => {
+        if (btn.getAttribute('data-color') === hex) {
+            btn.classList.add('ring-2', 'ring-offset-2', 'ring-indigo-500', 'border-white', 'scale-110');
+            btn.classList.remove('border-transparent');
+        } else {
+            btn.classList.remove('ring-2', 'ring-offset-2', 'ring-indigo-500', 'border-white', 'scale-110');
+            btn.classList.add('border-transparent');
+        }
+    });
+}
+</script>
+{{end}}

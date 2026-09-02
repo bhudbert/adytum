@@ -86,6 +86,35 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 
 	CREATE INDEX IF NOT EXISTS idx_knowledge_links_source ON knowledge_links(source_id);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_links_target ON knowledge_links(target_type, target_id);
+
+	CREATE TABLE IF NOT EXISTS revision_subjects (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		title TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
+		color TEXT NOT NULL DEFAULT '#4f46e5',
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		deleted_at DATETIME NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_revision_subjects_deleted_at ON revision_subjects(deleted_at);
+	CREATE INDEX IF NOT EXISTS idx_revision_subjects_created_at ON revision_subjects(created_at DESC);
+
+	CREATE TABLE IF NOT EXISTS revision_cards (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		subject_id INTEGER NOT NULL REFERENCES revision_subjects(id) ON DELETE CASCADE,
+		title TEXT NOT NULL,
+		format TEXT NOT NULL DEFAULT 'TWO_STEPS',
+		step1_content TEXT NOT NULL DEFAULT '',
+		step2_content TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		deleted_at DATETIME NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_revision_cards_subject_id ON revision_cards(subject_id);
+	CREATE INDEX IF NOT EXISTS idx_revision_cards_deleted_at ON revision_cards(deleted_at);
+	CREATE INDEX IF NOT EXISTS idx_revision_cards_created_at ON revision_cards(created_at DESC);
 	`
 	if _, err := db.ExecContext(ctx, query); err != nil {
 		return fmt.Errorf("create knowledge schema sqlite: %w", err)
@@ -93,5 +122,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL;")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type_id ON knowledge_entries(type_id);")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE revision_cards ADD COLUMN subject_id INTEGER REFERENCES revision_subjects(id) ON DELETE CASCADE;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_revision_cards_subject_id ON revision_cards(subject_id);")
 	return nil
 }

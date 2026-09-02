@@ -89,7 +89,57 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 
 	CREATE INDEX IF NOT EXISTS idx_knowledge_links_source ON knowledge_links(source_id);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_links_target ON knowledge_links(target_type, target_id);
+
+	CREATE TABLE IF NOT EXISTS revision_subjects (
+		id BIGSERIAL PRIMARY KEY,
+		title TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
+		color VARCHAR(32) NOT NULL DEFAULT '#4f46e5',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		deleted_at TIMESTAMPTZ NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_revision_subjects_deleted_at ON revision_subjects(deleted_at);
+	CREATE INDEX IF NOT EXISTS idx_revision_subjects_created_at ON revision_subjects(created_at DESC);
+
+	CREATE TABLE IF NOT EXISTS revision_cards (
+		id BIGSERIAL PRIMARY KEY,
+		subject_id BIGINT NOT NULL REFERENCES revision_subjects(id) ON DELETE CASCADE,
+		title TEXT NOT NULL,
+		format VARCHAR(20) NOT NULL DEFAULT 'TWO_STEPS',
+		step1_content TEXT NOT NULL DEFAULT '',
+		step2_content TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		deleted_at TIMESTAMPTZ NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_revision_cards_subject_id ON revision_cards(subject_id);
+	CREATE INDEX IF NOT EXISTS idx_revision_cards_deleted_at ON revision_cards(deleted_at);
+	CREATE INDEX IF NOT EXISTS idx_revision_cards_created_at ON revision_cards(created_at DESC);
 	`
+	// Migration défensive si revision_cards préexistait sans subject_id
+	defensiveMigration := `
+	DO $$
+	BEGIN
+		IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'revision_cards')
+		   AND NOT EXISTS (
+			SELECT 1 FROM information_schema.columns 
+			WHERE table_name = 'revision_cards' AND column_name = 'subject_id'
+		) THEN
+			INSERT INTO revision_subjects (title, description, color, created_at, updated_at)
+			SELECT 'Général', 'Sujet par défaut', '#4f46e5', NOW(), NOW()
+			WHERE NOT EXISTS (SELECT 1 FROM revision_subjects);
+
+			ALTER TABLE revision_cards ADD COLUMN subject_id BIGINT REFERENCES revision_subjects(id) ON DELETE CASCADE;
+			UPDATE revision_cards SET subject_id = (SELECT id FROM revision_subjects ORDER BY id ASC LIMIT 1) WHERE subject_id IS NULL;
+			ALTER TABLE revision_cards ALTER COLUMN subject_id SET NOT NULL;
+		END IF;
+	END $$;
+	`
+	_, _ = db.ExecContext(ctx, defensiveMigration)
+
 	_, err := db.ExecContext(ctx, query)
 	if err != nil {
 		return fmt.Errorf("create knowledge schema: %w", err)

@@ -1,0 +1,57 @@
+{{define "revision-player"}}
+<div class="space-y-6 max-w-4xl mx-auto" id="revision-player-root">
+    <!-- Barre supérieure : Sujet & Progression -->
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-4">
+        <div class="flex items-center gap-3">
+            <a href="/knowledge/revisions" class="rounded-xl border border-slate-200 bg-white p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition shadow-2xs" title="Changer de sujet">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+            </a>
+            <div>
+                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                    <span class="h-2 w-2 rounded-full" style="background-color: {{if .Subject.Color}}{{.Subject.Color}}{{else}}#4f46e5{{end}};"></span>
+                    {{.Subject.Title}}
+                </span>
+                <p class="text-[11px] text-slate-400">Session de mémorisation en cours</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <span class="text-xs font-semibold text-slate-600">
+                {{if .IsFinished}}{{.TotalCards}} / {{.TotalCards}}{{else}}{{add .DeckIndex 1}} / {{.TotalCards}}{{end}}
+            </span>
+            <div class="h-2 w-32 rounded-full bg-slate-200 overflow-hidden">
+                <div id="session-progress-bar" class="h-full bg-indigo-600 transition-all duration-300" style="width: {{.ProgressPct}}%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Carte interactive -->
+    <div class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-soft min-h-[380px] flex flex-col justify-between" id="revision-card-container">
+        {{template "card-step" .}}
+    </div>
+</div>
+
+<script>
+(function() {
+    function handleRevisionKeydown(e) {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+            return;
+        }
+
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+            const btn = document.getElementById('step-action-btn');
+            if (btn) {
+                e.preventDefault();
+                btn.click();
+            }
+        }
+    }
+
+    window.removeEventListener('keydown', window.__adytumRevisionKeyHandler);
+    window.__adytumRevisionKeyHandler = handleRevisionKeydown;
+    window.addEventListener('keydown', handleRevisionKeydown);
+})();
+</script>
+{{end}}

@@ -1,0 +1,137 @@
+{{define "card-step"}}
+{{if .IsFinished}}
+<!-- Écran de fin de session -->
+<div class="py-12 px-6 text-center space-y-6">
+    <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 shadow-soft">
+        <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+    </div>
+
+    <div class="space-y-2">
+        <h3 class="text-2xl font-bold text-slate-900">Session de révision terminée !</h3>
+        <p class="text-sm text-slate-500 max-w-md mx-auto">
+            Vous avez passé en revue toutes les fiches du sujet <span class="font-semibold text-slate-800">{{.Subject.Title}}</span> ({{.TotalCards}} cartes mémorisées).
+        </p>
+    </div>
+
+    <div class="flex items-center justify-center gap-3 pt-4">
+        <a href="/knowledge/revisions/play?subject_id={{.Subject.ID}}"
+           class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Recommencer ce sujet
+        </a>
+
+        <a href="/knowledge/revisions"
+           class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50">
+            Changer de sujet
+        </a>
+    </div>
+</div>
+{{else}}
+<!-- Fiche active en révision -->
+<div class="space-y-6">
+    <!-- En-tête de la fiche -->
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+        <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
+                <span class="h-2 w-2 rounded-full" style="background-color: {{if .Subject.Color}}{{.Subject.Color}}{{else}}#4f46e5{{end}};"></span>
+                {{.Subject.Title}}
+            </span>
+
+            {{if eq .Card.Format "THREE_STEPS"}}
+            <span class="rounded-md bg-purple-50 px-2.5 py-1 text-xs font-medium text-purple-700 border border-purple-200">
+                Format 3 étapes
+            </span>
+            {{else}}
+            <span class="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 border border-blue-200">
+                Format 2 étapes
+            </span>
+            {{end}}
+        </div>
+
+        <span class="text-xs font-medium text-slate-400">
+            Étape {{.CurrentStep}} / {{if eq .Card.Format "THREE_STEPS"}}2{{else}}1{{end}}
+        </span>
+    </div>
+
+    <!-- Question / Titre (Toujours affiché) -->
+    <div class="space-y-2 py-2">
+        <p class="text-xs font-bold uppercase tracking-wider text-indigo-600">Question / Défi</p>
+        <h2 class="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
+            {{.Card.Title}}
+        </h2>
+    </div>
+
+    <!-- Zone 1 : Révélée dès l'étape 1 -->
+    {{if ge .CurrentStep 1}}
+    <div class="rounded-2xl border p-5 transition-all duration-300 {{if eq .Card.Format "THREE_STEPS"}}border-purple-200 bg-purple-50/40{{else}}border-emerald-200 bg-emerald-50/40{{end}}">
+        <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider {{if eq .Card.Format "THREE_STEPS"}}text-purple-700{{else}}text-emerald-700{{end}}">
+                {{if eq .Card.Format "THREE_STEPS"}}Indice / Étape 1{{else}}Réponse (Étape 1){{end}}
+            </span>
+            <span class="text-[11px] text-slate-400">✓ Révélé</span>
+        </div>
+        <div class="text-sm sm:text-base text-slate-800 whitespace-pre-line leading-relaxed font-medium">
+            {{.Card.Step1Content}}
+        </div>
+    </div>
+    {{end}}
+
+    <!-- Zone 2 : Révélée à l'étape 2 (format 3 étapes uniquement) -->
+    {{if ge .CurrentStep 2}}
+    <div class="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 transition-all duration-300">
+        <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                Réponse finale complète (Étape 2)
+            </span>
+            <span class="text-[11px] text-slate-400">✓ Révélé</span>
+        </div>
+        <div class="text-sm sm:text-base text-slate-800 whitespace-pre-line leading-relaxed font-medium">
+            {{.Card.Step2Content}}
+        </div>
+    </div>
+    {{end}}
+
+    <!-- Barre d'action avec bouton Suivant -->
+    <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
+        <span class="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-400">
+            <kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 shadow-2xs">Espace</kbd>
+            ou
+            <kbd class="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 shadow-2xs">→</kbd>
+            pour avancer
+        </span>
+
+        <button id="step-action-btn"
+                type="button"
+                hx-get="/knowledge/revisions/step?subject_id={{.Subject.ID}}&deck_index={{.NextDeckIndex}}&step={{.NextStep}}"
+                hx-target="#revision-card-container"
+                hx-swap="innerHTML"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-soft transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+            {{if eq .CurrentStep 0}}
+                {{if eq .Card.Format "THREE_STEPS"}}
+                <span>Révéler l'indice</span>
+                {{else}}
+                <span>Révéler la réponse</span>
+                {{end}}
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+            {{else if and (eq .CurrentStep 1) (eq .Card.Format "THREE_STEPS")}}
+                <span>Révéler la réponse finale</span>
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                </svg>
+            {{else}}
+                <span>Fiche suivante</span>
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                </svg>
+            {{end}}
+        </button>
+    </div>
+</div>
+{{end}}
+{{end}}

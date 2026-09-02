@@ -198,6 +198,35 @@ CREATE TABLE IF NOT EXISTS sync_state (
     value TEXT NOT NULL,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS revision_subjects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '#4f46e5',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rs_deleted_at ON revision_subjects(deleted_at);
+CREATE INDEX IF NOT EXISTS idx_rs_created_at ON revision_subjects(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS revision_cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id INTEGER NOT NULL REFERENCES revision_subjects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    format TEXT NOT NULL DEFAULT 'TWO_STEPS',
+    step1_content TEXT NOT NULL DEFAULT '',
+    step2_content TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rc_subject_id ON revision_cards(subject_id);
+CREATE INDEX IF NOT EXISTS idx_rc_deleted_at ON revision_cards(deleted_at);
+CREATE INDEX IF NOT EXISTS idx_rc_created_at ON revision_cards(created_at DESC);
 `
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure all sqlite schemas: %w", err)
