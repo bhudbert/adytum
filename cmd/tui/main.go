@@ -28,6 +28,7 @@ import (
 	classificationdomain "adytum/internal/shared/classification/domain"
 	identitypostgres "adytum/internal/shared/identity/adapters/out/postgres"
 	identitysqlite "adytum/internal/shared/identity/adapters/out/sqlite"
+	identityapp "adytum/internal/shared/identity/application"
 	identitydomain "adytum/internal/shared/identity/domain"
 	synchttp "adytum/internal/core/sync/adapters/out/http_client"
 	syncpostgres "adytum/internal/core/sync/adapters/out/postgres"
@@ -127,9 +128,9 @@ func main() {
 	defer db.Close()
 
 	// Initialisation des services applicatifs
-	_ = personRepo
-	_ = metadataTypeRepo
-	_ = metadataTagRepo
+	personService := identityapp.NewPersonService(personRepo)
+	metadataTypeService := classificationapp.NewMetadataTypeService(metadataTypeRepo)
+	metadataTagService := classificationapp.NewMetadataTagService(metadataTagRepo)
 	taskService := projectsapp.NewTaskService(taskRepo)
 	projectService := projectsapp.NewProjectService(projectRepo)
 	metadataCategoryService := classificationapp.NewMetadataCategoryService(metadataCategoryRepo)
@@ -152,13 +153,16 @@ func main() {
 	}
 	syncService := syncapp.NewSyncService(syncLogRepo, syncStateRepo, syncDataRepo, httpClient, syncConfig)
 
-	// Modèle racine TUI
+	// Modèle racine TUI avec menu à 2 niveaux (Organisation, Connaissances, Paramètres)
 	appModel := NewAppModel(
 		timeBlockService,
 		knowledgeService,
 		taskService,
 		projectService,
+		personService,
+		metadataTypeService,
 		metadataCategoryService,
+		metadataTagService,
 		categoryFieldService,
 		syncService,
 	)

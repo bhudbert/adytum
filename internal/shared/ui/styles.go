@@ -118,42 +118,78 @@ var (
 			Foreground(ColorTextMuted)
 )
 
-// RenderHeader affiche le header global avec les 5 onglets principaux.
-func RenderHeader(activeTab int, width int) string {
-	tabs := []string{
-		"[1] Agenda",
-		"[2] Connaissances",
-		"[3] Projets & Kanban",
-		"[4] Catégories",
-		"[5] Paramètres",
+// RenderTwoTierHeader affiche le header TUI à 2 niveaux : Menu principal + Sous-menu de la section active.
+func RenderTwoTierHeader(activeMenu int, activeSubMenu int, width int) string {
+	mainMenus := []string{
+		"[F1] Organisation",
+		"[F2] Connaissances",
+		"[F3] Paramètres",
 	}
 
-	var renderedTabs []string
-	for i, t := range tabs {
-		if i == activeTab {
-			renderedTabs = append(renderedTabs, StyleTabActive.Render(t))
+	var renderedMain []string
+	for i, m := range mainMenus {
+		if i == activeMenu {
+			renderedMain = append(renderedMain, StyleTabActive.Render(m))
 		} else {
-			renderedTabs = append(renderedTabs, StyleTabInactive.Render(t))
+			renderedMain = append(renderedMain, StyleTabInactive.Render(m))
 		}
 	}
 
-	left := lipgloss.JoinHorizontal(lipgloss.Center,
+	topLine := lipgloss.JoinHorizontal(lipgloss.Center,
 		StyleLogo.Render("ADYTUM"),
 		StyleBadge.Render("uConsole"),
 		" ",
-		strings.Join(renderedTabs, ""),
+		strings.Join(renderedMain, ""),
 	)
 
-	// Remplissage sur toute la largeur
-	if width > 0 && lipgloss.Width(left) < width {
-		return lipgloss.NewStyle().
-			Width(width).
-			Background(ColorSurface).
-			Padding(0, 1).
-			Render(left)
+	// Sous-menus selon le menu principal actif
+	var subMenus []string
+	switch activeMenu {
+	case 0: // Organisation
+		subMenus = []string{"[1] Agenda", "[2] Tâches", "[3] Personnes", "[4] Projets"}
+	case 1: // Connaissances
+		subMenus = []string{"[1] Fiches"}
+	case 2: // Paramètres
+		subMenus = []string{"[1] Types", "[2] Catégories", "[3] Tags", "[4] Synchronisation"}
 	}
 
-	return left
+	var renderedSub []string
+	for i, sm := range subMenus {
+		if i == activeSubMenu {
+			renderedSub = append(renderedSub, lipgloss.NewStyle().
+				Bold(true).
+				Foreground(ColorBgDark).
+				Background(ColorSecondary).
+				Padding(0, 1).
+				MarginRight(1).
+				Render(sm))
+		} else {
+			renderedSub = append(renderedSub, lipgloss.NewStyle().
+				Foreground(ColorTextMuted).
+				Background(ColorSurfaceHi).
+				Padding(0, 1).
+				MarginRight(1).
+				Render(sm))
+		}
+	}
+
+	subLinePrefix := lipgloss.NewStyle().Foreground(ColorBorderHi).Bold(true).Render(" ↳ ")
+	subLine := lipgloss.JoinHorizontal(lipgloss.Center,
+		subLinePrefix,
+		strings.Join(renderedSub, ""),
+	)
+
+	if width > 0 {
+		topLine = lipgloss.NewStyle().Width(width).Background(ColorSurface).Padding(0, 1).Render(topLine)
+		subLine = lipgloss.NewStyle().Width(width).Background(ColorBgDark).Padding(0, 1).Render(subLine)
+	}
+
+	return lipgloss.JoinVertical(lipgloss.Left, topLine, subLine)
+}
+
+// RenderHeader affiche le header global (compatibilité ascendante avec les tests).
+func RenderHeader(activeTab int, width int) string {
+	return RenderTwoTierHeader(0, activeTab, width)
 }
 
 // Shortcut associe une touche à sa description.

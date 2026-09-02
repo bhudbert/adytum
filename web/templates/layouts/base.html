@@ -6,10 +6,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{.Title}}</title>
     <meta name="description" content="Adytum, une base Go + HTMX + PostgreSQL">
+    <!-- Typographie moderne : Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
     <script>
         tailwind.config = {
             theme: {
                 extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace']
+                    },
                     colors: {
                         brand: {
                             50: '#eef5ff',
@@ -29,23 +37,312 @@
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
     <style>
-        .prose h1 { font-size: 1.875rem; line-height: 2.25rem; font-weight: 800; margin-top: 1.5rem; margin-bottom: 0.75rem; color: #0f172a; }
-        .prose h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; margin-top: 1.25rem; margin-bottom: 0.5rem; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; }
-        .prose h3 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; margin-top: 1rem; margin-bottom: 0.5rem; color: #334155; }
-        .prose h4 { font-size: 1.1rem; line-height: 1.5rem; font-weight: 600; margin-top: 0.75rem; margin-bottom: 0.25rem; color: #475569; }
-        .prose p { margin-top: 0.75rem; margin-bottom: 0.75rem; line-height: 1.625; color: #334155; }
-        .prose ul { list-style-type: disc; padding-left: 1.5rem; margin-top: 0.5rem; margin-bottom: 0.5rem; }
-        .prose ol { list-style-type: decimal; padding-left: 1.5rem; margin-top: 0.5rem; margin-bottom: 0.5rem; }
-        .prose li { margin-top: 0.25rem; margin-bottom: 0.25rem; color: #334155; }
-        .prose blockquote { border-left: 4px solid #3b82f6; padding-left: 1rem; color: #475569; font-style: italic; margin-top: 0.75rem; margin-bottom: 0.75rem; background: #f8fafc; padding-top: 0.5rem; padding-bottom: 0.5rem; border-radius: 0 0.5rem 0.5rem 0; }
-        .prose code { background-color: #f1f5f9; padding: 0.2rem 0.4rem; border-radius: 0.25rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.875em; color: #0f172a; }
-        .prose pre { background-color: #0f172a; color: #f8fafc; padding: 1rem; border-radius: 0.75rem; overflow-x: auto; margin-top: 0.75rem; margin-bottom: 0.75rem; }
-        .prose pre code { background-color: transparent; color: inherit; padding: 0; }
-        .prose table { width: 100%; border-collapse: collapse; margin-top: 1rem; margin-bottom: 1rem; font-size: 0.875rem; }
-        .prose th, .prose td { border: 1px solid #cbd5e1; padding: 0.5rem 0.75rem; text-align: left; }
-        .prose th { background-color: #f8fafc; font-weight: 600; color: #0f172a; }
-        .prose hr { border: 0; border-top: 1px solid #e2e8f0; margin-top: 1.5rem; margin-bottom: 1.5rem; }
-        .prose strong { font-weight: 700; color: #0f172a; }
+        /* Typographie & Rendu Markdown Moderne */
+        .prose {
+            color: #334155;
+            font-size: 0.95rem;
+            line-height: 1.75;
+        }
+        .prose h1 {
+            font-size: 1.875rem;
+            line-height: 2.25rem;
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            margin-top: 2rem;
+            margin-bottom: 1rem;
+            color: #0f172a;
+        }
+        .prose h1:first-child {
+            margin-top: 0;
+        }
+        .prose h2 {
+            font-size: 1.4rem;
+            line-height: 2rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-top: 2.25rem;
+            margin-bottom: 0.875rem;
+            color: #0f172a;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px solid #e2e8f0;
+            position: relative;
+        }
+        .prose h2::after {
+            content: '';
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+            width: 48px;
+            height: 2px;
+            background: linear-gradient(90deg, #4f46e5, #06b6d4);
+            border-radius: 9999px;
+        }
+        .prose h3 {
+            font-size: 1.18rem;
+            line-height: 1.75rem;
+            font-weight: 600;
+            margin-top: 1.75rem;
+            margin-bottom: 0.625rem;
+            color: #1e293b;
+        }
+        .prose h4 {
+            font-size: 1.05rem;
+            line-height: 1.5rem;
+            font-weight: 600;
+            margin-top: 1.25rem;
+            margin-bottom: 0.5rem;
+            color: #334155;
+        }
+        .prose p {
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+            color: #334155;
+        }
+        .prose strong {
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .prose a {
+            color: #4f46e5;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            text-decoration-color: #a5b4fc;
+            font-weight: 500;
+            transition: color 0.15s ease, text-decoration-color 0.15s ease;
+        }
+        .prose a:hover {
+            color: #3730a3;
+            text-decoration-color: #4f46e5;
+        }
+        .prose ul:not(.task-list) {
+            list-style-type: none;
+            padding-left: 0.25rem;
+            margin-top: 0.875rem;
+            margin-bottom: 0.875rem;
+        }
+        .prose ul:not(.task-list) > li {
+            position: relative;
+            padding-left: 1.5rem;
+            margin-top: 0.375rem;
+            margin-bottom: 0.375rem;
+            color: #334155;
+        }
+        .prose ul:not(.task-list) > li::before {
+            content: '';
+            position: absolute;
+            left: 0.35rem;
+            top: 0.65rem;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: #6366f1;
+        }
+        .prose ol {
+            list-style-type: decimal;
+            padding-left: 1.5rem;
+            margin-top: 0.875rem;
+            margin-bottom: 0.875rem;
+        }
+        .prose ol > li {
+            margin-top: 0.375rem;
+            margin-bottom: 0.375rem;
+            padding-left: 0.25rem;
+            color: #334155;
+        }
+        .prose ul.task-list {
+            list-style-type: none;
+            padding-left: 0;
+            margin-top: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+        .prose li.task-list-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.625rem;
+            margin-top: 0.4rem;
+            margin-bottom: 0.4rem;
+        }
+        .prose li.task-list-item input[type="checkbox"] {
+            margin-top: 0.25rem;
+            width: 1.1rem;
+            height: 1.1rem;
+            border-radius: 0.35rem;
+            border: 1.5px solid #94a3b8;
+            accent-color: #4f46e5;
+            cursor: default;
+        }
+        .prose blockquote {
+            position: relative;
+            border-left: 4px solid #6366f1;
+            background: linear-gradient(135deg, rgba(238, 242, 255, 0.7) 0%, rgba(248, 250, 252, 0.9) 100%);
+            border-radius: 0 0.875rem 0.875rem 0;
+            padding: 1rem 1.25rem;
+            margin: 1.5rem 0;
+            color: #334155;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+        }
+        .prose blockquote p {
+            margin: 0;
+            line-height: 1.65;
+        }
+        .prose blockquote p:not(:last-child) {
+            margin-bottom: 0.5rem;
+        }
+        .prose code:not(pre code) {
+            background-color: #f1f5f9;
+            color: #4338ca;
+            font-size: 0.86em;
+            font-weight: 600;
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+            padding: 0.2em 0.45em;
+            border-radius: 0.375rem;
+            border: 1px solid rgba(203, 213, 225, 0.7);
+        }
+        .prose pre {
+            position: relative;
+            background: #0d1117;
+            color: #e6edf3;
+            border: 1px solid #30363d;
+            border-radius: 0.875rem;
+            padding: 1.25rem;
+            padding-top: 2.25rem;
+            overflow-x: auto;
+            margin: 1.5rem 0;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+            font-size: 0.875rem;
+            line-height: 1.6;
+        }
+        .prose pre::before {
+            content: '';
+            position: absolute;
+            top: 0.85rem;
+            left: 1rem;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #ef4444;
+            box-shadow: 16px 0 0 #f59e0b, 32px 0 0 #10b981;
+        }
+        .prose pre code {
+            background-color: transparent !important;
+            color: inherit !important;
+            border: none !important;
+            padding: 0 !important;
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: inherit;
+        }
+        .code-copy-btn {
+            position: absolute;
+            top: 0.6rem;
+            right: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #94a3b8;
+            background: rgba(30, 41, 59, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 0.4rem;
+            padding: 0.25rem 0.5rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            backdrop-filter: blur(4px);
+        }
+        .code-copy-btn:hover {
+            color: #f8fafc;
+            background: rgba(51, 65, 85, 0.9);
+        }
+        .code-copy-btn.copied {
+            color: #34d399;
+            border-color: rgba(52, 211, 153, 0.4);
+        }
+        .prose table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            margin: 1.75rem 0;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+        .prose th {
+            background: #f8fafc;
+            color: #1e293b;
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+        }
+        .prose td {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid #f1f5f9;
+            color: #334155;
+            font-size: 0.875rem;
+        }
+        .prose tr:last-child td {
+            border-bottom: none;
+        }
+        .prose tbody tr:hover {
+            background-color: #f8fafc;
+        }
+        .prose hr {
+            border: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #cbd5e1 30%, #cbd5e1 70%, transparent);
+            margin: 2.5rem 0;
+        }
+        .prose img {
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e2e8f0;
+            max-width: 100%;
+            margin: 1.5rem auto;
+            display: block;
+        }
+        /* Callouts / Alert Boxes */
+        .markdown-alert {
+            position: relative;
+            padding: 1rem 1.25rem;
+            border-radius: 0.75rem;
+            margin: 1.5rem 0;
+            border-left: 4px solid;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03);
+        }
+        .markdown-alert-note {
+            background-color: #f0f7ff;
+            border-left-color: #3b82f6;
+            color: #1e3a8a;
+        }
+        .markdown-alert-tip {
+            background-color: #f0fdf4;
+            border-left-color: #10b981;
+            color: #064e3b;
+        }
+        .markdown-alert-warning {
+            background-color: #fffbeb;
+            border-left-color: #f59e0b;
+            color: #78350f;
+        }
+        .markdown-alert-important {
+            background-color: #faf5ff;
+            border-left-color: #a855f7;
+            color: #581c87;
+        }
+        .alert-title {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.875rem;
+            font-weight: 700;
+            margin-bottom: 0.35rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
     </style>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
@@ -63,48 +360,48 @@
             <a href="/" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-blue-100 transition hover:bg-blue-800 hover:text-white">Tableau de bord</a>
 
             {{ $page := .Page }}
-            <!-- Section 1 : Gestion -->
-            <details class="group" {{ if and (not (hasPrefix $page "metadata-")) (not (hasPrefix $page "category-")) (not (hasPrefix $page "settings-")) }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">
-                    <span class="font-medium">Gestion</span>
+            <!-- Section 1 : Organisation -->
+            <details name="sidebar-menu" class="group" {{ if or (eq $page "agenda") (hasPrefix $page "task-") (hasPrefix $page "person-") (hasPrefix $page "project-") }}open{{ end }}>
+                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
+                    <span class="font-medium">Organisation</span>
                     <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                     </svg>
                 </summary>
                 <div class="mt-1 space-y-1 pl-4">
-                    <a href="/agenda" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Agenda</a>
-                    <a href="/tasks" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Tâches</a>
-                    <a href="/persons" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Personnes</a>
-                    <a href="/projects" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Projets</a>
-                    <a href="/knowledge" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Connaissances</a>
+                    <a href="/agenda" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if eq $page "agenda" }}bg-blue-900/70 text-white font-semibold{{ end }}">Agenda</a>
+                    <a href="/tasks" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "task-" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tâches</a>
+                    <a href="/persons" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "person-" }}bg-blue-900/70 text-white font-semibold{{ end }}">Personnes</a>
+                    <a href="/projects" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "project-" }}bg-blue-900/70 text-white font-semibold{{ end }}">Projets</a>
                 </div>
             </details>
 
-            <!-- Section 2 : Métadonnées -->
-            <details class="group" {{ if or (hasPrefix $page "metadata-") (hasPrefix $page "category-") }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">
-                    <span class="font-medium">Métadonnées</span>
+            <!-- Section 2 : Connaissances -->
+            <details name="sidebar-menu" class="group" {{ if or (hasPrefix $page "knowledge-") (hasPrefix $page "course-") }}open{{ end }}>
+                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
+                    <span class="font-medium">Connaissances</span>
                     <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                     </svg>
                 </summary>
                 <div class="mt-1 space-y-1 pl-4">
-                    <a href="/metadata/types" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Types</a>
-                    <a href="/metadata/categories" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Catégories</a>
-                    <a href="/metadata/tags" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Tags</a>
+                    <a href="/knowledge" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "knowledge-") (hasPrefix $page "course-") }}bg-blue-900/70 text-white font-semibold{{ end }}">Fiches</a>
                 </div>
             </details>
 
             <!-- Section 3 : Paramètres -->
-            <details class="group" {{ if hasPrefix $page "settings-" }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">
+            <details name="sidebar-menu" class="group" {{ if or (hasPrefix $page "metadata-") (hasPrefix $page "category-") (hasPrefix $page "settings-") }}open{{ end }}>
+                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
                     <span class="font-medium">Paramètres</span>
                     <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
                     </svg>
                 </summary>
                 <div class="mt-1 space-y-1 pl-4">
-                    <a href="/settings/sync" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white">Synchronisation</a>
+                    <a href="/metadata/types" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "metadata-type" }}bg-blue-900/70 text-white font-semibold{{ end }}">Types</a>
+                    <a href="/metadata/categories" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "metadata-category") (hasPrefix $page "category-") }}bg-blue-900/70 text-white font-semibold{{ end }}">Catégories</a>
+                    <a href="/metadata/tags" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "metadata-tag" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tags</a>
+                    <a href="/settings/sync" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "settings-sync" }}bg-blue-900/70 text-white font-semibold{{ end }}">Synchronisation</a>
                 </div>
             </details>
         </nav>
@@ -145,6 +442,72 @@
         </main>
     </div>
 </div>
+
+<script>
+    function enhanceMarkdown() {
+        // 1. Bouton de copie sur les blocs de code <pre>
+        document.querySelectorAll('.prose pre').forEach(pre => {
+            if (pre.querySelector('.code-copy-btn')) return;
+            const btn = document.createElement('button');
+            btn.className = 'code-copy-btn';
+            btn.type = 'button';
+            btn.setAttribute('aria-label', 'Copier le code');
+            btn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg><span>Copier</span>`;
+            btn.onclick = (e) => {
+                e.stopPropagation();
+                const code = pre.querySelector('code')?.innerText || pre.innerText;
+                navigator.clipboard.writeText(code).then(() => {
+                    btn.classList.add('copied');
+                    btn.querySelector('span').innerText = 'Copié !';
+                    setTimeout(() => {
+                        btn.classList.remove('copied');
+                        btn.querySelector('span').innerText = 'Copier';
+                    }, 2000);
+                });
+            };
+            pre.appendChild(btn);
+        });
+
+        // 2. Callouts / Boîtes d'alertes style GitHub ([!NOTE], [!TIP], [!WARNING], [!IMPORTANT])
+        document.querySelectorAll('.prose blockquote').forEach(bq => {
+            if (bq.dataset.enhanced) return;
+            const text = bq.innerText.trim();
+            if (text.startsWith('[!NOTE]') || text.startsWith('[!INFO]')) {
+                bq.className = 'markdown-alert markdown-alert-note';
+                bq.innerHTML = bq.innerHTML.replace(/\[!(NOTE|INFO)\]\s*/i, '<div class="alert-title"><svg class="w-4 h-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Note</div>');
+            } else if (text.startsWith('[!TIP]')) {
+                bq.className = 'markdown-alert markdown-alert-tip';
+                bq.innerHTML = bq.innerHTML.replace(/\[!TIP\]\s*/i, '<div class="alert-title"><svg class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg> Astuce</div>');
+            } else if (text.startsWith('[!WARNING]') || text.startsWith('[!CAUTION]')) {
+                bq.className = 'markdown-alert markdown-alert-warning';
+                bq.innerHTML = bq.innerHTML.replace(/\[!(WARNING|CAUTION)\]\s*/i, '<div class="alert-title"><svg class="w-4 h-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg> Attention</div>');
+            } else if (text.startsWith('[!IMPORTANT]')) {
+                bq.className = 'markdown-alert markdown-alert-important';
+                bq.innerHTML = bq.innerHTML.replace(/\[!IMPORTANT\]\s*/i, '<div class="alert-title"><svg class="w-4 h-4 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Important</div>');
+            }
+            bq.dataset.enhanced = "true";
+        });
+    }
+
+    // Fermeture automatique des autres sections lors de l'ouverture d'une section du menu
+    function initSidebarAccordion() {
+        document.querySelectorAll('#sidebar-nav details').forEach(detail => {
+            detail.addEventListener('toggle', () => {
+                if (detail.open) {
+                    document.querySelectorAll('#sidebar-nav details').forEach(other => {
+                        if (other !== detail) other.removeAttribute('open');
+                    });
+                }
+            });
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        enhanceMarkdown();
+        initSidebarAccordion();
+    });
+    document.addEventListener('htmx:afterSwap', enhanceMarkdown);
+</script>
 </body>
 </html>
 {{end}}
