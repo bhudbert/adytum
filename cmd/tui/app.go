@@ -8,22 +8,24 @@ import (
 	agendaapp "adytum/internal/core/agenda/application"
 	knowledgetui "adytum/internal/core/knowledge/adapters/in/tui"
 	knowledgeapp "adytum/internal/core/knowledge/application"
+	practicaltui "adytum/internal/core/practical/adapters/in/tui"
+	practicalapp "adytum/internal/core/practical/application"
 	projectstui "adytum/internal/core/projects/adapters/in/tui"
 	projectsapp "adytum/internal/core/projects/application"
+	synctui "adytum/internal/core/sync/adapters/in/tui"
+	syncapp "adytum/internal/core/sync/application"
 	classificationtui "adytum/internal/shared/classification/adapters/in/tui"
 	classificationapp "adytum/internal/shared/classification/application"
 	identitytui "adytum/internal/shared/identity/adapters/in/tui"
 	identityapp "adytum/internal/shared/identity/application"
-	synctui "adytum/internal/core/sync/adapters/in/tui"
-	syncapp "adytum/internal/core/sync/application"
 	"adytum/internal/shared/ui"
 )
 
 type AppModel struct {
 	width         int
 	height        int
-	activeMenu    int    // 0: Organisation, 1: Connaissances, 2: Paramètres
-	activeSubMenu [3]int // Sous-menu actif pour chaque menu principal
+	activeMenu    int    // 0: Organisation, 1: Connaissances, 2: Pratique, 3: Paramètres
+	activeSubMenu [4]int // Sous-menu actif pour chaque menu principal
 
 	// Organisation (Menu 0)
 	agendaModel   *agendatui.Model
@@ -33,8 +35,12 @@ type AppModel struct {
 
 	// Connaissances (Menu 1)
 	knowledgeModel *knowledgetui.Model
+	revisionModel  *knowledgetui.RevisionModel
 
-	// Paramètres (Menu 2)
+	// Pratique (Menu 2)
+	shoppingModel *practicaltui.Model
+
+	// Paramètres (Menu 3)
 	typesModel      *classificationtui.TypesModel
 	categoriesModel *classificationtui.Model
 	tagsModel       *classificationtui.TagsModel
@@ -44,6 +50,8 @@ type AppModel struct {
 func NewAppModel(
 	timeBlockService *agendaapp.TimeBlockService,
 	knowledgeService *knowledgeapp.KnowledgeService,
+	revisionService *knowledgeapp.RevisionService,
+	shoppingService *practicalapp.ShoppingService,
 	taskService *projectsapp.TaskService,
 	projectService *projectsapp.ProjectService,
 	personService *identityapp.PersonService,
@@ -55,7 +63,7 @@ func NewAppModel(
 ) *AppModel {
 	return &AppModel{
 		activeMenu:    0,
-		activeSubMenu: [3]int{0, 0, 0},
+		activeSubMenu: [4]int{0, 0, 0, 0},
 
 		// Organisation
 		agendaModel:   agendatui.NewModel(timeBlockService),
@@ -65,6 +73,10 @@ func NewAppModel(
 
 		// Connaissances
 		knowledgeModel: knowledgetui.NewModel(knowledgeService, categoryService),
+		revisionModel:  knowledgetui.NewRevisionModel(revisionService),
+
+		// Pratique
+		shoppingModel: practicaltui.NewModel(shoppingService),
 
 		// Paramètres
 		typesModel:      classificationtui.NewTypesModel(typeService),
@@ -81,6 +93,8 @@ func (m *AppModel) Init() tea.Cmd {
 		m.personsModel.Init(),
 		m.projectsModel.Init(),
 		m.knowledgeModel.Init(),
+		m.revisionModel.Init(),
+		m.shoppingModel.Init(),
 		m.typesModel.Init(),
 		m.categoriesModel.Init(),
 		m.tagsModel.Init(),
@@ -89,7 +103,7 @@ func (m *AppModel) Init() tea.Cmd {
 }
 
 func (m *AppModel) currentSubMenu() int {
-	if m.activeMenu < 0 || m.activeMenu >= 3 {
+	if m.activeMenu < 0 || m.activeMenu >= 4 {
 		return 0
 	}
 	return m.activeSubMenu[m.activeMenu]
@@ -100,8 +114,10 @@ func (m *AppModel) maxSubMenuForMenu(menu int) int {
 	case 0:
 		return 4 // Agenda, Tâches, Personnes, Projets
 	case 1:
-		return 1 // Fiches
+		return 2 // Fiches, Révisions
 	case 2:
+		return 1 // Courses
+	case 3:
 		return 4 // Types, Catégories, Tags, Synchronisation
 	default:
 		return 1
@@ -130,8 +146,15 @@ func (m *AppModel) reloadActiveSubModel() {
 			m.projectsModel.Reload()
 		}
 	case 1:
-		m.knowledgeModel.ReloadEntries()
+		switch m.currentSubMenu() {
+		case 0:
+			m.knowledgeModel.ReloadEntries()
+		case 1:
+			m.revisionModel.Reload()
+		}
 	case 2:
+		m.shoppingModel.Reload()
+	case 3:
 		switch m.currentSubMenu() {
 		case 0:
 			m.typesModel.Reload()
@@ -160,6 +183,8 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.personsModel.SetSize(contentWidth, contentHeight)
 		m.projectsModel.SetSize(contentWidth, contentHeight)
 		m.knowledgeModel.SetSize(contentWidth, contentHeight)
+		m.revisionModel.SetSize(contentWidth, contentHeight)
+		m.shoppingModel.SetSize(contentWidth, contentHeight)
 		m.typesModel.SetSize(contentWidth, contentHeight)
 		m.categoriesModel.SetSize(contentWidth, contentHeight)
 		m.tagsModel.SetSize(contentWidth, contentHeight)
@@ -180,6 +205,10 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "f3":
 			m.activeMenu = 2
+			m.reloadActiveSubModel()
+			return m, nil
+		case "f4":
+			m.activeMenu = 3
 			m.reloadActiveSubModel()
 			return m, nil
 		}
@@ -241,10 +270,21 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.projectsModel = newSub.(*projectstui.ProjectsListModel)
 		}
 	case 1:
-		var newSub tea.Model
-		newSub, cmd = m.knowledgeModel.Update(msg)
-		m.knowledgeModel = newSub.(*knowledgetui.Model)
+		switch m.currentSubMenu() {
+		case 0:
+			var newSub tea.Model
+			newSub, cmd = m.knowledgeModel.Update(msg)
+			m.knowledgeModel = newSub.(*knowledgetui.Model)
+		case 1:
+			var newSub tea.Model
+			newSub, cmd = m.revisionModel.Update(msg)
+			m.revisionModel = newSub.(*knowledgetui.RevisionModel)
+		}
 	case 2:
+		var newSub tea.Model
+		newSub, cmd = m.shoppingModel.Update(msg)
+		m.shoppingModel = newSub.(*practicaltui.Model)
+	case 3:
 		switch m.currentSubMenu() {
 		case 0:
 			var newSub tea.Model
@@ -301,10 +341,21 @@ func (m *AppModel) View() string {
 			statusMsg = m.projectsModel.StatusMsg()
 		}
 	case 1:
-		content = m.knowledgeModel.View()
-		shortcuts = m.knowledgeModel.Shortcuts()
-		statusMsg = m.knowledgeModel.StatusMsg()
+		switch m.currentSubMenu() {
+		case 0:
+			content = m.knowledgeModel.View()
+			shortcuts = m.knowledgeModel.Shortcuts()
+			statusMsg = m.knowledgeModel.StatusMsg()
+		case 1:
+			content = m.revisionModel.View()
+			shortcuts = m.revisionModel.Shortcuts()
+			statusMsg = m.revisionModel.StatusMsg()
+		}
 	case 2:
+		content = m.shoppingModel.View()
+		shortcuts = m.shoppingModel.Shortcuts()
+		statusMsg = m.shoppingModel.StatusMsg()
+	case 3:
 		switch m.currentSubMenu() {
 		case 0:
 			content = m.typesModel.View()
@@ -330,7 +381,7 @@ func (m *AppModel) View() string {
 
 	// Raccourcis globaux
 	globalShortcuts := append([]ui.Shortcut{
-		{Key: "F1-F3", Desc: "Menus"},
+		{Key: "F1-F4", Desc: "Menus"},
 		{Key: "1-4/Tab", Desc: "Sous-menus"},
 	}, shortcuts...)
 
@@ -360,8 +411,15 @@ func (m *AppModel) isChildTyping() bool {
 			return m.projectsModel != nil && m.projectsModel.IsTyping()
 		}
 	case 1:
-		return m.knowledgeModel != nil && m.knowledgeModel.IsTyping()
+		switch m.currentSubMenu() {
+		case 0:
+			return m.knowledgeModel != nil && m.knowledgeModel.IsTyping()
+		case 1:
+			return m.revisionModel != nil && m.revisionModel.IsTyping()
+		}
 	case 2:
+		return m.shoppingModel != nil && m.shoppingModel.IsTyping()
+	case 3:
 		switch m.currentSubMenu() {
 		case 0:
 			return m.typesModel != nil && m.typesModel.IsTyping()
@@ -375,3 +433,4 @@ func (m *AppModel) isChildTyping() bool {
 	}
 	return false
 }
+

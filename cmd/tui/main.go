@@ -18,6 +18,10 @@ import (
 	knowledgesqlite "adytum/internal/core/knowledge/adapters/out/sqlite"
 	knowledgeapp "adytum/internal/core/knowledge/application"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
+	practicalpostgres "adytum/internal/core/practical/adapters/out/postgres"
+	practicalsqlite "adytum/internal/core/practical/adapters/out/sqlite"
+	practicalapp "adytum/internal/core/practical/application"
+	practicaldomain "adytum/internal/core/practical/domain"
 	projectspostgres "adytum/internal/core/projects/adapters/out/postgres"
 	projectssqlite "adytum/internal/core/projects/adapters/out/sqlite"
 	projectsapp "adytum/internal/core/projects/application"
@@ -62,6 +66,9 @@ func main() {
 	var knowledgePropertyRepo knowledgedomain.EntryPropertyValueRepository
 	var knowledgeLinkRepo knowledgedomain.KnowledgeLinkRepository
 	var knowledgeCourseRepo knowledgedomain.CourseRepository
+	var revisionSubjectRepo knowledgedomain.RevisionSubjectRepository
+	var revisionCardRepo knowledgedomain.RevisionCardRepository
+	var shoppingRepo practicaldomain.ShoppingRepository
 	var syncLogRepo syncdomain.SyncLogRepository
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
@@ -90,6 +97,9 @@ func main() {
 		knowledgePropertyRepo = knowledgepostgres.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgepostgres.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgepostgres.NewCourseRepository(db)
+		revisionSubjectRepo = knowledgepostgres.NewRevisionSubjectRepository(db)
+		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
+		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
 
 		pgSyncRepo := syncpostgres.NewSyncRepository(db)
 		syncLogRepo = pgSyncRepo
@@ -119,6 +129,9 @@ func main() {
 		knowledgePropertyRepo = knowledgesqlite.NewEntryPropertyValueRepository(db)
 		knowledgeLinkRepo = knowledgesqlite.NewKnowledgeLinkRepository(db)
 		knowledgeCourseRepo = knowledgesqlite.NewCourseRepository(db)
+		revisionSubjectRepo = knowledgesqlite.NewRevisionSubjectRepository(db)
+		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
+		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
 
 		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
 		syncLogRepo = sqliteSyncRepo
@@ -143,6 +156,8 @@ func main() {
 		knowledgeLinkRepo,
 		knowledgeCourseRepo,
 	)
+	revisionService := knowledgeapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
+	shoppingService := practicalapp.NewShoppingService(shoppingRepo)
 
 	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
 	syncConfig := syncapp.SyncConfig{
@@ -153,10 +168,12 @@ func main() {
 	}
 	syncService := syncapp.NewSyncService(syncLogRepo, syncStateRepo, syncDataRepo, httpClient, syncConfig)
 
-	// Modèle racine TUI avec menu à 2 niveaux (Organisation, Connaissances, Paramètres)
+	// Modèle racine TUI avec menu à 2 niveaux (Organisation, Connaissances, Pratique, Paramètres)
 	appModel := NewAppModel(
 		timeBlockService,
 		knowledgeService,
+		revisionService,
+		shoppingService,
 		taskService,
 		projectService,
 		personService,
@@ -212,6 +229,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := syncpostgres.EnsureSyncSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := practicalpostgres.EnsureShoppingSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -244,6 +264,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := syncsqlite.EnsureSyncSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := practicalsqlite.EnsureShoppingSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

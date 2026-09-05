@@ -43,6 +43,15 @@
   3. Implémenter l'ingestion Last-Write-Wins (`ApplyIncomingChanges`) dans les adaptateurs SQLite et PostgreSQL en respectant l'ordre des contraintes de clés étrangères.
   4. Ajouter systématiquement les tests unitaires et de validation LWW/export dans `sync_db_test.go`.
 
+## Parité Web & TUI (Règle obligatoire par défaut)
+- **Toute fonctionnalité présente ou ajoutée dans l'application Web doit obligatoirement être implémentée également sous forme de modèle TUI** (`internal/core/<module>/adapters/in/tui`), sauf contre-indication explicite.
+- Le menu à 2 niveaux TUI (`RenderTwoTierHeader` dans `internal/shared/ui/styles.go` et `AppModel` dans `cmd/tui/app.go`) doit refléter fidèlement la navigation de l'application Web :
+  - `[F1] Organisation` : Agenda, Tâches, Personnes, Projets
+  - `[F2] Connaissances` : Fiches, Révisions (Flashcards)
+  - `[F3] Pratique` : Courses (Liste active, archivage/validation, historique)
+  - `[F4] Paramètres` : Types, Catégories, Tags, Synchronisation
+- Tout nouveau sous-modèle TUI doit implémenter le contrat Bubbletea attendu par `AppModel` : `SetSize`, `Shortcuts`, `StatusMsg`, `IsTyping`, `Reload`, et être testé unitairement dans `model_test.go`.
+
 ## Conventions locales importantes
 - Les validations métier sont actuellement surtout dans les repositories, pas dans les services.
 - Certaines conventions de nommage sont historiques et doivent être conservées pour compatibilité: `AdressFirstLine`, `AdressSecondLine`, colonne SQL `nickname` mappée sur le champ Go `NickName`.
