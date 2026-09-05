@@ -306,6 +306,12 @@
 <section class="space-y-4">
     {{template "revision-player" .}}
 </section>
+{{else if eq .Page "shopping-active"}}
+{{template "shopping-active" .}}
+{{else if eq .Page "shopping-history"}}
+{{template "shopping-history" .}}
+{{else if eq .Page "shopping-history-detail"}}
+{{template "shopping-history-detail" .}}
 {{else}}
 <p class="text-sm text-slate-500">Page inconnue.</p>
 {{end}}

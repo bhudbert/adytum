@@ -21,6 +21,8 @@ import (
 	identitydomain "adytum/internal/shared/identity/domain"
 	syncapp "adytum/internal/core/sync/application"
 	syncdomain "adytum/internal/core/sync/domain"
+	practicalapp "adytum/internal/core/practical/application"
+	practicaldomain "adytum/internal/core/practical/domain"
 	"adytum/internal/view"
 )
 
@@ -580,6 +582,133 @@ func (m *mockRevisionCardRepo) ListForRevision(ctx context.Context, subjectID in
 	return m.ListBySubject(ctx, subjectID)
 }
 
+type mockShoppingRepo struct {
+	items []practicaldomain.ShoppingItem
+	runs  []practicaldomain.ShoppingRun
+}
+
+func (m *mockShoppingRepo) GetOrCreateItem(ctx context.Context, name, defaultCategory string) (*practicaldomain.ShoppingItem, error) {
+	for i, it := range m.items {
+		if strings.EqualFold(it.Name, name) {
+			return &m.items[i], nil
+		}
+	}
+	item := practicaldomain.ShoppingItem{
+		ID:              int64(len(m.items) + 1),
+		Name:            name,
+		DefaultCategory: defaultCategory,
+	}
+	m.items = append(m.items, item)
+	return &item, nil
+}
+
+func (m *mockShoppingRepo) ListItems(ctx context.Context) ([]practicaldomain.ShoppingItem, error) {
+	return m.items, nil
+}
+
+func (m *mockShoppingRepo) GetOrCreateActiveRun(ctx context.Context) (*practicaldomain.ShoppingRun, error) {
+	for i, r := range m.runs {
+		if r.Status == practicaldomain.StatusPending {
+			return &m.runs[i], nil
+		}
+	}
+	run := practicaldomain.ShoppingRun{
+		ID:     int64(len(m.runs) + 1),
+		Status: practicaldomain.StatusPending,
+		Items:  []practicaldomain.ShoppingRunItem{},
+	}
+	m.runs = append(m.runs, run)
+	return &m.runs[len(m.runs)-1], nil
+}
+
+func (m *mockShoppingRepo) AddItemToActiveRun(ctx context.Context, item *practicaldomain.ShoppingRunItem) (*practicaldomain.ShoppingRunItem, error) {
+	active, err := m.GetOrCreateActiveRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item.ID = int64(len(active.Items) + 1)
+	item.RunID = active.ID
+	active.Items = append(active.Items, *item)
+	return item, nil
+}
+
+func (m *mockShoppingRepo) ToggleRunItem(ctx context.Context, runItemID int64) (*practicaldomain.ShoppingRunItem, error) {
+	active, err := m.GetOrCreateActiveRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i, it := range active.Items {
+		if it.ID == runItemID {
+			active.Items[i].IsChecked = !active.Items[i].IsChecked
+			return &active.Items[i], nil
+		}
+	}
+	return nil, practicaldomain.ErrRunItemNotFound
+}
+
+func (m *mockShoppingRepo) RemoveRunItem(ctx context.Context, runItemID int64) error {
+	active, err := m.GetOrCreateActiveRun(ctx)
+	if err != nil {
+		return err
+	}
+	for i, it := range active.Items {
+		if it.ID == runItemID {
+			active.Items = append(active.Items[:i], active.Items[i+1:]...)
+			return nil
+		}
+	}
+	return practicaldomain.ErrRunItemNotFound
+}
+
+func (m *mockShoppingRepo) CompleteActiveRun(ctx context.Context) (*practicaldomain.ShoppingRun, error) {
+	active, err := m.GetOrCreateActiveRun(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	active.Status = practicaldomain.StatusCompleted
+	active.CompletedAt = &now
+
+	newRun := practicaldomain.ShoppingRun{
+		ID:     int64(len(m.runs) + 1),
+		Status: practicaldomain.StatusPending,
+		Items:  []practicaldomain.ShoppingRunItem{},
+	}
+
+	var checked []practicaldomain.ShoppingRunItem
+	for _, it := range active.Items {
+		if it.IsChecked {
+			checked = append(checked, it)
+		} else {
+			it.RunID = newRun.ID
+			it.IsChecked = false
+			newRun.Items = append(newRun.Items, it)
+		}
+	}
+	active.Items = checked
+	m.runs = append(m.runs, newRun)
+	return active, nil
+}
+
+func (m *mockShoppingRepo) ListCompletedRuns(ctx context.Context) ([]practicaldomain.ShoppingRun, error) {
+	var res []practicaldomain.ShoppingRun
+	for _, r := range m.runs {
+		if r.Status == practicaldomain.StatusCompleted {
+			res = append(res, r)
+		}
+	}
+	return res, nil
+}
+
+func (m *mockShoppingRepo) GetRunByID(ctx context.Context, id int64) (*practicaldomain.ShoppingRun, error) {
+	for _, r := range m.runs {
+		if r.ID == id {
+			return &r, nil
+		}
+	}
+	return nil, practicaldomain.ErrRunNotFound
+}
+
 func setupTestMux(t *testing.T) *http.ServeMux {
 	renderer, err := view.NewRenderer()
 	if err != nil {
@@ -623,7 +752,27 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	syncRepo := &mockAppSyncRepo{}
 	syncSvc := syncapp.NewSyncService(syncRepo, syncRepo, syncRepo, nil, syncapp.SyncConfig{Mode: "hub"})
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, syncSvc)
+	shopRepo := &mockShoppingRepo{
+		runs: []practicaldomain.ShoppingRun{
+			{
+				ID:     1,
+				Status: practicaldomain.StatusPending,
+				Items: []practicaldomain.ShoppingRunItem{
+					{ID: 1, RunID: 1, ItemName: "Pain", Quantity: 1},
+				},
+			},
+			{
+				ID:     2,
+				Status: practicaldomain.StatusCompleted,
+				Items: []practicaldomain.ShoppingRunItem{
+					{ID: 2, RunID: 2, ItemName: "Lait", Quantity: 1, IsChecked: true},
+				},
+			},
+		},
+	}
+	shopSvc := practicalapp.NewShoppingService(shopRepo)
+
+	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -708,6 +857,13 @@ func TestAppRoutes(t *testing.T) {
 		{"Edit Revision Card Page", "GET", "/knowledge/revisions/cards/1/edit", "", "", 200},
 		{"Play Revision Subject", "GET", "/knowledge/revisions/play?subject_id=1", "", "", 200},
 		{"Step Revision Card", "GET", "/knowledge/revisions/step?subject_id=1&deck_index=0&step=0", "", "", 200},
+		{"Shopping Active Page", "GET", "/practical/shopping", "", "", 200},
+		{"Shopping Add Item", "POST", "/practical/shopping/items", "name=Pommes&quantity=2", "application/x-www-form-urlencoded", 303},
+		{"Shopping Toggle Item", "POST", "/practical/shopping/items/1/toggle", "", "", 303},
+		{"Shopping Delete Item", "POST", "/practical/shopping/items/1/delete", "", "", 303},
+		{"Shopping Complete Run", "POST", "/practical/shopping/complete", "", "", 303},
+		{"Shopping History Page", "GET", "/practical/shopping/history", "", "", 200},
+		{"Shopping History Detail Page", "GET", "/practical/shopping/history/2", "", "", 200},
 	}
 
 	for _, tt := range tests {

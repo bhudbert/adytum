@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	practicaldomain "adytum/internal/core/practical/domain"
 	"adytum/internal/core/sync/domain"
 )
 
@@ -52,6 +53,13 @@ func TestSyncPayload_TotalItemsCount(t *testing.T) {
 	}
 	if payload.TotalItemsCount() != 0 {
 		t.Errorf("expected 0 items, got: %d", payload.TotalItemsCount())
+	}
+
+	payload.ShoppingItems = make([]practicaldomain.ShoppingItem, 2)
+	payload.ShoppingRuns = make([]practicaldomain.ShoppingRun, 1)
+	payload.ShoppingRunItems = make([]practicaldomain.ShoppingRunItem, 3)
+	if payload.TotalItemsCount() != 6 {
+		t.Errorf("expected 6 items, got: %d", payload.TotalItemsCount())
 	}
 
 	var nilPayload *domain.SyncPayload

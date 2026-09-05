@@ -357,11 +357,11 @@
         </div>
 
         <nav class="flex-1 space-y-1 px-4 py-4 text-sm" id="sidebar-nav">
-            <a href="/" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-blue-100 transition hover:bg-blue-800 hover:text-white">Tableau de bord</a>
-
             {{ $page := .Page }}
+            <a href="/" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-blue-100 transition hover:bg-blue-800 hover:text-white {{ if eq $page "dashboard" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tableau de bord</a>
+
             <!-- Section 1 : Organisation -->
-            <details name="sidebar-menu" class="group" {{ if or (eq $page "agenda") (hasPrefix $page "task-") (hasPrefix $page "person-") (hasPrefix $page "project-") }}open{{ end }}>
+            <details class="group" {{ if or (hasPrefix $page "agenda") (hasPrefix $page "timeblock") (hasPrefix $page "task") (hasPrefix $page "person") (hasPrefix $page "project") }}open{{ end }}>
                 <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
                     <span class="font-medium">Organisation</span>
                     <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -369,15 +369,15 @@
                     </svg>
                 </summary>
                 <div class="mt-1 space-y-1 pl-4">
-                    <a href="/agenda" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if eq $page "agenda" }}bg-blue-900/70 text-white font-semibold{{ end }}">Agenda</a>
-                    <a href="/tasks" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "task-" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tâches</a>
-                    <a href="/persons" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "person-" }}bg-blue-900/70 text-white font-semibold{{ end }}">Personnes</a>
-                    <a href="/projects" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "project-" }}bg-blue-900/70 text-white font-semibold{{ end }}">Projets</a>
+                    <a href="/agenda" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "agenda") (hasPrefix $page "timeblock") }}bg-blue-900/70 text-white font-semibold{{ end }}">Agenda</a>
+                    <a href="/tasks" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "task" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tâches</a>
+                    <a href="/persons" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "person" }}bg-blue-900/70 text-white font-semibold{{ end }}">Personnes</a>
+                    <a href="/projects" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "project" }}bg-blue-900/70 text-white font-semibold{{ end }}">Projets</a>
                 </div>
             </details>
 
             <!-- Section 2 : Connaissances -->
-            <details name="sidebar-menu" class="group" {{ if or (hasPrefix $page "knowledge-") (hasPrefix $page "course-") (hasPrefix $page "revisions") }}open{{ end }}>
+            <details class="group" {{ if or (hasPrefix $page "knowledge") (hasPrefix $page "course") (hasPrefix $page "revision") (hasPrefix $page "subject") (hasPrefix $page "card") }}open{{ end }}>
                 <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
                     <span class="font-medium">Connaissances</span>
                     <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -385,13 +385,26 @@
                     </svg>
                 </summary>
                 <div class="mt-1 space-y-1 pl-4">
-                    <a href="/knowledge" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "knowledge-") (hasPrefix $page "course-") }}bg-blue-900/70 text-white font-semibold{{ end }}">Fiches</a>
-                    <a href="/knowledge/revisions" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "revisions" }}bg-blue-900/70 text-white font-semibold{{ end }}">Révisions (Flashcards)</a>
+                    <a href="/knowledge" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "knowledge") (hasPrefix $page "course") }}bg-blue-900/70 text-white font-semibold{{ end }}">Fiches</a>
+                    <a href="/knowledge/revisions" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "revision") (hasPrefix $page "subject") (hasPrefix $page "card") }}bg-blue-900/70 text-white font-semibold{{ end }}">Révisions (Flashcards)</a>
                 </div>
             </details>
 
-            <!-- Section 3 : Paramètres -->
-            <details name="sidebar-menu" class="group" {{ if or (hasPrefix $page "metadata-") (hasPrefix $page "category-") (hasPrefix $page "settings-") }}open{{ end }}>
+            <!-- Section 3 : Pratique -->
+            <details class="group" {{ if or (hasPrefix $page "shopping") (hasPrefix $page "practical") }}open{{ end }}>
+                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
+                    <span class="font-medium">Pratique</span>
+                    <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </summary>
+                <div class="mt-1 space-y-1 pl-4">
+                    <a href="/practical/shopping" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "shopping") (hasPrefix $page "practical") }}bg-blue-900/70 text-white font-semibold{{ end }}">Courses</a>
+                </div>
+            </details>
+
+            <!-- Section 4 : Paramètres -->
+            <details class="group" {{ if or (hasPrefix $page "metadata") (hasPrefix $page "category") (hasPrefix $page "settings") }}open{{ end }}>
                 <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
                     <span class="font-medium">Paramètres</span>
                     <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -400,7 +413,7 @@
                 </summary>
                 <div class="mt-1 space-y-1 pl-4">
                     <a href="/metadata/types" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "metadata-type" }}bg-blue-900/70 text-white font-semibold{{ end }}">Types</a>
-                    <a href="/metadata/categories" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "metadata-category") (hasPrefix $page "category-") }}bg-blue-900/70 text-white font-semibold{{ end }}">Catégories</a>
+                    <a href="/metadata/categories" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "metadata-category") (hasPrefix $page "category") }}bg-blue-900/70 text-white font-semibold{{ end }}">Catégories</a>
                     <a href="/metadata/tags" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "metadata-tag" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tags</a>
                     <a href="/settings/sync" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "settings-sync" }}bg-blue-900/70 text-white font-semibold{{ end }}">Synchronisation</a>
                 </div>
@@ -490,22 +503,8 @@
         });
     }
 
-    // Fermeture automatique des autres sections lors de l'ouverture d'une section du menu
-    function initSidebarAccordion() {
-        document.querySelectorAll('#sidebar-nav details').forEach(detail => {
-            detail.addEventListener('toggle', () => {
-                if (detail.open) {
-                    document.querySelectorAll('#sidebar-nav details').forEach(other => {
-                        if (other !== detail) other.removeAttribute('open');
-                    });
-                }
-            });
-        });
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
         enhanceMarkdown();
-        initSidebarAccordion();
     });
     document.addEventListener('htmx:afterSwap', enhanceMarkdown);
 </script>

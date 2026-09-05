@@ -5,6 +5,7 @@ import (
 
 	agendadomain "adytum/internal/core/agenda/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
+	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	classificationdomain "adytum/internal/shared/classification/domain"
 	identitydomain "adytum/internal/shared/identity/domain"
@@ -39,6 +40,9 @@ type SyncPayload struct {
 	EntryPropertyValues   []knowledgedomain.EntryPropertyValue    `json:"entry_property_values,omitempty"`
 	KnowledgeLinks        []knowledgedomain.KnowledgeLink         `json:"knowledge_links,omitempty"`
 	CourseChapters        []knowledgedomain.CourseChapter         `json:"course_chapters,omitempty"`
+	ShoppingItems         []practicaldomain.ShoppingItem          `json:"shopping_items,omitempty"`
+	ShoppingRuns          []practicaldomain.ShoppingRun           `json:"shopping_runs,omitempty"`
+	ShoppingRunItems      []practicaldomain.ShoppingRunItem       `json:"shopping_run_items,omitempty"`
 }
 
 func (p *SyncPayload) TotalItemsCount() int {
@@ -58,5 +62,8 @@ func (p *SyncPayload) TotalItemsCount() int {
 		len(p.KnowledgeEntries) +
 		len(p.EntryPropertyValues) +
 		len(p.KnowledgeLinks) +
-		len(p.CourseChapters)
+		len(p.CourseChapters) +
+		len(p.ShoppingItems) +
+		len(p.ShoppingRuns) +
+		len(p.ShoppingRunItems)
 }

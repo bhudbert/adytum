@@ -35,6 +35,14 @@
 - Les métadonnées génériques (`metadata_types`, `metadata_categories`, `metadata_tags`) utilisent `applicable_entity_types` comme chaîne CSV approximative filtrée via `LIKE '%task%'`; restez cohérent avec les valeurs existantes (`task`, `project`, `person`).
 - Les tags sont associés génériquement via `entity_tag_associations`; l’exemple d’usage visible est `projectDetailPage` -> `metadataTags.FindEntityTags(ctx, "project", id)`.
 
+## Synchronisation des données (Règle obligatoire par défaut)
+- La synchronisation bidirectionnelle (`internal/core/sync`) est une exigence transversale de premier ordre.
+- **Toute nouvelle ressource / entité persistée** doit obligatoirement être intégrée au moteur de synchronisation :
+  1. Ajouter les champs correspondants dans le `SyncPayload` (`internal/core/sync/domain/payload.go`) et actualiser `TotalItemsCount()`.
+  2. Implémenter l'export incrémental (`ExportChangesSince`) dans les adaptateurs SQLite et PostgreSQL (`internal/core/sync/adapters/out/sqlite/sync_db.go` et `postgres/sync_db.go`).
+  3. Implémenter l'ingestion Last-Write-Wins (`ApplyIncomingChanges`) dans les adaptateurs SQLite et PostgreSQL en respectant l'ordre des contraintes de clés étrangères.
+  4. Ajouter systématiquement les tests unitaires et de validation LWW/export dans `sync_db_test.go`.
+
 ## Conventions locales importantes
 - Les validations métier sont actuellement surtout dans les repositories, pas dans les services.
 - Certaines conventions de nommage sont historiques et doivent être conservées pour compatibilité: `AdressFirstLine`, `AdressSecondLine`, colonne SQL `nickname` mappée sur le champ Go `NickName`.

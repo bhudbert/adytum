@@ -45,6 +45,11 @@ import (
 	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
 	syncapp "adytum/internal/core/sync/application"
 	syncdomain "adytum/internal/core/sync/domain"
+	practicalweb "adytum/internal/core/practical/adapters/in/web"
+	practicalpostgres "adytum/internal/core/practical/adapters/out/postgres"
+	practicalsqlite "adytum/internal/core/practical/adapters/out/sqlite"
+	practicalapp "adytum/internal/core/practical/application"
+	practicaldomain "adytum/internal/core/practical/domain"
 	"adytum/internal/shared/postgres"
 	"adytum/internal/shared/sqlite"
 	"adytum/internal/view"
@@ -76,6 +81,7 @@ func Run() error {
 	var knowledgeCourseRepo knowledgedomain.CourseRepository
 	var revisionSubjectRepo knowledgedomain.RevisionSubjectRepository
 	var revisionCardRepo knowledgedomain.RevisionCardRepository
+	var shoppingRepo practicaldomain.ShoppingRepository
 	var syncLogRepo syncdomain.SyncLogRepository
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
@@ -107,6 +113,7 @@ func Run() error {
 		knowledgeCourseRepo = knowledgepostgres.NewCourseRepository(db)
 		revisionSubjectRepo = knowledgepostgres.NewRevisionSubjectRepository(db)
 		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
+		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
 
 		pgSyncRepo := syncpostgres.NewSyncRepository(db)
 		syncLogRepo = pgSyncRepo
@@ -139,6 +146,7 @@ func Run() error {
 		knowledgeCourseRepo = knowledgesqlite.NewCourseRepository(db)
 		revisionSubjectRepo = knowledgesqlite.NewRevisionSubjectRepository(db)
 		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
+		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
 
 		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
 		syncLogRepo = sqliteSyncRepo
@@ -157,6 +165,7 @@ func Run() error {
 	timeBlockService := agendaapp.NewTimeBlockService(timeBlockRepo)
 	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeFieldDefRepo, knowledgePropertyRepo, knowledgeLinkRepo, knowledgeCourseRepo)
 	revisionService := knowledgeapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
+	shoppingService := practicalapp.NewShoppingService(shoppingRepo)
 
 	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
 	syncConfig := syncapp.SyncConfig{
@@ -207,6 +216,7 @@ func Run() error {
 		timeBlockService,
 		knowledgeService,
 		revisionService,
+		shoppingService,
 		syncService,
 	)
 
@@ -256,6 +266,7 @@ func buildMux(
 	timeBlockService *agendaapp.TimeBlockService,
 	knowledgeService *knowledgeapp.KnowledgeService,
 	revisionService *knowledgeapp.RevisionService,
+	shoppingService *practicalapp.ShoppingService,
 	syncService *syncapp.SyncService,
 ) *http.ServeMux {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
@@ -264,6 +275,7 @@ func buildMux(
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
 	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, renderer)
 	revisionHandler := knowledgeweb.NewRevisionHandler(revisionService, renderer)
+	shoppingHandler := practicalweb.NewShoppingHandler(shoppingService, renderer)
 	syncAPIHandler := syncapi.NewAPIHandler(syncService)
 	syncWebHandler := syncweb.NewHandler(syncService, renderer)
 
@@ -370,6 +382,17 @@ func buildMux(
 	mux.HandleFunc("GET /settings/sync", syncWebHandler.SettingsSyncPage)
 	mux.HandleFunc("POST /settings/sync/run", syncWebHandler.RunSync)
 
+	// Routes Pratique - Courses
+	mux.HandleFunc("GET /practical/shopping", shoppingHandler.ActiveList)
+	mux.HandleFunc("POST /practical/shopping/items", shoppingHandler.AddItem)
+	mux.HandleFunc("POST /practical/shopping/items/{id}/toggle", shoppingHandler.ToggleItem)
+	mux.HandleFunc("PUT /practical/shopping/items/{id}/toggle", shoppingHandler.ToggleItem)
+	mux.HandleFunc("DELETE /practical/shopping/items/{id}", shoppingHandler.DeleteItem)
+	mux.HandleFunc("POST /practical/shopping/items/{id}/delete", shoppingHandler.DeleteItem)
+	mux.HandleFunc("POST /practical/shopping/complete", shoppingHandler.CompleteRun)
+	mux.HandleFunc("GET /practical/shopping/history", shoppingHandler.HistoryList)
+	mux.HandleFunc("GET /practical/shopping/history/{id}", shoppingHandler.HistoryDetail)
+
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.Handle("GET /static/", staticH)
 
@@ -419,6 +442,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := knowledgepostgres.EnsureKnowledgeSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := practicalpostgres.EnsureShoppingSchema(ctx, db); err != nil {
+		return err
+	}
 	if err := syncpostgres.EnsureSyncSchema(ctx, db); err != nil {
 		return err
 	}
@@ -451,6 +477,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := knowledgesqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := practicalsqlite.EnsureShoppingSchema(ctx, db); err != nil {
 		return err
 	}
 	if err := syncsqlite.EnsureSyncSchema(ctx, db); err != nil {

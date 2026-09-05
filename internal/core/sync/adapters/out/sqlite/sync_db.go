@@ -10,6 +10,7 @@ import (
 
 	agendadomain "adytum/internal/core/agenda/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
+	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	"adytum/internal/core/sync/domain"
 	classificationdomain "adytum/internal/shared/classification/domain"
@@ -463,6 +464,77 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 		}
 	}
 
+	// 13. Shopping Items
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, name, default_category, created_at, updated_at FROM shopping_items WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item practicaldomain.ShoppingItem
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Name, &item.DefaultCategory, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.ShoppingItems = append(payload.ShoppingItems, item)
+				}
+			}
+		}
+	}
+
+	// 14. Shopping Runs
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, status, completed_at, created_at, updated_at FROM shopping_runs WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item practicaldomain.ShoppingRun
+				var compStr, cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Status, &compStr, &cStr, &uStr); err == nil {
+					if compStr.Valid && compStr.String != "" {
+						t, err := time.Parse(time.RFC3339, compStr.String)
+						if err == nil {
+							item.CompletedAt = &t
+						}
+					}
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.ShoppingRuns = append(payload.ShoppingRuns, item)
+				}
+			}
+		}
+	}
+
+	// 15. Shopping Run Items
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, run_id, item_id, item_name, category, quantity, notes, is_checked, created_at, updated_at FROM shopping_run_items WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item practicaldomain.ShoppingRunItem
+				var isCheckedInt int
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.RunID, &item.ItemID, &item.ItemName, &item.Category, &item.Quantity, &item.Notes, &isCheckedInt, &cStr, &uStr); err == nil {
+					item.IsChecked = isCheckedInt == 1
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.ShoppingRunItems = append(payload.ShoppingRunItems, item)
+				}
+			}
+		}
+	}
+
 	return payload, nil
 }
 
@@ -752,6 +824,69 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		} else {
 			_, err = tx.ExecContext(ctx, `INSERT INTO course_structures (id, course_id, chapter_entry_id, section_title, chapter_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				item.ID, item.CourseID, item.ChapterEntryID, item.SectionTitle, item.ChapterOrder, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 13. Shopping Items
+	for _, item := range payload.ShoppingItems {
+		apply, exists, err := shouldApply("shopping_items", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE shopping_items SET name=?, default_category=?, updated_at=? WHERE id=?`,
+				item.Name, item.DefaultCategory, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO shopping_items (id, name, default_category, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+				item.ID, item.Name, item.DefaultCategory, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 14. Shopping Runs
+	for _, item := range payload.ShoppingRuns {
+		apply, exists, err := shouldApply("shopping_runs", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		var compStr *string
+		if item.CompletedAt != nil {
+			s := item.CompletedAt.UTC().Format(time.RFC3339)
+			compStr = &s
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE shopping_runs SET status=?, completed_at=?, updated_at=? WHERE id=?`,
+				item.Status, compStr, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO shopping_runs (id, status, completed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+				item.ID, item.Status, compStr, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 15. Shopping Run Items
+	for _, item := range payload.ShoppingRunItems {
+		apply, exists, err := shouldApply("shopping_run_items", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		isCheckedInt := 0
+		if item.IsChecked {
+			isCheckedInt = 1
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE shopping_run_items SET run_id=?, item_id=?, item_name=?, category=?, quantity=?, notes=?, is_checked=?, updated_at=? WHERE id=?`,
+				item.RunID, item.ItemID, item.ItemName, item.Category, item.Quantity, item.Notes, isCheckedInt, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO shopping_run_items (id, run_id, item_id, item_name, category, quantity, notes, is_checked, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.RunID, item.ItemID, item.ItemName, item.Category, item.Quantity, item.Notes, isCheckedInt, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
 		}
 		if err == nil {
 			appliedCount++

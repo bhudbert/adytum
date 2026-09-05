@@ -66,6 +66,10 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "partials", "card-manage.html"),
 		filepath.Join(root, "web", "templates", "partials", "revision-player.html"),
 		filepath.Join(root, "web", "templates", "partials", "card-step.html"),
+		filepath.Join(root, "web", "templates", "partials", "shopping-active.html"),
+		filepath.Join(root, "web", "templates", "partials", "shopping-items-fragment.html"),
+		filepath.Join(root, "web", "templates", "partials", "shopping-history.html"),
+		filepath.Join(root, "web", "templates", "partials", "shopping-history-detail.html"),
 	}, nil
 }
 

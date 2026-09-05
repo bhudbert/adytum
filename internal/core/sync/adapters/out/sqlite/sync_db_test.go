@@ -6,6 +6,7 @@ import (
 	"time"
 
 	agendadomain "adytum/internal/core/agenda/domain"
+	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
 	"adytum/internal/core/sync/domain"
@@ -206,5 +207,134 @@ func TestSyncRepository_SQLite_LWW_Operations(t *testing.T) {
 	// Projet 1 a updatedAt = t3 > t2 -> doit être dans l'export
 	if len(exported.Projects) != 1 || exported.Projects[0].Name != "Projet Alpha Mis à Jour" {
 		t.Errorf("expected exported project with updated name, got: %+v", exported.Projects)
+	}
+}
+
+func TestSyncRepository_SQLite_Shopping_Sync(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("failed to open in-memory sqlite: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure all schemas: %v", err)
+	}
+
+	repo := syncsqlite.NewSyncRepository(db)
+
+	t1 := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	t2 := time.Now().UTC().Add(-5 * time.Minute).Truncate(time.Second)
+	t3 := time.Now().UTC().Truncate(time.Second)
+
+	// 1. Ingestion initiale de courses avec timestamp t1
+	initialPayload := &domain.SyncPayload{
+		Timestamp: t1,
+		ShoppingItems: []practicaldomain.ShoppingItem{
+			{
+				ID:              1,
+				Name:            "Pommes",
+				DefaultCategory: "Fruits",
+				CreatedAt:       t1,
+				UpdatedAt:       t1,
+			},
+		},
+		ShoppingRuns: []practicaldomain.ShoppingRun{
+			{
+				ID:        1,
+				Status:    practicaldomain.StatusPending,
+				CreatedAt: t1,
+				UpdatedAt: t1,
+			},
+		},
+		ShoppingRunItems: []practicaldomain.ShoppingRunItem{
+			{
+				ID:        1,
+				RunID:     1,
+				ItemID:    1,
+				ItemName:  "Pommes",
+				Category:  "Fruits",
+				Quantity:  2,
+				Notes:     "Bio",
+				IsChecked: false,
+				CreatedAt: t1,
+				UpdatedAt: t1,
+			},
+		},
+	}
+
+	applied, err := repo.ApplyIncomingChanges(ctx, initialPayload)
+	if err != nil {
+		t.Fatalf("initial shopping apply failed: %v", err)
+	}
+	if applied != 3 {
+		t.Errorf("expected 3 applied shopping items, got: %d", applied)
+	}
+
+	// 2. Test LWW avec mise à jour plus récente (t3 > t1) -> article coché
+	newerPayload := &domain.SyncPayload{
+		Timestamp: t3,
+		ShoppingRunItems: []practicaldomain.ShoppingRunItem{
+			{
+				ID:        1,
+				RunID:     1,
+				ItemID:    1,
+				ItemName:  "Pommes",
+				Category:  "Fruits",
+				Quantity:  2,
+				Notes:     "Bio",
+				IsChecked: true,
+				CreatedAt: t1,
+				UpdatedAt: t3,
+			},
+		},
+	}
+
+	appliedNewer, err := repo.ApplyIncomingChanges(ctx, newerPayload)
+	if err != nil {
+		t.Fatalf("newer shopping apply failed: %v", err)
+	}
+	if appliedNewer != 1 {
+		t.Errorf("expected 1 applied shopping item for newer update, got: %d", appliedNewer)
+	}
+
+	// 3. Test LWW avec mise à jour plus ancienne (t2 < t3) -> doit être ignorée
+	stalePayload := &domain.SyncPayload{
+		Timestamp: t2,
+		ShoppingRunItems: []practicaldomain.ShoppingRunItem{
+			{
+				ID:        1,
+				RunID:     1,
+				ItemID:    1,
+				ItemName:  "Pommes",
+				Category:  "Fruits",
+				Quantity:  2,
+				Notes:     "Bio",
+				IsChecked: false,
+				CreatedAt: t1,
+				UpdatedAt: t2,
+			},
+		},
+	}
+
+	appliedStale, err := repo.ApplyIncomingChanges(ctx, stalePayload)
+	if err != nil {
+		t.Fatalf("stale shopping apply failed: %v", err)
+	}
+	if appliedStale != 0 {
+		t.Errorf("expected 0 applied items for stale shopping payload (LWW rule), got: %d", appliedStale)
+	}
+
+	// 4. Test ExportChangesSince(ctx, t2)
+	exported, err := repo.ExportChangesSince(ctx, t2)
+	if err != nil {
+		t.Fatalf("export shopping changes failed: %v", err)
+	}
+	if len(exported.ShoppingRunItems) != 1 {
+		t.Fatalf("expected 1 exported shopping run item, got: %d", len(exported.ShoppingRunItems))
+	}
+	if !exported.ShoppingRunItems[0].IsChecked {
+		t.Errorf("expected exported item to have IsChecked = true, got: false")
 	}
 }
