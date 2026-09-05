@@ -63,7 +63,7 @@ RETURNING id;
 	if tb.IsCompleted {
 		isCompletedInt = 1
 	}
-	err := r.db.QueryRowContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format(time.RFC3339), tb.EndTime.Format(time.RFC3339), isAllDayInt, isCompletedInt, tb.ProjectID).Scan(&tb.ID)
+	err := r.db.QueryRowContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format("2006-01-02T15:04:05"), tb.EndTime.Format("2006-01-02T15:04:05"), isAllDayInt, isCompletedInt, tb.ProjectID).Scan(&tb.ID)
 	if err != nil {
 		return fmt.Errorf("repo time_blocks create sqlite: %w", err)
 	}
@@ -181,7 +181,7 @@ FROM time_blocks tb
 WHERE tb.end_time >= ? AND tb.start_time <= ?
 ORDER BY start_time ASC;
 `
-	rows, err := r.db.QueryContext(ctx, query, start.Format(time.RFC3339), end.Format(time.RFC3339))
+	rows, err := r.db.QueryContext(ctx, query, start.Format("2006-01-02T15:04:05"), end.Format("2006-01-02T15:04:05"))
 	if err != nil {
 		return nil, fmt.Errorf("repo time_blocks list_by_date sqlite: %w", err)
 	}
@@ -240,7 +240,7 @@ WHERE id = ?;
 	if tb.IsCompleted {
 		isCompletedInt = 1
 	}
-	res, err := r.db.ExecContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format(time.RFC3339), tb.EndTime.Format(time.RFC3339), isAllDayInt, isCompletedInt, tb.ProjectID, tb.ID)
+	res, err := r.db.ExecContext(ctx, query, tb.Title, tb.Description, tb.StartTime.Format("2006-01-02T15:04:05"), tb.EndTime.Format("2006-01-02T15:04:05"), isAllDayInt, isCompletedInt, tb.ProjectID, tb.ID)
 	if err != nil {
 		return fmt.Errorf("repo time_blocks update sqlite: %w", err)
 	}

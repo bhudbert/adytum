@@ -109,8 +109,8 @@ func (h *Handler) GetTimeBlocksJSON(w http.ResponseWriter, r *http.Request) {
 	var err error
 
 	if startStr != "" && endStr != "" {
-		start, _ := time.Parse(time.RFC3339, startStr)
-		end, _ := time.Parse(time.RFC3339, endStr)
+		start := parseDateTimeOrDate(startStr, false)
+		end := parseDateTimeOrDate(endStr, true)
 		tbs, err = h.timeblocks.ListByDateRange(r.Context(), start, end)
 	} else {
 		tbs, err = h.timeblocks.List(r.Context())
@@ -144,8 +144,10 @@ func (h *Handler) GetTimeBlocksJSON(w http.ResponseWriter, r *http.Request) {
 			title = "✓ " + title
 		}
 
-		startStr := tb.StartTime.Format(time.RFC3339)
-		endStr := tb.EndTime.Format(time.RFC3339)
+		// Pour FullCalendar, envoyer la date locale au format ISO sans fuseau horaire (YYYY-MM-DDTHH:mm:ss)
+		// afin d'éviter tout décalage intempestif de fuseau horaire par le navigateur.
+		startStr := tb.StartTime.Format("2006-01-02T15:04:05")
+		endStr := tb.EndTime.Format("2006-01-02T15:04:05")
 		if tb.IsAllDay {
 			startStr = tb.StartTime.Format("2006-01-02")
 			// FullCalendar allDay end is exclusive so if start==end, end can be same or next day
@@ -221,11 +223,17 @@ func parseDateTimeOrDate(val string, defaultEndOfDay bool) time.Time {
 	}
 	if t, err := time.Parse("2006-01-02", val); err == nil {
 		if defaultEndOfDay {
-			return time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, 0, t.Location())
+			return time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, 0, time.UTC)
 		}
-		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 	}
 	if t, err := time.Parse(time.RFC3339, val); err == nil {
+		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
+	}
+	if t, err := time.Parse("2006-01-02T15:04:05", val); err == nil {
+		return t
+	}
+	if t, err := time.Parse("2006-01-02 15:04:05", val); err == nil {
 		return t
 	}
 	return time.Now()

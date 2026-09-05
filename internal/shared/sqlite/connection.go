@@ -62,22 +62,23 @@ func Open(ctx context.Context, dbPath string) (*sql.DB, error) {
 	return db, nil
 }
 
-// ParseTime convertit une valeur retournée par SQLite (string ou time.Time) en time.Time.
+// ParseTime convertit une valeur retournée par SQLite (string ou time.Time) en time.Time local.
 func ParseTime(v any) time.Time {
 	switch val := v.(type) {
 	case time.Time:
 		return val
 	case string:
 		formats := []string{
-			time.RFC3339,
+			"2006-01-02T15:04:05",
 			"2006-01-02 15:04:05",
+			time.RFC3339,
 			"2006-01-02T15:04:05Z",
 			"2006-01-02 15:04:05.999999999-07:00",
 			"2006-01-02 15:04:05-07:00",
 			"2006-01-02T15:04:05.999999999Z07:00",
 		}
 		for _, f := range formats {
-			if t, err := time.Parse(f, val); err == nil {
+			if t, err := time.ParseInLocation(f, val, time.Local); err == nil {
 				return t
 			}
 		}
@@ -85,11 +86,11 @@ func ParseTime(v any) time.Time {
 	return time.Now()
 }
 
-// ParseDate convertit une chaîne au format YYYY-MM-DD en time.Time.
+// ParseDate convertit une chaîne au format YYYY-MM-DD en time.Time local.
 func ParseDate(s string) time.Time {
-	formats := []string{"2006-01-02", time.RFC3339, "2006-01-02 15:04:05"}
+	formats := []string{"2006-01-02", "2006-01-02T15:04:05", "2006-01-02 15:04:05", time.RFC3339}
 	for _, f := range formats {
-		if t, err := time.Parse(f, s); err == nil {
+		if t, err := time.ParseInLocation(f, s, time.Local); err == nil {
 			return t
 		}
 	}
