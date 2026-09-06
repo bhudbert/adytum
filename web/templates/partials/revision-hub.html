@@ -25,7 +25,7 @@
                 <!-- En-tête de la carte de sujet -->
                 <div class="flex items-start justify-between gap-3 mb-3">
                     <div class="flex items-center gap-3 min-w-0">
-                        <span class="h-4 w-4 rounded-full shrink-0 shadow-2xs" style="background-color: {{if .Color}}{{.Color}}{{else}}#4f46e5{{end}};"></span>
+                        <span class="h-4 w-4 rounded-full shrink-0 shadow-2xs" style="--subject-color: {{if .Color}}{{.Color}}{{else}}#4f46e5{{end}}; background-color: var(--subject-color);"></span>
                         <h3 class="font-bold text-base sm:text-lg text-slate-900 leading-snug" title="{{.Title}}">{{.Title}}</h3>
                     </div>
 

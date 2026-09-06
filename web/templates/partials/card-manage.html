@@ -10,7 +10,7 @@
             </a>
             <div>
                 <div class="flex items-center gap-2">
-                    <span class="h-3 w-3 rounded-full shrink-0" style="background-color: {{if .Subject.Color}}{{.Subject.Color}}{{else}}#4f46e5{{end}};"></span>
+                    <span class="h-3 w-3 rounded-full shrink-0" style="--subject-color: {{if .Subject.Color}}{{.Subject.Color}}{{else}}#4f46e5{{end}}; background-color: var(--subject-color);"></span>
                     <h2 class="text-lg font-bold text-slate-900">{{.Subject.Title}}</h2>
                 </div>
                 <p class="text-xs text-slate-500 mt-0.5">Gestion des fiches de mémorisation associées à ce sujet.</p>

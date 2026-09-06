@@ -15,19 +15,19 @@ import (
 )
 
 type TagsModel struct {
-	tagService  *classificationapp.MetadataTagService
-	width       int
-	height      int
+	tagService *classificationapp.MetadataTagService
+	width      int
+	height     int
 
 	tags        []classificationdomain.MetadataTag
 	selectedIdx int
 
-	isCreating  bool
-	nameInput   textinput.Model
-	descInput   textinput.Model
-	formIndex   int
+	isCreating bool
+	nameInput  textinput.Model
+	descInput  textinput.Model
+	formIndex  int
 
-	statusMsg   string
+	statusMsg string
 }
 
 func NewTagsModel(tagService *classificationapp.MetadataTagService) *TagsModel {
@@ -175,7 +175,7 @@ func (m *TagsModel) View() string {
 		for i, t := range m.tags {
 			line := fmt.Sprintf("#%d %s", t.ID, t.Name)
 			if i == m.selectedIdx {
-				left.WriteString(ui.StyleSelected.Render("> " + line) + "\n")
+				left.WriteString(ui.StyleSelected.Render("> "+line) + "\n")
 			} else {
 				left.WriteString("  " + ui.StyleMuted.Render(line) + "\n")
 			}
@@ -188,10 +188,13 @@ func (m *TagsModel) View() string {
 	var rightBox string
 	if m.isCreating {
 		var rf strings.Builder
-		rf.WriteString(ui.StyleSubtitle.Render("NOUVEAU TAG") + "\n")
-		rf.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)) + "\n")
+		rf.WriteString(ui.StyleSubtitle.Render("NOUVEAU TAG"))
+		rf.WriteString("\n")
+		rf.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)))
+		rf.WriteString("\n")
 
-		rf.WriteString(ui.StyleKey.Render("Nom du tag :") + "\n")
+		rf.WriteString(ui.StyleKey.Render("Nom du tag :"))
+		rf.WriteString("\n")
 		rf.WriteString(m.nameInput.View() + "\n\n")
 
 		rf.WriteString(ui.StyleKey.Render("Description :") + "\n")

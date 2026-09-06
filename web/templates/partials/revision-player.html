@@ -10,7 +10,7 @@
             </a>
             <div>
                 <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                    <span class="h-2 w-2 rounded-full" style="background-color: {{if .Subject.Color}}{{.Subject.Color}}{{else}}#4f46e5{{end}};"></span>
+                    <span class="h-2 w-2 rounded-full" style="--subject-color: {{if .Subject.Color}}{{.Subject.Color}}{{else}}#4f46e5{{end}}; background-color: var(--subject-color);"></span>
                     {{.Subject.Title}}
                 </span>
                 <p class="text-[11px] text-slate-400">Session de mémorisation en cours</p>
@@ -22,7 +22,7 @@
                 {{if .IsFinished}}{{.TotalCards}} / {{.TotalCards}}{{else}}{{add .DeckIndex 1}} / {{.TotalCards}}{{end}}
             </span>
             <div class="h-2 w-32 rounded-full bg-slate-200 overflow-hidden">
-                <div id="session-progress-bar" class="h-full bg-indigo-600 transition-all duration-300" style="width: {{.ProgressPct}}%;"></div>
+                <div id="session-progress-bar" class="h-full bg-indigo-600 transition-all duration-300" style="--progress-width: {{.ProgressPct}}%; width: var(--progress-width);"></div>
             </div>
         </div>
     </div>

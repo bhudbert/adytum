@@ -20,16 +20,16 @@ type Model struct {
 	width        int
 	height       int
 
-	categories   []classificationdomain.MetadataCategory
-	fields       []classificationdomain.FieldDefinition
-	selectedCat  int
+	categories  []classificationdomain.MetadataCategory
+	fields      []classificationdomain.FieldDefinition
+	selectedCat int
 
-	isCreating   bool
-	nameInput    textinput.Model
-	descInput    textinput.Model
-	formIndex    int
+	isCreating bool
+	nameInput  textinput.Model
+	descInput  textinput.Model
+	formIndex  int
 
-	statusMsg    string
+	statusMsg string
 }
 
 func NewModel(catService *classificationapp.MetadataCategoryService, fieldService *classificationapp.CategoryFieldService) *Model {
@@ -173,18 +173,24 @@ func (m *Model) View() string {
 
 	// Panneau gauche : Liste des catégories
 	var left strings.Builder
-	left.WriteString(ui.StyleSubtitle.Render("CATÉGORIES D'ENTITÉS") + "\n")
-	left.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)) + "\n")
+	left.WriteString(ui.StyleSubtitle.Render("CATÉGORIES D'ENTITÉS"))
+	left.WriteByte('\n')
+	left.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)))
+	left.WriteByte('\n')
 
 	if len(m.categories) == 0 {
-		left.WriteString("\n" + ui.StyleDim.Render("Aucune catégorie enregistrée.\nAppuyez sur [a] pour en créer une."))
+		left.WriteByte('\n')
+		left.WriteString(ui.StyleDim.Render("Aucune catégorie enregistrée.\nAppuyez sur [a] pour en créer une."))
 	} else {
 		for i, c := range m.categories {
 			line := fmt.Sprintf("%d. %s", c.ID, c.Name)
 			if i == m.selectedCat {
-				left.WriteString(ui.StyleSelected.Render("> " + line) + "\n")
+				left.WriteString(ui.StyleSelected.Render("> " + line))
+				left.WriteByte('\n')
 			} else {
-				left.WriteString("  " + ui.StyleMuted.Render(line) + "\n")
+				left.WriteString("  ")
+				left.WriteString(ui.StyleMuted.Render(line))
+				left.WriteByte('\n')
 			}
 		}
 	}
@@ -195,21 +201,29 @@ func (m *Model) View() string {
 	var rightBox string
 	if m.isCreating {
 		var rf strings.Builder
-		rf.WriteString(ui.StyleSubtitle.Render("NOUVELLE CATÉGORIE") + "\n")
-		rf.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)) + "\n")
+		rf.WriteString(ui.StyleSubtitle.Render("NOUVELLE CATÉGORIE"))
+		rf.WriteByte('\n')
+		rf.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)))
+		rf.WriteByte('\n')
 
-		rf.WriteString(ui.StyleKey.Render("Nom de la catégorie :") + "\n")
-		rf.WriteString(m.nameInput.View() + "\n\n")
+		rf.WriteString(ui.StyleKey.Render("Nom de la catégorie :"))
+		rf.WriteByte('\n')
+		rf.WriteString(m.nameInput.View())
+		rf.WriteString("\n\n")
 
-		rf.WriteString(ui.StyleKey.Render("Description :") + "\n")
-		rf.WriteString(m.descInput.View() + "\n\n")
+		rf.WriteString(ui.StyleKey.Render("Description :"))
+		rf.WriteByte('\n')
+		rf.WriteString(m.descInput.View())
+		rf.WriteString("\n\n")
 
 		rf.WriteString(ui.StyleDim.Render("[Tab] Suivant  •  [Entrée] Créer  •  [Échap] Annuler"))
 		rightBox = ui.StylePanelActive.Width(colWidth).Height(panelHeight).Render(rf.String())
 	} else {
 		var rd strings.Builder
-		rd.WriteString(ui.StyleSubtitle.Render("GABARIT DE CHAMPS ATTENDUS") + "\n")
-		rd.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)) + "\n")
+		rd.WriteString(ui.StyleSubtitle.Render("GABARIT DE CHAMPS ATTENDUS"))
+		rd.WriteByte('\n')
+		rd.WriteString(ui.StyleDim.Render(strings.Repeat("─", colWidth-4)))
+		rd.WriteByte('\n')
 
 		if len(m.categories) > 0 && m.selectedCat < len(m.categories) {
 			cat := m.categories[m.selectedCat]
@@ -217,7 +231,9 @@ func (m *Model) View() string {
 			if cat.Description != "" {
 				rd.WriteString(fmt.Sprintf("%s %s\n", ui.StyleDim.Render("Description:"), cat.Description))
 			}
-			rd.WriteString("\n" + ui.StyleSubtitle.Render("Attributs dynamiques définis :") + "\n")
+			rd.WriteByte('\n')
+			rd.WriteString(ui.StyleSubtitle.Render("Attributs dynamiques définis :"))
+			rd.WriteByte('\n')
 
 			if len(m.fields) == 0 {
 				rd.WriteString(ui.StyleDim.Render("Aucun attribut configuré pour cette catégorie.\n(Les fiches de cette catégorie utiliseront les attributs libres).\n"))
@@ -235,7 +251,8 @@ func (m *Model) View() string {
 				}
 			}
 		} else {
-			rd.WriteString("\n" + ui.StyleDim.Render("Sélectionnez une catégorie à gauche."))
+			rd.WriteByte('\n')
+			rd.WriteString(ui.StyleDim.Render("Sélectionnez une catégorie à gauche."))
 		}
 
 		rightBox = ui.StylePanelInactive.Width(colWidth).Height(panelHeight).Render(rd.String())
