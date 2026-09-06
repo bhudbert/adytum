@@ -318,6 +318,8 @@
 {{template "documents-images-content" .}}
 {{else if eq .Page "documents-gallery-detail"}}
 {{template "documents-gallery-detail" .}}
+{{else if eq .Page "documents-audio"}}
+{{template "documents-audio-content" .}}
 {{else}}
 <p class="text-sm text-slate-500">Page inconnue.</p>
 {{end}}

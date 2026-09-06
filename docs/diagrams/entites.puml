@@ -25,6 +25,7 @@ entity "persons" as persons {
   password: text
   created_at: timestamptz
   updated_at: timestamptz
+  deleted_at: timestamptz
 }
 
 ' --- Core: Projects & Tasks ---
@@ -37,6 +38,7 @@ entity "projects" as projects {
   category_id: bigint {FK}
   created_at: timestamptz
   updated_at: timestamptz
+  deleted_at: timestamptz
 }
 
 entity "tasks" as tasks {
@@ -48,24 +50,26 @@ entity "tasks" as tasks {
   category_id: bigint {FK}
   created_at: timestamptz
   updated_at: timestamptz
+  deleted_at: timestamptz
 }
 
 ' --- Core: Agenda ---
 entity "time_blocks" as time_blocks {
-  + id: serial {PK}
+  + id: bigint {PK}
   --
   title: text
   description: text
   start_time: timestamp
   end_time: timestamp
-  project_id: int {FK}
+  project_id: bigint {FK}
   created_at: timestamp
   updated_at: timestamp
+  deleted_at: timestamp
 }
 
 entity "time_block_persons" as time_block_persons {
-  + time_block_id: int {PK, FK}
-  + person_id: int {PK, FK}
+  + time_block_id: bigint {PK, FK}
+  + person_id: bigint {PK, FK}
 }
 
 ' --- Shared: Classification ---
@@ -93,11 +97,11 @@ entity "category_field_definitions" as category_fields {
   + id: bigint {PK}
   --
   category_id: bigint {FK}
-  field_key: varchar(50)
+  key: varchar(50)
   label: varchar(100)
-  field_type: varchar(20)
-  options: jsonb
-  is_required: boolean
+  data_type: varchar(32)
+  enum_options: text
+  required: boolean
   display_order: int
   created_at: timestamptz
   updated_at: timestamptz
@@ -121,11 +125,12 @@ entity "entity_tag_associations" as entity_tags {
   created_at: timestamptz
 }
 
-' --- Core: Knowledge Base ---
+' --- Core: Knowledge Base & Revisions ---
 entity "knowledge_entries" as knowledge_entries {
   + id: bigint {PK}
   --
   category_id: bigint {FK}
+  type_id: bigint {FK}
   title: text
   slug: varchar(255)
   summary: text
@@ -169,6 +174,172 @@ entity "knowledge_links" as knowledge_links {
   created_at: timestamptz
 }
 
+entity "revision_subjects" as revision_subjects {
+  + id: bigint {PK}
+  --
+  title: text
+  description: text
+  color: varchar(32)
+  created_at: timestamptz
+  updated_at: timestamptz
+  deleted_at: timestamptz
+}
+
+entity "revision_cards" as revision_cards {
+  + id: bigint {PK}
+  --
+  subject_id: bigint {FK}
+  title: text
+  format: varchar(20)
+  step1_content: text
+  step2_content: text
+  created_at: timestamptz
+  updated_at: timestamptz
+  deleted_at: timestamptz
+}
+
+' --- Core: Practical ---
+entity "shopping_items" as shopping_items {
+  + id: integer {PK}
+  --
+  name: varchar(255)
+  default_category: varchar(100)
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "shopping_runs" as shopping_runs {
+  + id: integer {PK}
+  --
+  status: varchar(20)
+  completed_at: timestamptz
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+entity "shopping_run_items" as shopping_run_items {
+  + id: integer {PK}
+  --
+  run_id: integer {FK}
+  item_id: integer {FK}
+  item_name: varchar(255)
+  category: varchar(100)
+  quantity: integer
+  notes: text
+  is_checked: boolean
+  created_at: timestamptz
+  updated_at: timestamptz
+}
+
+' --- Core: Documents & Media ---
+entity "image_galleries" as image_galleries {
+  + id: text {PK}
+  --
+  title: text
+  description: text
+  category_id: bigint {FK}
+  cover_image_id: text
+  created_at: timestamp
+  updated_at: timestamp
+  deleted_at: timestamp
+}
+
+entity "documents" as documents {
+  + id: text {PK}
+  --
+  title: text
+  original_filename: text
+  file_type: text
+  mime_type: text
+  file_path: text
+  file_size: bigint
+  width: integer
+  height: integer
+  description: text
+  category_id: bigint {FK}
+  gallery_id: text {FK}
+  created_at: timestamp
+  updated_at: timestamp
+  deleted_at: timestamp
+}
+
+entity "document_variants" as document_variants {
+  + id: text {PK}
+  --
+  document_id: text {FK}
+  variant_type: text
+  file_path: text
+  file_size: bigint
+  width: integer
+  height: integer
+  created_at: timestamp
+}
+
+entity "music_albums" as music_albums {
+  + id: text {PK}
+  --
+  title: text
+  artist_person_id: bigint {FK}
+  release_year: integer
+  genre: text
+  cover_image_id: text {FK}
+  description: text
+  created_at: timestamp
+  updated_at: timestamp
+}
+
+entity "audio_tracks" as audio_tracks {
+  + id: text {PK}
+  --
+  document_id: text {FK}
+  kind: text
+  title: text
+  artist: text
+  album: text
+  album_id: text {FK}
+  artist_person_id: bigint {FK}
+  track_number: integer
+  duration_seconds: integer
+  genre: text
+  year: integer
+  cover_image_id: text {FK}
+  is_music: boolean
+  created_at: timestamp
+  updated_at: timestamp
+}
+
+entity "entry_audio_attachments" as entry_audio_attachments {
+  + id: text {PK}
+  --
+  entry_id: bigint {FK}
+  document_id: text {FK}
+  label: text
+  display_order: integer
+  created_at: timestamp
+}
+
+' --- Core: Sync ---
+entity "sync_logs" as sync_logs {
+  + id: varchar(36) {PK}
+  --
+  synced_at: timestamptz
+  sync_type: varchar(20)
+  direction: varchar(10)
+  status: varchar(20)
+  items_sent_count: integer
+  items_received_count: integer
+  error_message: text
+  duration_ms: integer
+  created_at: timestamptz
+}
+
+entity "sync_state" as sync_state {
+  + key: varchar(50) {PK}
+  --
+  value: text
+  updated_at: timestamptz
+}
+
 ' --- Définition des relations ---
 
 ' Projects & Tasks
@@ -187,13 +358,32 @@ meta_categories "0..1" o-- "0..*" tasks : "category_id"
 meta_tags "1" -- "0..*" entity_tags : "tag_id"
 meta_categories "1" *-- "0..*" category_fields : "category_id"
 
-' Knowledge Base
+' Knowledge Base & Revisions
 meta_categories "0..1" o-- "0..*" knowledge_entries : "category_id"
+meta_types "0..1" o-- "0..*" knowledge_entries : "type_id"
 knowledge_entries "1" *-- "0..*" property_values : "entry_id"
 category_fields "0..1" o-- "0..*" property_values : "field_definition_id"
 knowledge_entries "1" *-- "0..*" knowledge_links : "source_id"
 knowledge_entries "1" *-- "0..*" course_structures : "course_id"
 knowledge_entries "1" <-- "0..*" course_structures : "chapter_entry_id"
+revision_subjects "1" *-- "0..*" revision_cards : "subject_id"
+
+' Practical
+shopping_runs "1" *-- "0..*" shopping_run_items : "run_id"
+shopping_items "1" -- "0..*" shopping_run_items : "item_id"
+
+' Documents & Media
+meta_categories "0..1" o-- "0..*" image_galleries : "category_id"
+meta_categories "0..1" o-- "0..*" documents : "category_id"
+image_galleries "0..1" o-- "0..*" documents : "gallery_id"
+documents "1" *-- "0..*" document_variants : "document_id"
+persons "0..1" o-- "0..*" music_albums : "artist_person_id"
+documents "0..1" o-- "0..*" music_albums : "cover_image_id"
+documents "1" -- "0..1" audio_tracks : "document_id"
+music_albums "0..1" o-- "0..*" audio_tracks : "album_id"
+persons "0..1" o-- "0..*" audio_tracks : "artist_person_id"
+knowledge_entries "1" *-- "0..*" entry_audio_attachments : "entry_id"
+documents "1" -- "0..*" entry_audio_attachments : "document_id"
 
 note right of knowledge_links
   Relations polymorphes :

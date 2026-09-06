@@ -123,6 +123,66 @@
     </script>
     {{end}}
 
+    <!-- Extraits audio & Sons attachés -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2">
+                <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    </svg>
+                </span>
+                <h3 class="text-sm font-bold text-slate-800">Extraits sonores attachés</h3>
+            </div>
+            <button type="button" onclick="document.getElementById('attach-audio-form-box').classList.toggle('hidden')" class="text-xs font-semibold text-blue-600 hover:text-blue-700 transition">
+                + Ajouter un extrait
+            </button>
+        </div>
+
+        <!-- Formulaire d'ajout rapide (repliable) -->
+        <div id="attach-audio-form-box" class="hidden rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+            <form hx-post="/knowledge/{{.KnowledgeEntry.ID}}/audio"
+                  hx-target="#knowledge-audio-list"
+                  hx-swap="beforeend"
+                  enctype="multipart/form-data"
+                  class="space-y-3"
+                  hx-on::after-request="if(event.detail.successful) { this.reset(); document.getElementById('attach-audio-form-box').classList.add('hidden'); }">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Libellé / Note</label>
+                        <input type="text" name="label" placeholder="Ex: Prononciation, Extrait cours..." class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Choisir une piste existante</label>
+                        <select name="document_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none">
+                            <option value="">-- Piste de la médiathèque --</option>
+                            {{range .AvailableAudioTracks}}
+                            <option value="{{.DocumentID}}">{{.Title}} ({{.Artist}})</option>
+                            {{end}}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Ou téléverser un fichier audio (MP3, WAV, FLAC)</label>
+                    <input type="file" name="file" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a" class="w-full text-xs text-slate-600 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200">
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="document.getElementById('attach-audio-form-box').classList.add('hidden')" class="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600 hover:bg-slate-50">Annuler</button>
+                    <button type="submit" class="rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500">Attacher l'extrait</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Liste des extraits attachés -->
+        <div id="knowledge-audio-list" class="space-y-2">
+            {{range .AudioAttachments}}
+                {{template "audio-clip" .}}
+            {{else}}
+                <p class="text-xs text-slate-400 italic">Aucun extrait sonore rattaché à cette fiche pour l'instant.</p>
+            {{end}}
+        </div>
+    </div>
+
     <!-- Section des attributs dynamiques & relations -->
     <div class="grid gap-6 lg:grid-cols-2">
         <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">

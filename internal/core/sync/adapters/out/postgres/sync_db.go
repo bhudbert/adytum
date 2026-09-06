@@ -458,6 +458,53 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 		}
 	}
 
+	// 19. Music Albums
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, COALESCE(artist_person_id, 0), COALESCE(release_year, 0), COALESCE(genre, ''), COALESCE(cover_image_id, ''), COALESCE(description, ''), created_at, updated_at FROM music_albums WHERE updated_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.MusicAlbum
+				if err := rows.Scan(&item.ID, &item.Title, &item.ArtistPersonID, &item.ReleaseYear, &item.Genre, &item.CoverImageID, &item.Description, &item.CreatedAt, &item.UpdatedAt); err == nil {
+					payload.MusicAlbums = append(payload.MusicAlbums, item)
+				}
+			}
+		}
+	}
+
+	// 20. Audio Tracks
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, document_id, kind, title, artist, album, COALESCE(album_id, ''), COALESCE(artist_person_id, 0), track_number, duration_seconds, genre, year, COALESCE(cover_image_id, ''), created_at, updated_at FROM audio_tracks WHERE updated_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.AudioTrack
+				var kindStr string
+				if err := rows.Scan(&item.ID, &item.DocumentID, &kindStr, &item.Title, &item.Artist, &item.Album, &item.AlbumID, &item.ArtistPersonID, &item.TrackNumber, &item.DurationSeconds, &item.Genre, &item.Year, &item.CoverImageID, &item.CreatedAt, &item.UpdatedAt); err == nil {
+					item.Kind = documentsdomain.AudioTrackKind(kindStr)
+					if !item.Kind.IsValid() {
+						item.Kind = documentsdomain.KindMusic
+					}
+					payload.AudioTracks = append(payload.AudioTracks, item)
+				}
+			}
+		}
+	}
+
+	// 21. Entry Audio Attachments
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, entry_id, document_id, label, display_order, created_at FROM entry_audio_attachments WHERE created_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.EntryAudioAttachment
+				if err := rows.Scan(&item.ID, &item.EntryID, &item.DocumentID, &item.Label, &item.DisplayOrder, &item.CreatedAt); err == nil {
+					payload.EntryAudioAttachments = append(payload.EntryAudioAttachments, item)
+				}
+			}
+		}
+	}
+
 	return payload, nil
 }
 
@@ -841,6 +888,59 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		if errors.Is(err, sql.ErrNoRows) {
 			_, err = tx.ExecContext(ctx, `INSERT INTO document_variants (id, document_id, variant_type, file_path, file_size, width, height, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 				item.ID, item.DocumentID, string(item.VariantType), item.FilePath, item.FileSize, item.Width, item.Height, item.CreatedAt)
+			if err == nil {
+				appliedCount++
+			}
+		}
+	}
+
+	// 19. Music Albums (after persons & documents due to FKs)
+	for _, item := range payload.MusicAlbums {
+		apply, exists, err := shouldApplyString("music_albums", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE music_albums SET title=$1, artist_person_id=NULLIF($2, 0), release_year=NULLIF($3, 0), genre=NULLIF($4, ''), cover_image_id=NULLIF($5, ''), description=NULLIF($6, ''), updated_at=$7 WHERE id=$8`,
+				item.Title, item.ArtistPersonID, item.ReleaseYear, item.Genre, item.CoverImageID, item.Description, item.UpdatedAt, item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO music_albums (id, title, artist_person_id, release_year, genre, cover_image_id, description, created_at, updated_at) VALUES ($1, $2, NULLIF($3, 0), NULLIF($4, 0), NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), $8, $9)`,
+				item.ID, item.Title, item.ArtistPersonID, item.ReleaseYear, item.Genre, item.CoverImageID, item.Description, item.CreatedAt, item.UpdatedAt)
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 20. Audio Tracks (after music_albums & documents due to FK)
+	for _, item := range payload.AudioTracks {
+		apply, exists, err := shouldApplyString("audio_tracks", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		kindStr := string(item.Kind)
+		if !item.Kind.IsValid() {
+			kindStr = string(documentsdomain.KindMusic)
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE audio_tracks SET document_id=$1, kind=$2, title=$3, artist=$4, album=$5, album_id=NULLIF($6, ''), artist_person_id=NULLIF($7, 0), track_number=$8, duration_seconds=$9, genre=$10, year=$11, cover_image_id=NULLIF($12, ''), updated_at=$13 WHERE id=$14`,
+				item.DocumentID, kindStr, item.Title, item.Artist, item.Album, item.AlbumID, item.ArtistPersonID, item.TrackNumber, item.DurationSeconds, item.Genre, item.Year, item.CoverImageID, item.UpdatedAt, item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO audio_tracks (id, document_id, kind, title, artist, album, album_id, artist_person_id, track_number, duration_seconds, genre, year, cover_image_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, 0), $9, $10, $11, $12, NULLIF($13, ''), $14, $15)`,
+				item.ID, item.DocumentID, kindStr, item.Title, item.Artist, item.Album, item.AlbumID, item.ArtistPersonID, item.TrackNumber, item.DurationSeconds, item.Genre, item.Year, item.CoverImageID, item.CreatedAt, item.UpdatedAt)
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 21. Entry Audio Attachments
+	for _, item := range payload.EntryAudioAttachments {
+		var existingID string
+		err := tx.QueryRowContext(ctx, `SELECT id FROM entry_audio_attachments WHERE id = $1`, item.ID).Scan(&existingID)
+		if errors.Is(err, sql.ErrNoRows) {
+			_, err = tx.ExecContext(ctx, `INSERT INTO entry_audio_attachments (id, entry_id, document_id, label, display_order, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+				item.ID, item.EntryID, item.DocumentID, item.Label, item.DisplayOrder, item.CreatedAt)
 			if err == nil {
 				appliedCount++
 			}

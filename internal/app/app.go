@@ -19,6 +19,7 @@ import (
 	agendaapp "adytum/internal/core/agenda/application"
 	agendadomain "adytum/internal/core/agenda/domain"
 	documentsweb "adytum/internal/core/documents/adapters/in/web"
+	documentsaudio "adytum/internal/core/documents/adapters/out/audio"
 	documentspostgres "adytum/internal/core/documents/adapters/out/postgres"
 	documentssqlite "adytum/internal/core/documents/adapters/out/sqlite"
 	documentsapp "adytum/internal/core/documents/application"
@@ -88,6 +89,9 @@ func Run() error {
 	var revisionCardRepo knowledgedomain.RevisionCardRepository
 	var shoppingRepo practicaldomain.ShoppingRepository
 	var documentRepo documentsdomain.DocumentRepository
+	var audioRepo documentsdomain.AudioRepository
+	var albumRepo documentsdomain.AlbumRepository
+	var entryAudioRepo documentsdomain.EntryAudioRepository
 	var syncLogRepo syncdomain.SyncLogRepository
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
@@ -121,6 +125,9 @@ func Run() error {
 		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
 		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
 		documentRepo = documentspostgres.NewDocumentRepository(db)
+		audioRepo = documentspostgres.NewAudioRepository(db)
+		albumRepo = documentspostgres.NewAlbumRepository(db)
+		entryAudioRepo = documentspostgres.NewEntryAudioRepository(db)
 
 		pgSyncRepo := syncpostgres.NewSyncRepository(db)
 		syncLogRepo = pgSyncRepo
@@ -155,6 +162,9 @@ func Run() error {
 		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
 		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
 		documentRepo = documentssqlite.NewDocumentRepository(db)
+		audioRepo = documentssqlite.NewAudioRepository(db)
+		albumRepo = documentssqlite.NewAlbumRepository(db)
+		entryAudioRepo = documentssqlite.NewEntryAudioRepository(db)
 
 		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
 		syncLogRepo = sqliteSyncRepo
@@ -176,6 +186,8 @@ func Run() error {
 	shoppingService := practicalapp.NewShoppingService(shoppingRepo)
 	documentResizer := documentsdomain.NewDefaultImageResizer()
 	documentService := documentsapp.NewDocumentService(documentRepo, documentResizer, "./data/uploads")
+	tagExtractor := documentsaudio.NewTagExtractor()
+	audioService := documentsapp.NewAudioService(documentRepo, audioRepo, albumRepo, personRepo, entryAudioRepo, documentResizer, tagExtractor, "./data/uploads")
 
 	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
 	syncConfig := syncapp.SyncConfig{
@@ -229,6 +241,7 @@ func Run() error {
 		shoppingService,
 		syncService,
 		documentService,
+		audioService,
 	)
 
 	srv := &http.Server{
@@ -280,15 +293,16 @@ func buildMux(
 	shoppingService *practicalapp.ShoppingService,
 	syncService *syncapp.SyncService,
 	documentService *documentsapp.DocumentService,
+	audioService *documentsapp.AudioService,
 ) *http.ServeMux {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
 	projectsHandler := projectsweb.NewHandler(taskService, projectService, metadataTypeService, metadataCategoryService, metadataTagService, renderer)
 	identityHandler := identityweb.NewHandler(personService, renderer)
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
-	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, renderer)
+	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, audioService, renderer)
 	revisionHandler := knowledgeweb.NewRevisionHandler(revisionService, renderer)
 	shoppingHandler := practicalweb.NewShoppingHandler(shoppingService, renderer)
-	documentHandler := documentsweb.NewDocumentHandler(documentService, metadataCategoryService, renderer)
+	documentHandler := documentsweb.NewDocumentHandler(documentService, audioService, metadataCategoryService, personService, renderer)
 	syncAPIHandler := syncapi.NewAPIHandler(syncService)
 	syncWebHandler := syncweb.NewHandler(syncService, renderer)
 
@@ -406,7 +420,7 @@ func buildMux(
 	mux.HandleFunc("GET /practical/shopping/history", shoppingHandler.HistoryList)
 	mux.HandleFunc("GET /practical/shopping/history/{id}", shoppingHandler.HistoryDetail)
 
-	// Routes Documents (PDF, Images & Galeries)
+	// Routes Documents (PDF, Images, Galeries & Audio)
 	mux.HandleFunc("GET /documents/pdf", documentHandler.PDFView)
 	mux.HandleFunc("GET /documents/images", documentHandler.ImagesView)
 	mux.HandleFunc("GET /documents/galleries", documentHandler.ImagesView)
@@ -425,6 +439,23 @@ func buildMux(
 	mux.HandleFunc("DELETE /documents/{id}", documentHandler.Delete)
 	mux.HandleFunc("POST /documents/{id}/delete", documentHandler.Delete)
 	mux.HandleFunc("GET /documents/picker", documentHandler.PickerFragment)
+
+	// Routes Audio
+	mux.HandleFunc("GET /documents/audio", documentHandler.AudioView)
+	mux.HandleFunc("POST /documents/audio/upload", documentHandler.UploadAudio)
+	mux.HandleFunc("GET /documents/audio/{id}/stream", documentHandler.StreamAudio)
+	mux.HandleFunc("POST /documents/audio/{id}/update", documentHandler.UpdateAudioTrack)
+	mux.HandleFunc("PUT /documents/audio/{id}", documentHandler.UpdateAudioTrack)
+	mux.HandleFunc("DELETE /documents/audio/{id}", documentHandler.DeleteAudioTrack)
+	mux.HandleFunc("POST /documents/audio/{id}/delete", documentHandler.DeleteAudioTrack)
+	mux.HandleFunc("POST /knowledge/{id}/audio", documentHandler.AttachAudioToKnowledge)
+	mux.HandleFunc("DELETE /knowledge/{id}/audio/{attachment_id}", documentHandler.DeleteKnowledgeAudioAttachment)
+	mux.HandleFunc("POST /knowledge/{id}/audio/{attachment_id}/delete", documentHandler.DeleteKnowledgeAudioAttachment)
+
+	// Routes Albums Musicaux
+	mux.HandleFunc("POST /documents/albums/create", documentHandler.CreateAlbum)
+	mux.HandleFunc("DELETE /documents/albums/{id}", documentHandler.DeleteAlbum)
+	mux.HandleFunc("POST /documents/albums/{id}/delete", documentHandler.DeleteAlbum)
 
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.Handle("GET /static/", staticH)
@@ -484,6 +515,12 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := documentspostgres.EnsureDocumentSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := documentspostgres.EnsureAudioSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentspostgres.EnsureEntryAudioSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -522,6 +559,12 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := documentssqlite.EnsureDocumentSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentssqlite.EnsureAudioSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentssqlite.EnsureEntryAudioSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

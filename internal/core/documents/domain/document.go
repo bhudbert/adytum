@@ -12,10 +12,11 @@ type FileType string
 const (
 	FileTypeImage FileType = "IMAGE"
 	FileTypePDF   FileType = "PDF"
+	FileTypeAudio FileType = "AUDIO"
 )
 
 func (f FileType) IsValid() bool {
-	return f == FileTypeImage || f == FileTypePDF
+	return f == FileTypeImage || f == FileTypePDF || f == FileTypeAudio
 }
 
 type VariantType string

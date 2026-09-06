@@ -47,6 +47,9 @@ type SyncPayload struct {
 	Documents             []documentsdomain.Document              `json:"documents,omitempty"`
 	DocumentVariants      []documentsdomain.DocumentVariant       `json:"document_variants,omitempty"`
 	Galleries             []documentsdomain.Gallery               `json:"galleries,omitempty"`
+	MusicAlbums           []documentsdomain.MusicAlbum            `json:"music_albums,omitempty"`
+	AudioTracks           []documentsdomain.AudioTrack            `json:"audio_tracks,omitempty"`
+	EntryAudioAttachments []documentsdomain.EntryAudioAttachment  `json:"entry_audio_attachments,omitempty"`
 }
 
 func (p *SyncPayload) TotalItemsCount() int {
@@ -72,5 +75,8 @@ func (p *SyncPayload) TotalItemsCount() int {
 		len(p.ShoppingRunItems) +
 		len(p.Documents) +
 		len(p.DocumentVariants) +
-		len(p.Galleries)
+		len(p.Galleries) +
+		len(p.MusicAlbums) +
+		len(p.AudioTracks) +
+		len(p.EntryAudioAttachments)
 }

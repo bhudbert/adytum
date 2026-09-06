@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	agendaapp "adytum/internal/core/agenda/application"
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsaudio "adytum/internal/core/documents/adapters/out/audio"
 	documentsapp "adytum/internal/core/documents/application"
 	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgeapp "adytum/internal/core/knowledge/application"
@@ -789,6 +791,164 @@ func (m *mockDocumentRepo) ListImagesByGalleryID(ctx context.Context, galleryID 
 	return nil, nil
 }
 
+type mockAudioRepo struct {
+	tracks []documentsdomain.AudioTrack
+}
+
+func (m *mockAudioRepo) CreateTrack(ctx context.Context, track *documentsdomain.AudioTrack) error {
+	m.tracks = append(m.tracks, *track)
+	return nil
+}
+func (m *mockAudioRepo) GetTrackByID(ctx context.Context, id string) (*documentsdomain.AudioTrack, error) {
+	for _, t := range m.tracks {
+		if t.ID == id {
+			return &t, nil
+		}
+	}
+	return nil, sql.ErrNoRows
+}
+func (m *mockAudioRepo) GetTrackByDocumentID(ctx context.Context, docID string) (*documentsdomain.AudioTrack, error) {
+	for _, t := range m.tracks {
+		if t.DocumentID == docID {
+			return &t, nil
+		}
+	}
+	return nil, sql.ErrNoRows
+}
+func (m *mockAudioRepo) ListTracks(ctx context.Context, kind documentsdomain.AudioTrackKind) ([]documentsdomain.AudioTrack, error) {
+	if kind != "" {
+		var res []documentsdomain.AudioTrack
+		for _, t := range m.tracks {
+			if t.Kind == kind {
+				res = append(res, t)
+			}
+		}
+		return res, nil
+	}
+	return m.tracks, nil
+}
+func (m *mockAudioRepo) ListTracksByAlbum(ctx context.Context, albumID string) ([]documentsdomain.AudioTrack, error) {
+	var res []documentsdomain.AudioTrack
+	for _, t := range m.tracks {
+		if t.AlbumID == albumID || t.Album == albumID {
+			res = append(res, t)
+		}
+	}
+	return res, nil
+}
+func (m *mockAudioRepo) ListTracksByArtist(ctx context.Context, artistPersonID int64) ([]documentsdomain.AudioTrack, error) {
+	var res []documentsdomain.AudioTrack
+	for _, t := range m.tracks {
+		if t.ArtistPersonID == artistPersonID {
+			res = append(res, t)
+		}
+	}
+	return res, nil
+}
+func (m *mockAudioRepo) UpdateTrack(ctx context.Context, track *documentsdomain.AudioTrack) error {
+	for i, t := range m.tracks {
+		if t.ID == track.ID {
+			m.tracks[i] = *track
+			return nil
+		}
+	}
+	return nil
+}
+func (m *mockAudioRepo) DeleteTrack(ctx context.Context, id string) error {
+	for i, t := range m.tracks {
+		if t.ID == id {
+			m.tracks = append(m.tracks[:i], m.tracks[i+1:]...)
+			return nil
+		}
+	}
+	return nil
+}
+
+type mockAlbumRepo struct {
+	albums []documentsdomain.MusicAlbum
+}
+
+func (m *mockAlbumRepo) CreateAlbum(ctx context.Context, album *documentsdomain.MusicAlbum) error {
+	m.albums = append(m.albums, *album)
+	return nil
+}
+func (m *mockAlbumRepo) GetAlbumByID(ctx context.Context, id string) (*documentsdomain.MusicAlbum, error) {
+	for _, a := range m.albums {
+		if a.ID == id {
+			return &a, nil
+		}
+	}
+	return nil, documentsdomain.ErrAlbumNotFound
+}
+func (m *mockAlbumRepo) FindAlbumByTitleAndArtist(ctx context.Context, title string, artistPersonID int64) (*documentsdomain.MusicAlbum, error) {
+	for _, a := range m.albums {
+		if strings.EqualFold(a.Title, title) && (artistPersonID == 0 || a.ArtistPersonID == artistPersonID) {
+			return &a, nil
+		}
+	}
+	return nil, documentsdomain.ErrAlbumNotFound
+}
+func (m *mockAlbumRepo) ListAlbums(ctx context.Context) ([]documentsdomain.MusicAlbum, error) {
+	return m.albums, nil
+}
+func (m *mockAlbumRepo) ListAlbumsByArtist(ctx context.Context, artistPersonID int64) ([]documentsdomain.MusicAlbum, error) {
+	var res []documentsdomain.MusicAlbum
+	for _, a := range m.albums {
+		if a.ArtistPersonID == artistPersonID {
+			res = append(res, a)
+		}
+	}
+	return res, nil
+}
+func (m *mockAlbumRepo) UpdateAlbum(ctx context.Context, album *documentsdomain.MusicAlbum) error {
+	for i, a := range m.albums {
+		if a.ID == album.ID {
+			m.albums[i] = *album
+			return nil
+		}
+	}
+	return nil
+}
+func (m *mockAlbumRepo) DeleteAlbum(ctx context.Context, id string) error {
+	for i, a := range m.albums {
+		if a.ID == id {
+			m.albums = append(m.albums[:i], m.albums[i+1:]...)
+			return nil
+		}
+	}
+	return nil
+}
+
+type mockEntryAudioRepo struct {
+	attachments []documentsdomain.EntryAudioAttachment
+}
+
+func (m *mockEntryAudioRepo) CreateAttachment(ctx context.Context, att *documentsdomain.EntryAudioAttachment) error {
+	m.attachments = append(m.attachments, *att)
+	return nil
+}
+func (m *mockEntryAudioRepo) ListAttachmentsByEntry(ctx context.Context, entryID int64) ([]documentsdomain.EntryAudioAttachment, error) {
+	var res []documentsdomain.EntryAudioAttachment
+	for _, a := range m.attachments {
+		if a.EntryID == entryID {
+			res = append(res, a)
+		}
+	}
+	return res, nil
+}
+func (m *mockEntryAudioRepo) DeleteAttachment(ctx context.Context, id string) error {
+	for i, a := range m.attachments {
+		if a.ID == id {
+			m.attachments = append(m.attachments[:i], m.attachments[i+1:]...)
+			return nil
+		}
+	}
+	return nil
+}
+func (m *mockEntryAudioRepo) DeleteAttachmentByDocAndEntry(ctx context.Context, entryID int64, docID string) error {
+	return nil
+}
+
 func setupTestMux(t *testing.T) *http.ServeMux {
 	renderer, err := view.NewRenderer()
 	if err != nil {
@@ -856,12 +1016,27 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 		docs: []documentsdomain.Document{
 			{ID: "doc-1", Title: "Guide PDF", FileType: documentsdomain.FileTypePDF, OriginalFilename: "guide.pdf", FilePath: "/tmp/guide.pdf"},
 			{ID: "doc-2", Title: "Image Test", FileType: documentsdomain.FileTypeImage, OriginalFilename: "test.png", FilePath: "/tmp/test.png"},
+			{ID: "doc-3", Title: "Audio Track", FileType: documentsdomain.FileTypeAudio, OriginalFilename: "track.mp3", FilePath: "/tmp/track.mp3"},
 		},
 	}
 	docResizer := documentsdomain.NewDefaultImageResizer()
 	docSvc := documentsapp.NewDocumentService(docRepo, docResizer, t.TempDir())
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc)
+	audioRepo := &mockAudioRepo{
+		tracks: []documentsdomain.AudioTrack{
+			{ID: "track-1", DocumentID: "doc-3", Kind: documentsdomain.KindMusic, Title: "Audio Track", Artist: "Test Artist", Album: "Test Album", DurationSeconds: 180},
+		},
+	}
+	albumRepo := &mockAlbumRepo{
+		albums: []documentsdomain.MusicAlbum{
+			{ID: "album-1", Title: "Test Album", ReleaseYear: 2026, Genre: "Rock"},
+		},
+	}
+	entryAudioRepo := &mockEntryAudioRepo{}
+	tagExtractor := documentsaudio.NewTagExtractor()
+	audioSvc := documentsapp.NewAudioService(docRepo, audioRepo, albumRepo, &mockPersonRepo{persons: []identitydomain.Person{{ID: 1, FirstName: "Alice"}}}, entryAudioRepo, docResizer, tagExtractor, t.TempDir())
+
+	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -963,6 +1138,10 @@ func TestAppRoutes(t *testing.T) {
 		{"Documents Update Gallery", "POST", "/galleries/gal-1/update", "title=Galerie+Maj&description=Maj", "application/x-www-form-urlencoded", 303},
 		{"Documents Delete Gallery", "POST", "/galleries/gal-1/delete", "", "", 303},
 		{"Documents Picker Fragment", "GET", "/documents/picker", "", "", 200},
+		{"Documents Audio Music Page", "GET", "/documents/audio", "", "", 200},
+		{"Documents Audio Samples Page", "GET", "/documents/audio?tab=samples", "", "", 200},
+		{"Documents Create Album", "POST", "/documents/albums/create", "title=Nouvel+Album&genre=Jazz", "application/x-www-form-urlencoded", 303},
+		{"Documents Delete Album", "POST", "/documents/albums/album-1/delete", "", "", 303},
 	}
 
 	for _, tt := range tests {
@@ -1212,5 +1391,13 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 	mux.ServeHTTP(wCourseChapterDel, reqCourseChapterDel)
 	if wCourseChapterDel.Code != http.StatusOK {
 		t.Errorf("removeCourseChapter HTMX expected 200, got %d", wCourseChapterDel.Code)
+	}
+
+	// Audio Library View
+	reqAudio := httptest.NewRequest("GET", "/documents/audio", nil)
+	wAudio := httptest.NewRecorder()
+	mux.ServeHTTP(wAudio, reqAudio)
+	if wAudio.Code != http.StatusOK {
+		t.Errorf("documents audio expected 200, got %d", wAudio.Code)
 	}
 }

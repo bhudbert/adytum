@@ -74,9 +74,11 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "components", "pdf-viewer.html"),
 		filepath.Join(root, "web", "templates", "components", "image-gallery.html"),
 		filepath.Join(root, "web", "templates", "components", "image-picker.html"),
+		filepath.Join(root, "web", "templates", "components", "audio-clip.html"),
 		filepath.Join(root, "web", "templates", "partials", "documents-pdf-content.html"),
 		filepath.Join(root, "web", "templates", "partials", "documents-images-content.html"),
 		filepath.Join(root, "web", "templates", "partials", "documents-gallery-detail.html"),
+		filepath.Join(root, "web", "templates", "partials", "documents-audio-content.html"),
 	}, nil
 }
 

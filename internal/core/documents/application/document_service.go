@@ -312,15 +312,33 @@ func detectFileTypeAndMime(filename, providedMime string) (domain.FileType, stri
 		return domain.FileTypeImage, "image/gif"
 	case ".webp":
 		return domain.FileTypeImage, "image/webp"
+	case ".mp3":
+		return domain.FileTypeAudio, "audio/mpeg"
+	case ".wav":
+		return domain.FileTypeAudio, "audio/wav"
+	case ".flac":
+		return domain.FileTypeAudio, "audio/flac"
+	case ".ogg":
+		return domain.FileTypeAudio, "audio/ogg"
+	case ".m4a":
+		return domain.FileTypeAudio, "audio/mp4"
+	case ".aac":
+		return domain.FileTypeAudio, "audio/aac"
 	}
 
 	if strings.HasPrefix(providedMime, "image/") {
 		return domain.FileTypeImage, providedMime
 	}
+	if strings.HasPrefix(providedMime, "audio/") {
+		return domain.FileTypeAudio, providedMime
+	}
 
 	detected := mime.TypeByExtension(ext)
 	if strings.HasPrefix(detected, "image/") {
 		return domain.FileTypeImage, detected
+	}
+	if strings.HasPrefix(detected, "audio/") {
+		return domain.FileTypeAudio, detected
 	}
 
 	return "", ""

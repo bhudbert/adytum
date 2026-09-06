@@ -156,7 +156,7 @@ func RenderTwoTierHeader(activeMenu int, activeSubMenu int, width int) string {
 	case 3: // Paramètres
 		subMenus = []string{"[1] Types", "[2] Catégories", "[3] Tags", "[4] Synchronisation"}
 	case 4: // Documents
-		subMenus = []string{"[1] PDF", "[2] Images"}
+		subMenus = []string{"[1] PDF", "[2] Images", "[3] Audio"}
 	}
 
 	var renderedSub []string

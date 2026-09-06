@@ -275,25 +275,38 @@ DROP TABLE project_types;
 
 ---
 
-## 📚 Documentation
+## 🚀 Évolution de l'Application Adytum (DDD, TUI & Synchronisation)
 
-- 📄 `docs/METADATA_REFACTORING.md` - Guide complet avec exemples
-- 📄 `docs/PROJECTS_IMPLEMENTATION.md` - Implémentation des projets
-- 📄 `docs/reprise-vpp.md` - Analyse du brouillon Visual Paradigm
+Toutes les exigences architecturales et fonctionnelles de la plateforme Adytum sont désormais implémentées et validées.
+
+### 📦 1. Modules Métier Implémentés (`internal/core/` & `internal/shared/`)
+- **Shared - Identity** : Gestion des personnes et profils (`Person`).
+- **Shared - Classification** : Système universel de métadonnées (`MetadataType`, `MetadataCategory`, `MetadataTag`, `FieldDefinition`, `EntityMetadataAssociation`).
+- **Core - Projects** : Gestion des projets et des tâches associées.
+- **Core - Agenda** : Inscription de créneaux/blocks de temps (`TimeBlock`) rattachés à des projets et des personnes.
+- **Core - Knowledge** : Base de connaissances (articles, cours, chapitres, liens polymorphes, propriétés personnalisées) + **Révisions & Flashcards** (`RevisionSubject`, `RevisionCard` en 2 ou 3 étapes).
+- **Core - Practical** : Gestion pratique des courses (`ShoppingItem`, `ShoppingRun`, `ShoppingRunItem` avec suivi en direct et archivage).
+- **Core - Documents & Media** : Fichiers documents, variants d'images, galeries photos (`Gallery`), extraits audio, pistes musicales (`AudioTrack`), albums (`MusicAlbum`) et pièces jointes audio aux fiches (`EntryAudioAttachment`).
+- **Core - Sync** : Moteur de synchronisation bidirectionnelle incrémentale et résolution de conflits Last-Write-Wins (LWW) pour toutes les entités (`SyncLog`, `SyncState`, `SyncPayload`).
+
+### 🖥 2. Parité Web (HTMX / Tailwind) & TUI Terminal (Bubbletea)
+L'application respecte strictement la parité entre la version Web et la version TUI via un menu à 2 niveaux synchronisé :
+- `[F1] Organisation` : Agenda, Tâches, Personnes, Projets.
+- `[F2] Connaissances` : Fiches, Révisions (Flashcards).
+- `[F3] Pratique` : Courses (Session active, validation/cochage, historique).
+- `[F4] Paramètres` : Types, Catégories, Tags, Synchronisation.
 
 ---
 
-## 🎉 Conclusion
+## 📚 Documentation Globale du Workspace
 
-La refactorisation est **complète et testée**. Le système est maintenant **totalement générique** et **prêt à évoluer** sans modifications majeures du code core.
-
-### Prochaines étapes recommandées
-1. ✅ Appliquer les métadonnées aux utilisateurs
-2. ✅ Créer des interfaces UI pour gérer les métadonnées
-3. ✅ Ajouter des entités futures (documents, notes, etc.) sans complications
-4. ✅ Améliorer les filtres/recherches avec les métadonnées
+- 📄 `README.md` - Guide de démarrage rapide, variables d'environnement, parité Web/TUI.
+- 📄 `docs/ARCHITECTURE_DDD.md` - Structure des paquets DDD Hexagonaux.
+- 📄 `docs/diagrams/class.puml` - Diagramme de classes UML des entités du domaine.
+- 📄 `docs/diagrams/entites.puml` - Diagramme Entité-Association (Schéma de BD complet).
 
 ---
 
-**Status: ✅ READY FOR PRODUCTION**
+**Status: ✅ ALL MODULES & DIAGRAMS UP TO DATE - READY FOR PRODUCTION**
+
 

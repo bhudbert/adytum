@@ -14,6 +14,7 @@ import (
 	agendasqlite "adytum/internal/core/agenda/adapters/out/sqlite"
 	agendaapp "adytum/internal/core/agenda/application"
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsaudio "adytum/internal/core/documents/adapters/out/audio"
 	documentspostgres "adytum/internal/core/documents/adapters/out/postgres"
 	documentssqlite "adytum/internal/core/documents/adapters/out/sqlite"
 	documentsapp "adytum/internal/core/documents/application"
@@ -77,6 +78,9 @@ func main() {
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
 	var documentRepo documentsdomain.DocumentRepository
+	var audioRepo documentsdomain.AudioRepository
+	var albumRepo documentsdomain.AlbumRepository
+	var entryAudioRepo documentsdomain.EntryAudioRepository
 
 	if cfg.DBDriver == "postgres" {
 		var err error
@@ -106,6 +110,9 @@ func main() {
 		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
 		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
 		documentRepo = documentspostgres.NewDocumentRepository(db)
+		audioRepo = documentspostgres.NewAudioRepository(db)
+		albumRepo = documentspostgres.NewAlbumRepository(db)
+		entryAudioRepo = documentspostgres.NewEntryAudioRepository(db)
 
 		pgSyncRepo := syncpostgres.NewSyncRepository(db)
 		syncLogRepo = pgSyncRepo
@@ -139,6 +146,9 @@ func main() {
 		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
 		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
 		documentRepo = documentssqlite.NewDocumentRepository(db)
+		audioRepo = documentssqlite.NewAudioRepository(db)
+		albumRepo = documentssqlite.NewAlbumRepository(db)
+		entryAudioRepo = documentssqlite.NewEntryAudioRepository(db)
 
 		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
 		syncLogRepo = sqliteSyncRepo
@@ -169,6 +179,8 @@ func main() {
 	uploadDir := "./data/uploads"
 	documentResizer := documentsdomain.NewDefaultImageResizer()
 	documentService := documentsapp.NewDocumentService(documentRepo, documentResizer, uploadDir)
+	tagExtractor := documentsaudio.NewTagExtractor()
+	audioService := documentsapp.NewAudioService(documentRepo, audioRepo, albumRepo, personRepo, entryAudioRepo, documentResizer, tagExtractor, uploadDir)
 
 	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
 	syncConfig := syncapp.SyncConfig{
@@ -194,6 +206,7 @@ func main() {
 		categoryFieldService,
 		syncService,
 		documentService,
+		audioService,
 	)
 
 	p := tea.NewProgram(
@@ -247,6 +260,12 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := documentspostgres.EnsureDocumentSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := documentspostgres.EnsureAudioSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentspostgres.EnsureEntryAudioSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -285,6 +304,12 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := documentssqlite.EnsureDocumentSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentssqlite.EnsureAudioSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentssqlite.EnsureEntryAudioSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

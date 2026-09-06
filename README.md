@@ -1,78 +1,116 @@
 # Adytum
 
-Base de projet Go hybride avec rendu HTML via HTMX, une interface Tailwind et persistance PostgreSQL.
+Application Go monolithique moderne offrant une double interface **Web HTML/HTMX (Tailwind CSS)** et **TUI Terminal (Bubbletea)**, avec persistance **PostgreSQL** ou **SQLite** et synchronisation bidirectionnelle automatique Last-Write-Wins (LWW).
 
-## Arborescence
+---
 
-- `cmd/web` : point d'entrée de l'application web
-- `internal/app` : bootstrap HTTP, routes et orchestration
-- `internal/config` : chargement de la configuration d'environnement
-- `internal/domain` : entités métier et interfaces de repository (`task.go`, `person.go`)
-- `internal/database` : implémentations PostgreSQL des repositories (`client.go`, `task_db.go`, `person_db.go`)
-- `internal/services` : couche service orchestrant la logique métier (`task_service.go`, `person_service.go`)
-- `internal/view` : chargement des templates et chemins utiles
-- `web/templates` : templates HTML
-- `web/static` : assets statiques éventuels
-- `db/migrations` : schéma SQL de référence
-- `scripts` : scripts de lancement locaux, dont PostgreSQL avec Podman
+## 🏛 Architecture & Structure du Code
 
-## Démarrage rapide
+L'application respecte les principes du **Domain-Driven Design (DDD)** et de l'**Architecture Hexagonale (Ports & Adapters)** :
 
-1. Créer le fichier de configuration locale :
+- `cmd/web` : Point d'entrée de l'application Web.
+- `cmd/tui` : Point d'entrée de l'interface terminal TUI (Bubbletea).
+- `internal/core/` : Modules métier cœurs :
+  - `agenda/` : Blocks de temps, événements et affectation de personnes.
+  - `documents/` : Documents, variants d'images, galeries photos, pistes audio & albums de musique, pièces jointes.
+  - `knowledge/` : Fiches de connaissances, spécifications, cours, hiérarchie de chapitres, révisions & flashcards.
+  - `practical/` : Gestion des courses (articles, sessions de courses actives & archivées).
+  - `projects/` : Projets et tâches associées.
+  - `sync/` : Moteur de synchronisation bidirectionnelle LWW entre instances SQLite/PostgreSQL.
+- `internal/shared/` : Composants et modules partagés :
+  - `classification/` : Métadonnées génériques (Types, Catégories, Tags, Champs personnalisés de catégorie).
+  - `identity/` : Personnes et profils utilisateurs.
+  - `postgres/` & `sqlite/` : Adaptateurs de persistance SQL.
+  - `ui/` : Thème, styles et helpers d'interface TUI.
+- `internal/app/` : Bootstrap de l'application web HTTP, routage et orchestration.
+- `internal/view/` : Rendu des templates HTML.
+- `web/templates/` & `web/static/` : Views HTML/HTMX et fichiers statiques.
+- `docs/` : Documentation d'architecture et diagrammes UML/PlantUML.
+
+---
+
+## 🎯 Navigations & Modules Fonctionnels (Parité Web & TUI)
+
+L'application est structurée autour de 4 piliers principaux accessibles aussi bien via l'interface Web que via le menu TUI (`[F1]` à `[F4]`) :
+
+| Raccourci TUI | Domaine | Fonctionnalités |
+|---|---|---|
+| **`[F1] Organisation`** | Agenda, Projets, Tâches, Personnes | Inscription d'événements, gestion de projets, suivi des tâches et annuaire des personnes. |
+| **`[F2] Connaissances`** | Fiches & Révisions | Base de connaissances (articles, cours, chapitres) et fiches de révision / flashcards. |
+| **`[F3] Pratique`** | Courses & Achats | Catalogue d'articles, liste de courses active (cochage en direct) et historique des sessions. |
+| **`[F4] Paramètres`** | Métadonnées & Sync | Configuration des types, catégories, tags génériques et état de la synchronisation. |
+
+---
+
+## 🚀 Démarrage Rapide
+
+### 1. Configuration Locale
+
+Créer le fichier d'environnement local :
 
 ```bash
 cp .env.example .env
-# Éditez .env si vous souhaitez changer les valeurs par défaut
 ```
 
-2. Lancer PostgreSQL avec Podman :
+### 2. Base de Données PostgreSQL (Podman / Docker)
+
+Lancer PostgreSQL en local :
 
 ```bash
 ./scripts/start-postgres.sh
-# Le script lit automatiquement .env si présent
 ```
 
-3. Démarrer l'application :
+### 3. Lancer l'Application Web
 
 ```bash
 go run ./cmd/web
-# L'application charge .env automatiquement en développement
 ```
 
-4. Ouvrir :
+Puis ouvrir dans un navigateur : [http://localhost:8080](http://localhost:8080)
 
-```text
-http://localhost:8080
+### 4. Lancer l'Interface Terminal TUI
+
+```bash
+go run ./cmd/tui
 ```
 
-## Gestion de la configuration
+---
 
-L'application utilise le package `godotenv` pour charger `.env` en développement.
+## ⚙️ Configuration & Variables d'Environnement
 
-| Priorité | Contexte |
-|----------|----------|
-| **Variables d'environnement du processus** | Production (ne sont jamais écrasées) |
-| **Fichier `.env`** | Développement local |
-| **Valeurs par défaut du code** | Repli final |
+L'application charge le fichier `.env` via `godotenv`. Les variables de processus ont la priorité sur les fichiers `.env`.
 
-### Variables disponibles
-
-| Variable | Défaut | Description |
-|----------|--------|-------------|
-| `ADYTUM_ADDR` | `:8080` | Adresse d'écoute HTTP |
-| `POSTGRES_HOST` | `localhost` | Hôte PostgreSQL |
+| Variable | Valeur par défaut | Description |
+|---|---|---|
+| `ADYTUM_ADDR` | `:8080` | Adresse d'écoute du serveur Web |
+| `POSTGRES_HOST` | `localhost` | Hôte de la base de données PostgreSQL |
 | `POSTGRES_PORT` | `5432` | Port PostgreSQL |
 | `POSTGRES_USER` | `adytum` | Utilisateur PostgreSQL |
 | `POSTGRES_PASSWORD` | `adytum` | Mot de passe PostgreSQL |
-| `POSTGRES_DB` | `adytum` | Base de données PostgreSQL |
-| `POSTGRES_SSLMODE` | `disable` | Mode SSL PostgreSQL |
-| `DATABASE_URL` | *(construit depuis les vars ci-dessus)* | DSN complet – écrase les vars individuelles si défini |
+| `POSTGRES_DB` | `adytum` | Nom de la base de données PostgreSQL |
+| `POSTGRES_SSLMODE` | `disable` | Mode SSL pour la connexion PostgreSQL |
+| `DATABASE_URL` | *(Optionnel)* | DSN PostgreSQL complet (écrase les variables individuelles) |
 
-> En production, positionnez directement ces variables dans votre environnement d'exécution (systemd, Kubernetes, etc.) sans fournir de fichier `.env`.
+---
 
-## Notes
+## 🧪 Tests & Validation
 
-L’interface utilise Tailwind via le CDN dans `web/templates/layout.html`, donc aucun pipeline front n’est requis pour démarrer le projet.
+Exécuter la suite de tests unitaires et d'intégration :
 
-Le schéma des tables `tasks` et `persons` est créé automatiquement au démarrage. Le fichier `db/migrations/001_init.sql` sert de référence conventionnelle et peut être repris par un outil de migration si vous en ajoutez un plus tard.
+```bash
+./scripts/test.sh
+```
 
+Pour la couverture sans rapport de couverture HTML :
+
+```bash
+./scripts/test.sh --no-cover
+```
+
+---
+
+## 📚 Documentation & Diagrammes UML
+
+Les diagrammes de classes et entités-associations à jour se trouvent dans le répertoire `docs/diagrams/` :
+- [class.puml](file:///data/devsecops/repository/build/Bruno/apps/adytum/docs/diagrams/class.puml) : Diagramme de classes des entités du domaine DDD.
+- [entites.puml](file:///data/devsecops/repository/build/Bruno/apps/adytum/docs/diagrams/entites.puml) : Diagramme Entité-Association (Schéma de Base de Données).

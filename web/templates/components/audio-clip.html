@@ -1,0 +1,57 @@
+{{define "audio-clip"}}
+<!-- Composant partagé : Lecteur audio compact pour fiches de connaissances et révisions -->
+<div class="audio-clip-card group flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/90 p-2.5 sm:p-3 shadow-xs transition hover:border-blue-300 hover:shadow-soft"
+     data-audio-id="{{if .Track}}{{.Track.ID}}{{else}}{{.DocumentID}}{{end}}">
+    <div class="flex items-center gap-3 min-w-0 flex-1">
+        <!-- Icône onde sonore / note -->
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100 group-hover:bg-blue-600 group-hover:text-white transition-colors duration-200">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+        </div>
+
+        <!-- Libellé & Métadonnées -->
+        <div class="flex flex-col min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-slate-800 truncate" title="{{.Label}}">
+                    {{if .Label}}{{.Label}}{{else if .Track}}{{.Track.Title}}{{else}}Extrait audio{{end}}
+                </span>
+                {{if .Track}}
+                    {{if .Track.FormattedDuration}}
+                    <span class="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-slate-500">
+                        {{.Track.FormattedDuration}}
+                    </span>
+                    {{end}}
+                {{end}}
+            </div>
+            <p class="text-[10px] text-slate-400 truncate">
+                {{if and .Track (ne .Track.Artist "Artiste inconnu")}}{{.Track.Artist}} • {{end}}
+                {{if .Document}}{{.Document.OriginalFilename}}{{else}}Audio MP3/WAV/FLAC{{end}}
+            </p>
+        </div>
+    </div>
+
+    <!-- Lecteur audio standard stylisé ultra-compact -->
+    <div class="flex items-center gap-2 shrink-0">
+        <audio controls preload="none" class="h-8 max-w-[180px] sm:max-w-[220px] rounded-lg">
+            <source src="/documents/audio/{{.DocumentID}}/stream" type="{{if .Document}}{{.Document.MimeType}}{{else}}audio/mpeg{{end}}">
+            Votre navigateur ne supporte pas l'élément audio.
+        </audio>
+
+        {{if .EntryID}}
+        <!-- Bouton supprimer l'attachement sonore -->
+        <button type="button"
+                hx-delete="/knowledge/{{.EntryID}}/audio/{{.ID}}"
+                hx-confirm="Détacher cet extrait audio de la fiche ?"
+                hx-target="closest .audio-clip-card"
+                hx-swap="outerHTML swap:0.2s"
+                title="Supprimer cet extrait audio"
+                class="rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600 transition">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+        </button>
+        {{end}}
+    </div>
+</div>
+{{end}}

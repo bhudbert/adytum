@@ -14,23 +14,27 @@ import (
 )
 
 type Model struct {
-	service         *documentsapp.DocumentService
-	width           int
-	height          int
-	subTab          int // 0: PDF, 1: Galeries d'images
-	docs            []documentsdomain.Document
-	galleries       []documentsdomain.Gallery
-	selectedIdx     int
-	selectedGalIdx  int
-	activeGallery   *documentsdomain.Gallery
-	galleryImages   []documentsdomain.Document
-	statusMsg       string
+	service          *documentsapp.DocumentService
+	audioService     *documentsapp.AudioService
+	width            int
+	height           int
+	subTab           int // 0: PDF, 1: Galeries d'images, 2: Médiathèque Audio
+	docs             []documentsdomain.Document
+	galleries        []documentsdomain.Gallery
+	audioTracks      []documentsdomain.AudioTrack
+	selectedIdx      int
+	selectedGalIdx   int
+	selectedAudioIdx int
+	activeGallery    *documentsdomain.Gallery
+	galleryImages    []documentsdomain.Document
+	statusMsg        string
 }
 
-func NewModel(service *documentsapp.DocumentService) *Model {
+func NewModel(service *documentsapp.DocumentService, audioService *documentsapp.AudioService) *Model {
 	m := &Model{
-		service: service,
-		subTab:  0,
+		service:      service,
+		audioService: audioService,
+		subTab:       0,
 	}
 	m.Reload()
 	return m
@@ -42,6 +46,14 @@ func (m *Model) SetSize(w, h int) {
 }
 
 func (m *Model) Shortcuts() []ui.Shortcut {
+	if m.subTab == 2 {
+		return []ui.Shortcut{
+			{Key: "↑/↓", Desc: "Naviguer"},
+			{Key: "tab", Desc: "Changer onglet"},
+			{Key: "d", Desc: "Supprimer piste"},
+			{Key: "r", Desc: "Actualiser"},
+		}
+	}
 	if m.subTab == 1 && m.activeGallery != nil {
 		return []ui.Shortcut{
 			{Key: "↑/↓", Desc: "Naviguer"},
@@ -76,11 +88,12 @@ func (m *Model) IsTyping() bool {
 }
 
 func (m *Model) SetSubTab(tab int) {
-	if tab == 0 || tab == 1 {
+	if tab >= 0 && tab <= 2 {
 		m.subTab = tab
 		m.activeGallery = nil
 		m.selectedIdx = 0
 		m.selectedGalIdx = 0
+		m.selectedAudioIdx = 0
 		m.Reload()
 	}
 }
@@ -101,7 +114,7 @@ func (m *Model) Reload() {
 		if m.selectedIdx >= len(m.docs) {
 			m.selectedIdx = max(0, len(m.docs)-1)
 		}
-	} else {
+	} else if m.subTab == 1 {
 		gals, err := m.service.ListGalleries(ctx)
 		if err != nil {
 			m.statusMsg = "Erreur chargement galeries: " + err.Error()
@@ -121,6 +134,18 @@ func (m *Model) Reload() {
 				m.selectedIdx = max(0, len(m.galleryImages)-1)
 			}
 		}
+	} else if m.subTab == 2 {
+		if m.audioService != nil {
+			tracks, err := m.audioService.ListTracks(ctx, "")
+			if err != nil {
+				m.statusMsg = "Erreur chargement audio: " + err.Error()
+				return
+			}
+			m.audioTracks = tracks
+			if m.selectedAudioIdx >= len(m.audioTracks) {
+				m.selectedAudioIdx = max(0, len(m.audioTracks)-1)
+			}
+		}
 	}
 }
 
@@ -133,7 +158,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "up", "k":
-			if m.subTab == 0 {
+			if m.subTab == 2 {
+				if m.selectedAudioIdx > 0 {
+					m.selectedAudioIdx--
+				}
+			} else if m.subTab == 0 {
 				if m.selectedIdx > 0 {
 					m.selectedIdx--
 				}
@@ -147,7 +176,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		case "down", "j":
-			if m.subTab == 0 {
+			if m.subTab == 2 {
+				if m.selectedAudioIdx < len(m.audioTracks)-1 {
+					m.selectedAudioIdx++
+				}
+			} else if m.subTab == 0 {
 				if m.selectedIdx < len(m.docs)-1 {
 					m.selectedIdx++
 				}
@@ -173,21 +206,34 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.Reload()
 			}
 		case "tab":
-			m.subTab = (m.subTab + 1) % 2
+			m.subTab = (m.subTab + 1) % 3
 			m.activeGallery = nil
 			m.selectedIdx = 0
 			m.selectedGalIdx = 0
+			m.selectedAudioIdx = 0
 			m.Reload()
 		case "1":
 			m.SetSubTab(0)
 		case "2":
 			m.SetSubTab(1)
+		case "3":
+			m.SetSubTab(2)
 		case "r":
 			m.Reload()
 			m.statusMsg = "Données actualisées."
 		case "d", "x":
 			ctx := context.Background()
-			if m.subTab == 0 && len(m.docs) > 0 && m.selectedIdx < len(m.docs) {
+			if m.subTab == 2 && len(m.audioTracks) > 0 && m.selectedAudioIdx < len(m.audioTracks) {
+				track := m.audioTracks[m.selectedAudioIdx]
+				if m.audioService != nil {
+					if err := m.audioService.DeleteTrack(ctx, track.ID); err != nil {
+						m.statusMsg = "Erreur: " + err.Error()
+					} else {
+						m.statusMsg = fmt.Sprintf("Piste audio %q supprimée.", track.Title)
+						m.Reload()
+					}
+				}
+			} else if m.subTab == 0 && len(m.docs) > 0 && m.selectedIdx < len(m.docs) {
 				doc := m.docs[m.selectedIdx]
 				if err := m.service.DeleteDocument(ctx, doc.ID); err != nil {
 					m.statusMsg = "Erreur: " + err.Error()
@@ -258,6 +304,68 @@ func (m *Model) View() string {
 				fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Chemin"), ui.StyleDim.Render(doc.FilePath)),
 				fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Date"), ui.StyleDim.Render(doc.CreatedAt.Format("02/01/2006 15:04"))),
 			}
+			rightContent = lipgloss.NewStyle().Width(halfWidth).BorderStyle(lipgloss.RoundedBorder()).BorderForeground(ui.ColorBorderHi).Padding(0, 1).Render(strings.Join(lines, "\n"))
+		}
+		return lipgloss.JoinVertical(lipgloss.Left, header, lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, " ", rightContent))
+	}
+
+	if m.subTab == 2 {
+		// Vue Médiathèque Audio
+		header := lipgloss.NewStyle().Bold(true).Foreground(ui.ColorPrimary).Render(
+			fmt.Sprintf("── Documents > Médiathèque Audio (%d pistes) ──", len(m.audioTracks)),
+		)
+		if len(m.audioTracks) == 0 {
+			return lipgloss.JoinVertical(lipgloss.Left, header, ui.StyleMuted.Render("\nAucune piste audio importée."))
+		}
+
+		var items []string
+		for i, track := range m.audioTracks {
+			cursor := "  "
+			style := ui.StyleText
+			if i == m.selectedAudioIdx {
+				cursor = "▶ "
+				style = lipgloss.NewStyle().Bold(true).Foreground(ui.ColorBorderHi).Background(ui.ColorSurfaceHi)
+			}
+			name := track.Title
+			if len(name) > halfWidth-14 {
+				name = name[:halfWidth-17] + "..."
+			}
+			dur := track.FormattedDuration()
+			line := fmt.Sprintf("%s%-*s %s", cursor, halfWidth-14, name, dur)
+			items = append(items, style.Render(line))
+		}
+		leftPanel := lipgloss.NewStyle().Width(halfWidth).BorderStyle(lipgloss.RoundedBorder()).BorderForeground(ui.ColorBorder).Padding(0, 1).Render(strings.Join(items, "\n"))
+
+		var rightContent string
+		if m.selectedAudioIdx < len(m.audioTracks) {
+			track := m.audioTracks[m.selectedAudioIdx]
+			kindBadge := "[🎵 Musique]"
+			if track.Kind == documentsdomain.KindGenericAudio {
+				kindBadge = "[🔊 Sample / Audio]"
+			}
+			albumName := track.Album
+			if track.AlbumTitle != "" {
+				albumName = track.AlbumTitle
+			}
+			lines := []string{
+				lipgloss.NewStyle().Bold(true).Foreground(ui.ColorSecondary).Render("Détails de la piste audio :"),
+				"",
+				fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Type"), ui.StyleHighlight.Render(kindBadge)),
+				fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Titre"), ui.StyleText.Render(track.Title)),
+				fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Artiste"), ui.StyleHighlight.Render(track.DisplayArtist())),
+				fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Album"), ui.StyleText.Render(albumName)),
+				fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Durée"), ui.StyleDim.Render(track.FormattedDuration())),
+			}
+			if track.TrackNumber > 0 {
+				lines = append(lines, fmt.Sprintf("%s: %d", ui.StyleMuted.Render("Piste n°"), track.TrackNumber))
+			}
+			if track.Year > 0 {
+				lines = append(lines, fmt.Sprintf("%s: %d", ui.StyleMuted.Render("Année"), track.Year))
+			}
+			if track.Genre != "" {
+				lines = append(lines, fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Genre"), ui.StyleDim.Render(track.Genre)))
+			}
+			lines = append(lines, fmt.Sprintf("%s: %s", ui.StyleMuted.Render("Date d'ajout"), ui.StyleDim.Render(track.CreatedAt.Format("02/01/2006 15:04"))))
 			rightContent = lipgloss.NewStyle().Width(halfWidth).BorderStyle(lipgloss.RoundedBorder()).BorderForeground(ui.ColorBorderHi).Padding(0, 1).Render(strings.Join(lines, "\n"))
 		}
 		return lipgloss.JoinVertical(lipgloss.Left, header, lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, " ", rightContent))

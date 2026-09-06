@@ -1,58 +1,56 @@
-# Architecture DDD cible (`internal/`)
+# Architecture Domain-Driven Design (DDD) & Hexagonale (`internal/`)
 
-Ce document fixe l'arborescence cible demandee.
+Ce document décrit l'organisation DDD et Hexagonale effective d'Adytum.
 
-## Structure
+## Structure des Paquets
 
-- `core/`
-  - `agenda/`
-    - `domain/`
-    - `application/`
-    - `adapters/in/web/`
-    - `adapters/in/api/`
-    - `adapters/in/cli/`
-    - `adapters/out/postgres/`
-  - `projects/`
-    - `domain/`
-    - `application/`
-    - `adapters/in/web/`
-    - `adapters/in/api/`
-    - `adapters/in/cli/`
-    - `adapters/out/postgres/`
+- `internal/core/` (Domaines Métier Cœurs)
+  - `agenda/` : Blocks de temps et événements.
+    - `domain/` : Entités `TimeBlock` et contrat `TimeBlockRepository`.
+    - `application/` : Service `TimeBlockService`.
+    - `adapters/in/web/` : Handlers HTTP Web / HTMX.
+    - `adapters/in/tui/` : Modèle Bubbletea pour l'agenda.
+    - `adapters/out/postgres/` & `adapters/out/sqlite/` : Persistance SQL.
+  - `documents/` : Fichiers, galeries photos, pistes audio & albums de musique.
+    - `domain/` : Entités `Document`, `DocumentVariant`, `Gallery`, `MusicAlbum`, `AudioTrack`, `EntryAudioAttachment`.
+    - `application/` : Services `DocumentService`, `AudioService`, `AlbumService`, extraction de métadonnées audio ID3.
+    - `adapters/in/web/` & `adapters/in/tui/` : Handlers et vues.
+    - `adapters/out/postgres/` & `adapters/out/sqlite/` : Persistance SQL & stockage de fichiers.
+  - `knowledge/` : Fiches de connaissances, cours, hiérarchie & révisions / flashcards.
+    - `domain/` : Entités `KnowledgeEntry`, `CourseChapter`, `EntryPropertyValue`, `KnowledgeLink`, `RevisionSubject`, `RevisionCard`.
+    - `application/` : Services `KnowledgeService`, `CourseService`, `RevisionService`.
+    - `adapters/in/web/` & `adapters/in/tui/` : Handlers Web et modèles TUI (Fiches & Révisions).
+    - `adapters/out/postgres/` & `adapters/out/sqlite/` : Persistance SQL.
+  - `practical/` : Gestion des courses et achats.
+    - `domain/` : Entités `ShoppingItem`, `ShoppingRun`, `ShoppingRunItem`.
+    - `application/` : Service `ShoppingService`.
+    - `adapters/in/web/` & `adapters/in/tui/` : Handlers Web et modèle TUI.
+    - `adapters/out/postgres/` & `adapters/out/sqlite/` : Persistance SQL.
+  - `projects/` : Gestion de projets et tâches.
+    - `domain/` : Entités `Project`, `Task`.
+    - `application/` : Services `ProjectService`, `TaskService`.
+    - `adapters/in/web/` & `adapters/in/tui/` : Handlers Web et modèle TUI.
+    - `adapters/out/postgres/` & `adapters/out/sqlite/` : Persistance SQL.
+  - `sync/` : Moteur de synchronisation bidirectionnelle LWW.
+    - `domain/` : Entités `SyncLog`, `SyncState`, DTO `SyncPayload`.
+    - `application/` : Service `SyncEngineService`.
+    - `adapters/out/postgres/` & `adapters/out/sqlite/` : Implémentations d'export incrémental et ingestion LWW.
 
-- `shared/`
-  - `classification/`
-    - `domain/`
-    - `application/`
-    - `adapters/in/web/`
-    - `adapters/in/api/`
-    - `adapters/in/cli/`
-    - `adapters/out/postgres/`
-  - `identity/`
-    - `domain/`
-    - `application/`
-    - `adapters/in/web/`
-    - `adapters/in/api/`
-    - `adapters/in/cli/`
-    - `adapters/out/postgres/`
+- `internal/shared/` (Domaines & Infrastructure Partagés)
+  - `classification/` : Métadonnées génériques (Types, Catégories, Tags, FieldDefinitions).
+    - `domain/`, `application/`, `adapters/in/web/`, `adapters/in/tui/`, `adapters/out/postgres/`, `adapters/out/sqlite/`.
+  - `identity/` : Personnes et profil utilisateur (`Person`).
+  - `postgres/` & `sqlite/` : Helper et initialisation des pools SQL.
+  - `ui/` : Thème, palette de couleurs lipgloss, formulaires et styles TUI réutilisables.
 
-## Regles de responsabilites
+---
 
-- `domain/`: entites, value objects, interfaces de repository, regles metier.
-- `application/`: use-cases, orchestration, policies applicatives.
-- `adapters/in/web/`: handlers HTTP pages/HTMX.
-- `adapters/in/api/`: endpoints JSON (reserve pour plus tard).
-- `adapters/in/cli/`: commandes terminal (reserve pour plus tard).
-- `adapters/out/postgres/`: implementation SQL concrete des repositories.
+## Règles de Responsabilités
 
-## Migration progressive proposee
+- **`domain/`** : Purement Go. Entités, Value Objects, interfaces de Repository, validation métier et erreurs sentinelles. Ne dépend d'aucune infrastructure SQL ou HTTP/TUI.
+- **`application/`** : Services applicatifs orchestrant le domaine, propageant le `context.Context` et enrichissant les erreurs.
+- **`adapters/in/web/`** : Handlers HTTP standards (Go `net/http`) rendant du HTML via templates / HTMX et supportant les requêtes JSON.
+- **`adapters/in/tui/`** : Sub-modèles Bubbletea implémentant les contrats TUI communs (`SetSize`, `Shortcuts`, `StatusMsg`, `IsTyping`, `Reload`).
+- **`adapters/out/postgres/` & `adapters/out/sqlite/`** : Implémentation concrète de l'accès aux données PostgreSQL et SQLite.
 
-1. Deplacer le domaine `projects` + `tasks` vers `core/projects/domain`.
-2. Deplacer `metadata*` vers `shared/classification/domain`.
-3. Deplacer `person` vers `shared/identity/domain`.
-4. Deplacer les services vers `application/` de chaque module.
-5. Deplacer les repositories SQL vers `adapters/out/postgres/`.
-6. Extraire les handlers de `internal/app/app.go` vers `adapters/in/web/`.
-
-Pendant la migration, conserver des couches de compatibilite pour garder la compilation verte.
 

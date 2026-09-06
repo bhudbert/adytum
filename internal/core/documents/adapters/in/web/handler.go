@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,8 @@ import (
 	documentsdomain "adytum/internal/core/documents/domain"
 	classificationapp "adytum/internal/shared/classification/application"
 	classificationdomain "adytum/internal/shared/classification/domain"
+	identityapp "adytum/internal/shared/identity/application"
+	identitydomain "adytum/internal/shared/identity/domain"
 	"adytum/internal/view"
 )
 
@@ -18,12 +21,23 @@ type pageData struct {
 	Title              string
 	Page               string
 	ActiveTab          string
+	SelectedTab        string
 	Documents          []documentsdomain.Document
 	Document           *documentsdomain.Document
 	Galleries          []documentsdomain.Gallery
 	Gallery            *documentsdomain.Gallery
+	AudioTracks        []documentsdomain.AudioTrack
+	AudioTrack         *documentsdomain.AudioTrack
+	GenericTracks      []documentsdomain.AudioTrack
+	MusicAlbums        []documentsdomain.MusicAlbum
+	MusicAlbum         *documentsdomain.MusicAlbum
+	MusicHierarchy     []documentsapp.ArtistMusicGroup
+	Persons            []identitydomain.Person
+	AudioAlbums        []documentsdomain.AlbumSummary
+	AudioArtists       []documentsdomain.ArtistSummary
 	SelectedDocumentID string
 	SelectedGalleryID  string
+	SelectedTrackID    string
 	MetadataCategories []classificationdomain.MetadataCategory
 	AcceptMime         string
 	ErrorMessage       string
@@ -33,18 +47,24 @@ type pageData struct {
 
 type DocumentHandler struct {
 	service         *documentsapp.DocumentService
+	audioService    *documentsapp.AudioService
 	categoryService *classificationapp.MetadataCategoryService
+	personService   *identityapp.PersonService
 	renderer        *view.Renderer
 }
 
 func NewDocumentHandler(
 	service *documentsapp.DocumentService,
+	audioService *documentsapp.AudioService,
 	categoryService *classificationapp.MetadataCategoryService,
+	personService *identityapp.PersonService,
 	renderer *view.Renderer,
 ) *DocumentHandler {
 	return &DocumentHandler{
 		service:         service,
+		audioService:    audioService,
 		categoryService: categoryService,
+		personService:   personService,
 		renderer:        renderer,
 	}
 }
@@ -545,7 +565,7 @@ func extractID(r *http.Request, key string) string {
 	for i, p := range parts {
 		if (p == "documents" || p == "galleries" || p == "raw") && i+1 < len(parts) {
 			val := parts[i+1]
-			if val != "pdf" && val != "images" && val != "upload" && val != "picker" && val != "raw" && val != "galleries" {
+			if val != "pdf" && val != "images" && val != "audio" && val != "upload" && val != "picker" && val != "raw" && val != "galleries" && val != "stream" {
 				return val
 			}
 		}
@@ -560,4 +580,342 @@ func extractID(r *http.Request, key string) string {
 		return parts[len(parts)-1]
 	}
 	return ""
+}
+
+// AudioView affiche la médiathèque musicale et d'audios/samples.
+func (h *DocumentHandler) AudioView(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	musicTracks, err := h.audioService.ListTracks(ctx, documentsdomain.KindMusic)
+	if err != nil {
+		slog.ErrorContext(ctx, "list music tracks", "error", err)
+	}
+
+	genericTracks, err := h.audioService.ListTracks(ctx, documentsdomain.KindGenericAudio)
+	if err != nil {
+		slog.ErrorContext(ctx, "list generic audio tracks", "error", err)
+	}
+
+	albums, err := h.audioService.ListAlbums(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "list audio albums", "error", err)
+	}
+
+	hierarchy, err := h.audioService.GetMusicLibraryHierarchy(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "get music hierarchy", "error", err)
+	}
+
+	var persons []identitydomain.Person
+	if h.personService != nil {
+		if pList, pErr := h.personService.List(ctx); pErr == nil {
+			persons = pList
+		}
+	}
+
+	tab := r.URL.Query().Get("tab")
+	if tab != "samples" {
+		tab = "music"
+	}
+
+	var noticeMsg string
+	if r.URL.Query().Get("uploaded") == "true" {
+		noticeMsg = "Fichier audio importé et analysé avec succès."
+	}
+
+	data := pageData{
+		Title:              "Médiathèque Audio & Musique - Adytum",
+		Page:               "documents-audio",
+		ActiveTab:          "audio",
+		SelectedTab:        tab,
+		AudioTracks:        musicTracks,
+		GenericTracks:      genericTracks,
+		MusicAlbums:        albums,
+		MusicHierarchy:     hierarchy,
+		Persons:            persons,
+		NoticeMessage:      noticeMsg,
+	}
+
+	if isHTMXRequest(r) && r.Header.Get("HX-Target") == "audio-content-container" {
+		if err := h.renderer.Render(w, "documents-audio-content", data); err != nil {
+			slog.ErrorContext(ctx, "render audio content fragment", "error", err)
+			http.Error(w, "erreur de rendu", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
+		slog.ErrorContext(ctx, "render documents audio page", "error", err)
+		http.Error(w, "erreur de rendu de la page", http.StatusInternalServerError)
+	}
+}
+
+// UploadAudio traite l'importation de fichiers MP3, WAV, FLAC avec extraction des métadonnées.
+func (h *DocumentHandler) UploadAudio(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := r.ParseMultipartForm(100 << 20); err != nil {
+		http.Error(w, "fichier trop volumineux ou requête invalide", http.StatusBadRequest)
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		http.Error(w, "fichier requis", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	kindStr := r.FormValue("kind")
+	kind := documentsdomain.AudioTrackKind(kindStr)
+	if !kind.IsValid() {
+		kind = documentsdomain.KindMusic
+	}
+
+	artistPersonID, _ := strconv.ParseInt(r.FormValue("artist_person_id"), 10, 64)
+	albumID := strings.TrimSpace(r.FormValue("album_id"))
+	newAlbumTitle := strings.TrimSpace(r.FormValue("new_album_title"))
+
+	opts := documentsapp.UploadAudioOptions{
+		Kind:           kind,
+		ArtistPersonID: artistPersonID,
+		AlbumID:        albumID,
+		NewAlbumTitle:  newAlbumTitle,
+	}
+
+	track, err := h.audioService.UploadAudio(ctx, header.Filename, header.Header.Get("Content-Type"), file, opts)
+	if err != nil {
+		slog.ErrorContext(ctx, "upload audio track", "error", err)
+		http.Error(w, "échec de l'importation audio: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	slog.InfoContext(ctx, "audio uploaded successfully", "track_id", track.ID, "title", track.Title, "kind", track.Kind)
+	redirectURL := "/documents/audio?uploaded=true"
+	if kind == documentsdomain.KindGenericAudio {
+		redirectURL += "&tab=samples"
+	}
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+}
+
+// StreamAudio diffuse le fichier audio avec support natif du header Range (seekable via http.ServeContent).
+func (h *DocumentHandler) StreamAudio(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := extractID(r, "id")
+	if id == "" {
+		http.Error(w, "identifiant manquant", http.StatusBadRequest)
+		return
+	}
+
+	filePath, mimeType, filename, updatedAt, err := h.audioService.GetAudioStream(ctx, id)
+	if err != nil {
+		slog.ErrorContext(ctx, "get audio stream", "id", id, "error", err)
+		http.Error(w, "fichier audio introuvable", http.StatusNotFound)
+		return
+	}
+
+	f, err := os.Open(filePath)
+	if err != nil {
+		slog.ErrorContext(ctx, "open audio file", "file_path", filePath, "error", err)
+		http.Error(w, "impossible d'ouvrir le fichier audio", http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	if mimeType != "" {
+		w.Header().Set("Content-Type", mimeType)
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+
+	http.ServeContent(w, r, filename, updatedAt, f)
+}
+
+// UpdateAudioTrack met à jour les tags et métadonnées d'un morceau.
+func (h *DocumentHandler) UpdateAudioTrack(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := extractID(r, "id")
+	if id == "" {
+		http.Error(w, "identifiant manquant", http.StatusBadRequest)
+		return
+	}
+
+	title := r.FormValue("title")
+	artist := r.FormValue("artist")
+	album := r.FormValue("album")
+	albumID := r.FormValue("album_id")
+	artistPersonID, _ := strconv.ParseInt(r.FormValue("artist_person_id"), 10, 64)
+	genre := r.FormValue("genre")
+	trackNumber, _ := strconv.Atoi(r.FormValue("track_number"))
+	duration, _ := strconv.Atoi(r.FormValue("duration_seconds"))
+	year, _ := strconv.Atoi(r.FormValue("year"))
+	kindStr := r.FormValue("kind")
+	kind := documentsdomain.AudioTrackKind(kindStr)
+	if !kind.IsValid() {
+		kind = documentsdomain.KindMusic
+	}
+
+	_, err := h.audioService.UpdateTrack(ctx, id, title, artist, album, albumID, artistPersonID, trackNumber, duration, year, genre, kind)
+	if err != nil {
+		slog.ErrorContext(ctx, "update audio track", "id", id, "error", err)
+		http.Error(w, "erreur de mise à jour: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	redirectURL := "/documents/audio"
+	if kind == documentsdomain.KindGenericAudio {
+		redirectURL += "?tab=samples"
+	}
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+}
+
+// DeleteAudioTrack supprime un morceau et son document associé.
+func (h *DocumentHandler) DeleteAudioTrack(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := extractID(r, "id")
+	if id == "" {
+		http.Error(w, "identifiant manquant", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.audioService.DeleteTrack(ctx, id); err != nil {
+		slog.ErrorContext(ctx, "delete audio track", "id", id, "error", err)
+		http.Error(w, "erreur de suppression", http.StatusInternalServerError)
+		return
+	}
+
+	if isHTMXRequest(r) {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/documents/audio", http.StatusSeeOther)
+}
+
+// CreateAlbum crée un nouvel album musical.
+func (h *DocumentHandler) CreateAlbum(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	title := strings.TrimSpace(r.FormValue("title"))
+	if title == "" {
+		http.Error(w, "titre d'album requis", http.StatusBadRequest)
+		return
+	}
+	artistPersonID, _ := strconv.ParseInt(r.FormValue("artist_person_id"), 10, 64)
+	year, _ := strconv.Atoi(r.FormValue("release_year"))
+	genre := strings.TrimSpace(r.FormValue("genre"))
+	description := strings.TrimSpace(r.FormValue("description"))
+
+	album := &documentsdomain.MusicAlbum{
+		Title:          title,
+		ArtistPersonID: artistPersonID,
+		ReleaseYear:    year,
+		Genre:          genre,
+		Description:    description,
+	}
+
+	if err := h.audioService.CreateAlbum(ctx, album); err != nil {
+		slog.ErrorContext(ctx, "create album", "error", err)
+		http.Error(w, "erreur création album: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, "/documents/audio", http.StatusSeeOther)
+}
+
+// DeleteAlbum supprime un album musical.
+func (h *DocumentHandler) DeleteAlbum(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := extractID(r, "id")
+	if id == "" {
+		http.Error(w, "identifiant album manquant", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.audioService.DeleteAlbum(ctx, id); err != nil {
+		slog.ErrorContext(ctx, "delete album", "id", id, "error", err)
+		http.Error(w, "erreur suppression album: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if isHTMXRequest(r) {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/documents/audio", http.StatusSeeOther)
+}
+
+// AttachAudioToKnowledge rattache un extrait sonore à une fiche de connaissance.
+func (h *DocumentHandler) AttachAudioToKnowledge(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	idStr := r.PathValue("id")
+	if idStr == "" {
+		idStr = extractID(r, "id")
+	}
+	entryID, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil || entryID <= 0 {
+		http.Error(w, "identifiant de fiche invalide", http.StatusBadRequest)
+		return
+	}
+
+	label := strings.TrimSpace(r.FormValue("label"))
+	if label == "" {
+		label = "Extrait sonore"
+	}
+
+	docID := strings.TrimSpace(r.FormValue("document_id"))
+
+	// Si un fichier est uploadé directement dans le formulaire
+	if file, header, formErr := r.FormFile("file"); formErr == nil && header != nil {
+		defer file.Close()
+		track, upErr := h.audioService.UploadAudio(ctx, header.Filename, header.Header.Get("Content-Type"), file, documentsapp.UploadAudioOptions{
+			Kind: documentsdomain.KindGenericAudio,
+		})
+		if upErr != nil {
+			slog.ErrorContext(ctx, "upload audio attachment", "error", upErr)
+			http.Error(w, "erreur upload audio: "+upErr.Error(), http.StatusInternalServerError)
+			return
+		}
+		docID = track.DocumentID
+	}
+
+	if docID == "" {
+		http.Error(w, "veuillez sélectionner ou envoyer un fichier audio", http.StatusBadRequest)
+		return
+	}
+
+	att, err := h.audioService.AttachAudioToEntry(ctx, entryID, docID, label, 0)
+	if err != nil {
+		slog.ErrorContext(ctx, "attach audio to entry", "error", err)
+		http.Error(w, "erreur attachement: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if isHTMXRequest(r) {
+		if err := h.renderer.Render(w, "audio-clip", att); err != nil {
+			slog.ErrorContext(ctx, "render audio clip fragment", "error", err)
+			http.Error(w, "erreur rendu clip", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	http.Redirect(w, r, fmt.Sprintf("/knowledge/%d", entryID), http.StatusSeeOther)
+}
+
+// DeleteKnowledgeAudioAttachment détache un extrait sonore d'une fiche.
+func (h *DocumentHandler) DeleteKnowledgeAudioAttachment(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	attID := r.PathValue("attachment_id")
+	if attID == "" {
+		attID = extractID(r, "attachment_id")
+	}
+	if attID == "" {
+		http.Error(w, "identifiant d'extrait manquant", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.audioService.RemoveEntryAttachment(ctx, attID); err != nil {
+		slog.ErrorContext(ctx, "remove entry audio attachment", "error", err)
+		http.Error(w, "erreur suppression extrait", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
 }

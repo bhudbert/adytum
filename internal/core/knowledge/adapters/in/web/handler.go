@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	documentsapp "adytum/internal/core/documents/application"
+	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgeapp "adytum/internal/core/knowledge/application"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
 	projectsapp "adytum/internal/core/projects/application"
@@ -46,6 +48,8 @@ type pageData struct {
 	Projects                 []projectsdomain.Project
 	Tasks                    []projectsdomain.Task
 	SelectedCategoryID       int64
+	AudioAttachments         []documentsdomain.EntryAudioAttachment
+	AvailableAudioTracks     []documentsdomain.AudioTrack
 	ErrorMessage             string
 }
 
@@ -56,6 +60,7 @@ type Handler struct {
 	persons            *identityapp.PersonService
 	projects           *projectsapp.ProjectService
 	tasks              *projectsapp.TaskService
+	audioService       *documentsapp.AudioService
 	renderer           *view.Renderer
 }
 
@@ -66,6 +71,7 @@ func NewHandler(
 	persons *identityapp.PersonService,
 	projects *projectsapp.ProjectService,
 	tasks *projectsapp.TaskService,
+	audioService *documentsapp.AudioService,
 	renderer *view.Renderer,
 ) *Handler {
 	return &Handler{
@@ -75,6 +81,7 @@ func NewHandler(
 		persons:            persons,
 		projects:           projects,
 		tasks:              tasks,
+		audioService:       audioService,
 		renderer:           renderer,
 	}
 }
@@ -270,17 +277,26 @@ func (h *Handler) KnowledgeDetailPage(w http.ResponseWriter, r *http.Request) {
 	tasks, _ := h.tasks.List(r.Context())
 	types := h.getKnowledgeTypes(r.Context())
 
+	var audioAttachments []documentsdomain.EntryAudioAttachment
+	var availableTracks []documentsdomain.AudioTrack
+	if h.audioService != nil {
+		audioAttachments, _ = h.audioService.ListEntryAttachments(r.Context(), id)
+		availableTracks, _ = h.audioService.ListTracks(r.Context(), "")
+	}
+
 	data := pageData{
-		Title:               entry.Title + " - Connaissance - Adytum",
-		Page:                "knowledge-detail",
-		KnowledgeEntry:      *entry,
-		KnowledgeProperties: entry.PropertyValues,
-		KnowledgeLinks:      entry.Links,
-		KnowledgeEntries:    otherEntries,
-		MetadataTypes:       types,
-		Persons:             persons,
-		Projects:            projects,
-		Tasks:               tasks,
+		Title:                entry.Title + " - Connaissance - Adytum",
+		Page:                 "knowledge-detail",
+		KnowledgeEntry:       *entry,
+		KnowledgeProperties:  entry.PropertyValues,
+		KnowledgeLinks:       entry.Links,
+		KnowledgeEntries:     otherEntries,
+		MetadataTypes:        types,
+		Persons:              persons,
+		Projects:             projects,
+		Tasks:                tasks,
+		AudioAttachments:     audioAttachments,
+		AvailableAudioTracks: availableTracks,
 	}
 
 	if err := h.renderer.Render(w, "home", data); err != nil {
@@ -325,14 +341,23 @@ func (h *Handler) KnowledgeEditPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var audioAttachments []documentsdomain.EntryAudioAttachment
+	var availableTracks []documentsdomain.AudioTrack
+	if h.audioService != nil {
+		audioAttachments, _ = h.audioService.ListEntryAttachments(r.Context(), id)
+		availableTracks, _ = h.audioService.ListTracks(r.Context(), "")
+	}
+
 	data := pageData{
-		Title:               "Modifier fiche - Adytum",
-		Page:                "knowledge-edit",
-		KnowledgeEntry:      *entry,
-		MetadataTypes:       types,
-		MetadataCategories:  categories,
-		FieldsWithValues:    fieldsWithVals,
-		KnowledgeProperties: entry.PropertyValues,
+		Title:                "Modifier fiche - Adytum",
+		Page:                 "knowledge-edit",
+		KnowledgeEntry:       *entry,
+		MetadataTypes:        types,
+		MetadataCategories:   categories,
+		FieldsWithValues:     fieldsWithVals,
+		KnowledgeProperties:  entry.PropertyValues,
+		AudioAttachments:     audioAttachments,
+		AvailableAudioTracks: availableTracks,
 	}
 
 	if err := h.renderer.Render(w, "home", data); err != nil {

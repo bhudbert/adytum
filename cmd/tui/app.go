@@ -66,6 +66,7 @@ func NewAppModel(
 	categoryFieldService *classificationapp.CategoryFieldService,
 	syncService *syncapp.SyncService,
 	documentService *documentsapp.DocumentService,
+	audioService *documentsapp.AudioService,
 ) *AppModel {
 	return &AppModel{
 		activeMenu:    0,
@@ -91,7 +92,7 @@ func NewAppModel(
 		syncModel:       synctui.NewModel(syncService),
 
 		// Documents
-		documentsModel: documentstui.NewModel(documentService),
+		documentsModel: documentstui.NewModel(documentService, audioService),
 	}
 }
 
@@ -130,7 +131,7 @@ func (m *AppModel) maxSubMenuForMenu(menu int) int {
 	case 3:
 		return 4 // Types, Catégories, Tags, Synchronisation
 	case 4:
-		return 2 // PDF, Images
+		return 3 // PDF, Images, Audio
 	default:
 		return 1
 	}

@@ -7,6 +7,7 @@ import (
 
 	agendadomain "adytum/internal/core/agenda/domain"
 	documentsdomain "adytum/internal/core/documents/domain"
+	knowledgedomain "adytum/internal/core/knowledge/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
@@ -541,6 +542,162 @@ func TestSyncRepository_SQLite_Galleries_LWW(t *testing.T) {
 	}
 	if exported.Galleries[0].Title != "Vacances 2026" {
 		t.Errorf("expected 'Vacances 2026', got '%s'", exported.Galleries[0].Title)
+	}
+}
+
+func TestSyncRepository_SQLite_Audio_LWW(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("failed to open in-memory sqlite: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure all schemas: %v", err)
+	}
+
+	repo := syncsqlite.NewSyncRepository(db)
+
+	t1 := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	t3 := time.Date(2026, 1, 3, 10, 0, 0, 0, time.UTC)
+
+	// 1. Initial insert of document + audio track + knowledge entry
+	initialPayload := &domain.SyncPayload{
+		Timestamp: t1,
+		KnowledgeEntries: []knowledgedomain.KnowledgeEntry{
+			{
+				ID:        1,
+				Title:     "Test Knowledge Note",
+				CreatedAt: t1,
+				UpdatedAt: t1,
+			},
+		},
+		Documents: []documentsdomain.Document{
+			{
+				ID:               "sync-audio-doc-1",
+				Title:            "Song Track",
+				OriginalFilename: "song.mp3",
+				FileType:         documentsdomain.FileTypeAudio,
+				MimeType:         "audio/mpeg",
+				FilePath:         "/tmp/song.mp3",
+				FileSize:         5000,
+				CreatedAt:        t1,
+				UpdatedAt:        t1,
+			},
+		},
+		MusicAlbums: []documentsdomain.MusicAlbum{
+			{
+				ID:          "sync-album-1",
+				Title:       "Album X",
+				ReleaseYear: 2026,
+				Genre:       "Rock",
+				CreatedAt:   t1,
+				UpdatedAt:   t1,
+			},
+		},
+		AudioTracks: []documentsdomain.AudioTrack{
+			{
+				ID:              "sync-track-1",
+				DocumentID:      "sync-audio-doc-1",
+				Kind:            documentsdomain.KindMusic,
+				Title:           "Original Title",
+				Artist:          "Artist A",
+				Album:           "Album X",
+				AlbumID:         "sync-album-1",
+				TrackNumber:     1,
+				DurationSeconds: 180,
+				Genre:           "Rock",
+				Year:            2026,
+				CreatedAt:       t1,
+				UpdatedAt:       t1,
+			},
+		},
+		EntryAudioAttachments: []documentsdomain.EntryAudioAttachment{
+			{
+				ID:           "sync-att-1",
+				EntryID:      1,
+				DocumentID:   "sync-audio-doc-1",
+				Label:        "Chorus sample",
+				DisplayOrder: 1,
+				CreatedAt:    t1,
+			},
+		},
+	}
+
+	applied, err := repo.ApplyIncomingChanges(ctx, initialPayload)
+	if err != nil {
+		t.Fatalf("initial audio apply failed: %v", err)
+	}
+	if applied != 5 {
+		t.Errorf("expected 5 applied items (entry + doc + album + track + attachment), got %d", applied)
+	}
+
+	// 2. Newer update (t3 > t1)
+	newerPayload := &domain.SyncPayload{
+		Timestamp: t3,
+		AudioTracks: []documentsdomain.AudioTrack{
+			{
+				ID:              "sync-track-1",
+				DocumentID:      "sync-audio-doc-1",
+				Title:           "Updated Title",
+				Artist:          "Artist A",
+				Album:           "Album X",
+				TrackNumber:     1,
+				DurationSeconds: 180,
+				Genre:           "Rock",
+				Year:            2026,
+				CreatedAt:       t1,
+				UpdatedAt:       t3,
+			},
+		},
+	}
+	appliedNewer, err := repo.ApplyIncomingChanges(ctx, newerPayload)
+	if err != nil {
+		t.Fatalf("newer track apply failed: %v", err)
+	}
+	if appliedNewer != 1 {
+		t.Errorf("expected 1 applied track, got %d", appliedNewer)
+	}
+
+	// 3. Stale update (t2 < t3)
+	stalePayload := &domain.SyncPayload{
+		Timestamp: t2,
+		AudioTracks: []documentsdomain.AudioTrack{
+			{
+				ID:              "sync-track-1",
+				DocumentID:      "sync-audio-doc-1",
+				Title:           "Obsolete Title",
+				Artist:          "Artist A",
+				Album:           "Album X",
+				TrackNumber:     1,
+				DurationSeconds: 180,
+				Genre:           "Rock",
+				Year:            2026,
+				CreatedAt:       t1,
+				UpdatedAt:       t2,
+			},
+		},
+	}
+	appliedStale, err := repo.ApplyIncomingChanges(ctx, stalePayload)
+	if err != nil {
+		t.Fatalf("stale track apply failed: %v", err)
+	}
+	if appliedStale != 0 {
+		t.Errorf("expected 0 applied track, got %d", appliedStale)
+	}
+
+	// 4. Export changes since t2
+	exported, err := repo.ExportChangesSince(ctx, t2)
+	if err != nil {
+		t.Fatalf("export audio failed: %v", err)
+	}
+	if len(exported.AudioTracks) != 1 {
+		t.Fatalf("expected 1 exported track, got %d", len(exported.AudioTracks))
+	}
+	if exported.AudioTracks[0].Title != "Updated Title" {
+		t.Errorf("expected 'Updated Title', got '%s'", exported.AudioTracks[0].Title)
 	}
 }
 

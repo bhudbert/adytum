@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     original_filename TEXT NOT NULL,
-    file_type TEXT NOT NULL CHECK (file_type IN ('IMAGE', 'PDF')),
+    file_type TEXT NOT NULL CHECK (file_type IN ('IMAGE', 'PDF', 'AUDIO')),
     mime_type TEXT NOT NULL,
     file_path TEXT NOT NULL,
     file_size BIGINT NOT NULL,

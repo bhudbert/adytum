@@ -405,7 +405,8 @@
                 </summary>
                 <div class="mt-1 space-y-1 pl-4">
                     <a href="/documents/pdf" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if eq $page "documents-pdf" }}bg-blue-900/70 text-white font-semibold{{ end }}">Fichiers PDF</a>
-                    <a href="/documents/images" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if eq $page "documents-images" }}bg-blue-900/70 text-white font-semibold{{ end }}">Images</a>
+                    <a href="/documents/images" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (eq $page "documents-images") (eq $page "documents-gallery-detail") }}bg-blue-900/70 text-white font-semibold{{ end }}">Images & Galeries</a>
+                    <a href="/documents/audio" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if eq $page "documents-audio" }}bg-blue-900/70 text-white font-semibold{{ end }}">Médiathèque Audio</a>
                 </div>
             </details>
 
