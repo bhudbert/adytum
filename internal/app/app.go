@@ -18,6 +18,11 @@ import (
 	agendasqlite "adytum/internal/core/agenda/adapters/out/sqlite"
 	agendaapp "adytum/internal/core/agenda/application"
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsweb "adytum/internal/core/documents/adapters/in/web"
+	documentspostgres "adytum/internal/core/documents/adapters/out/postgres"
+	documentssqlite "adytum/internal/core/documents/adapters/out/sqlite"
+	documentsapp "adytum/internal/core/documents/application"
+	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgeweb "adytum/internal/core/knowledge/adapters/in/web"
 	knowledgepostgres "adytum/internal/core/knowledge/adapters/out/postgres"
 	knowledgesqlite "adytum/internal/core/knowledge/adapters/out/sqlite"
@@ -82,6 +87,7 @@ func Run() error {
 	var revisionSubjectRepo knowledgedomain.RevisionSubjectRepository
 	var revisionCardRepo knowledgedomain.RevisionCardRepository
 	var shoppingRepo practicaldomain.ShoppingRepository
+	var documentRepo documentsdomain.DocumentRepository
 	var syncLogRepo syncdomain.SyncLogRepository
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
@@ -114,6 +120,7 @@ func Run() error {
 		revisionSubjectRepo = knowledgepostgres.NewRevisionSubjectRepository(db)
 		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
 		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
+		documentRepo = documentspostgres.NewDocumentRepository(db)
 
 		pgSyncRepo := syncpostgres.NewSyncRepository(db)
 		syncLogRepo = pgSyncRepo
@@ -147,6 +154,7 @@ func Run() error {
 		revisionSubjectRepo = knowledgesqlite.NewRevisionSubjectRepository(db)
 		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
 		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
+		documentRepo = documentssqlite.NewDocumentRepository(db)
 
 		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
 		syncLogRepo = sqliteSyncRepo
@@ -166,6 +174,8 @@ func Run() error {
 	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeFieldDefRepo, knowledgePropertyRepo, knowledgeLinkRepo, knowledgeCourseRepo)
 	revisionService := knowledgeapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
 	shoppingService := practicalapp.NewShoppingService(shoppingRepo)
+	documentResizer := documentsdomain.NewDefaultImageResizer()
+	documentService := documentsapp.NewDocumentService(documentRepo, documentResizer, "./data/uploads")
 
 	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
 	syncConfig := syncapp.SyncConfig{
@@ -218,6 +228,7 @@ func Run() error {
 		revisionService,
 		shoppingService,
 		syncService,
+		documentService,
 	)
 
 	srv := &http.Server{
@@ -268,6 +279,7 @@ func buildMux(
 	revisionService *knowledgeapp.RevisionService,
 	shoppingService *practicalapp.ShoppingService,
 	syncService *syncapp.SyncService,
+	documentService *documentsapp.DocumentService,
 ) *http.ServeMux {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
 	projectsHandler := projectsweb.NewHandler(taskService, projectService, metadataTypeService, metadataCategoryService, metadataTagService, renderer)
@@ -276,6 +288,7 @@ func buildMux(
 	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, renderer)
 	revisionHandler := knowledgeweb.NewRevisionHandler(revisionService, renderer)
 	shoppingHandler := practicalweb.NewShoppingHandler(shoppingService, renderer)
+	documentHandler := documentsweb.NewDocumentHandler(documentService, metadataCategoryService, renderer)
 	syncAPIHandler := syncapi.NewAPIHandler(syncService)
 	syncWebHandler := syncweb.NewHandler(syncService, renderer)
 
@@ -393,6 +406,26 @@ func buildMux(
 	mux.HandleFunc("GET /practical/shopping/history", shoppingHandler.HistoryList)
 	mux.HandleFunc("GET /practical/shopping/history/{id}", shoppingHandler.HistoryDetail)
 
+	// Routes Documents (PDF, Images & Galeries)
+	mux.HandleFunc("GET /documents/pdf", documentHandler.PDFView)
+	mux.HandleFunc("GET /documents/images", documentHandler.ImagesView)
+	mux.HandleFunc("GET /documents/galleries", documentHandler.ImagesView)
+	mux.HandleFunc("POST /documents/galleries", documentHandler.CreateGallery)
+	mux.HandleFunc("POST /galleries", documentHandler.CreateGallery)
+	mux.HandleFunc("GET /galleries/{id}", documentHandler.GalleryDetailView)
+	mux.HandleFunc("POST /galleries/{id}/update", documentHandler.UpdateGallery)
+	mux.HandleFunc("PUT /galleries/{id}", documentHandler.UpdateGallery)
+	mux.HandleFunc("DELETE /galleries/{id}", documentHandler.DeleteGallery)
+	mux.HandleFunc("POST /galleries/{id}/delete", documentHandler.DeleteGallery)
+	mux.HandleFunc("POST /galleries/{id}/cover", documentHandler.SetCoverImage)
+	mux.HandleFunc("GET /documents/{id}/raw", documentHandler.RawStream)
+	mux.HandleFunc("POST /documents/upload", documentHandler.Upload)
+	mux.HandleFunc("POST /documents/{id}/update", documentHandler.Update)
+	mux.HandleFunc("PUT /documents/{id}", documentHandler.Update)
+	mux.HandleFunc("DELETE /documents/{id}", documentHandler.Delete)
+	mux.HandleFunc("POST /documents/{id}/delete", documentHandler.Delete)
+	mux.HandleFunc("GET /documents/picker", documentHandler.PickerFragment)
+
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.Handle("GET /static/", staticH)
 
@@ -448,6 +481,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := syncpostgres.EnsureSyncSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := documentspostgres.EnsureDocumentSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -483,6 +519,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := syncsqlite.EnsureSyncSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentssqlite.EnsureDocumentSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

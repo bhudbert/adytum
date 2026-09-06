@@ -9,6 +9,7 @@ import (
 	"time"
 
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
@@ -411,6 +412,52 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 		}
 	}
 
+	// 16. Documents
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, original_filename, file_type, mime_type, file_path, file_size, COALESCE(width, 0), COALESCE(height, 0), COALESCE(description, ''), COALESCE(category_id, 0), COALESCE(gallery_id, ''), created_at, updated_at FROM documents WHERE updated_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.Document
+				var ft string
+				if err := rows.Scan(&item.ID, &item.Title, &item.OriginalFilename, &ft, &item.MimeType, &item.FilePath, &item.FileSize, &item.Width, &item.Height, &item.Description, &item.CategoryID, &item.GalleryID, &item.CreatedAt, &item.UpdatedAt); err == nil {
+					item.FileType = documentsdomain.FileType(ft)
+					payload.Documents = append(payload.Documents, item)
+				}
+			}
+		}
+	}
+
+	// 17. Document Variants
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, document_id, variant_type, file_path, file_size, width, height, created_at FROM document_variants WHERE created_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.DocumentVariant
+				var vt string
+				if err := rows.Scan(&item.ID, &item.DocumentID, &vt, &item.FilePath, &item.FileSize, &item.Width, &item.Height, &item.CreatedAt); err == nil {
+					item.VariantType = documentsdomain.VariantType(vt)
+					payload.DocumentVariants = append(payload.DocumentVariants, item)
+				}
+			}
+		}
+	}
+
+	// 18. Image Galleries
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, COALESCE(description, ''), COALESCE(category_id, 0), COALESCE(cover_image_id, ''), created_at, updated_at FROM image_galleries WHERE updated_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.Gallery
+				if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.CategoryID, &item.CoverImageID, &item.CreatedAt, &item.UpdatedAt); err == nil {
+					payload.Galleries = append(payload.Galleries, item)
+				}
+			}
+		}
+	}
+
 	return payload, nil
 }
 
@@ -428,6 +475,18 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 	appliedCount := 0
 
 	shouldApply := func(table string, id int64, incomingUpdated time.Time) (bool, bool, error) {
+		var existingTime time.Time
+		err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT updated_at FROM %s WHERE id = $1", table), id).Scan(&existingTime)
+		if errors.Is(err, sql.ErrNoRows) {
+			return true, false, nil
+		}
+		if err != nil {
+			return false, false, err
+		}
+		return incomingUpdated.After(existingTime), true, nil
+	}
+
+	shouldApplyString := func(table string, id string, incomingUpdated time.Time) (bool, bool, error) {
 		var existingTime time.Time
 		err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT updated_at FROM %s WHERE id = $1", table), id).Scan(&existingTime)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -736,6 +795,55 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 		if err == nil {
 			appliedCount++
+		}
+	}
+
+	// 16. Image Galleries (applied before documents due to FK)
+	for _, item := range payload.Galleries {
+		apply, exists, err := shouldApplyString("image_galleries", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE image_galleries SET title=$1, description=$2, category_id=NULLIF($3, 0), cover_image_id=NULLIF($4, ''), updated_at=$5 WHERE id=$6`,
+				item.Title, item.Description, item.CategoryID, item.CoverImageID, item.UpdatedAt, item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO image_galleries (id, title, description, category_id, cover_image_id, created_at, updated_at) VALUES ($1, $2, $3, NULLIF($4, 0), NULLIF($5, ''), $6, $7)`,
+				item.ID, item.Title, item.Description, item.CategoryID, item.CoverImageID, item.CreatedAt, item.UpdatedAt)
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 17. Documents
+	for _, item := range payload.Documents {
+		apply, exists, err := shouldApplyString("documents", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE documents SET title=$1, original_filename=$2, file_type=$3, mime_type=$4, file_path=$5, file_size=$6, width=$7, height=$8, description=$9, category_id=NULLIF($10, 0), gallery_id=NULLIF($11, ''), updated_at=$12 WHERE id=$13`,
+				item.Title, item.OriginalFilename, string(item.FileType), item.MimeType, item.FilePath, item.FileSize, item.Width, item.Height, item.Description, item.CategoryID, item.GalleryID, item.UpdatedAt, item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO documents (id, title, original_filename, file_type, mime_type, file_path, file_size, width, height, description, category_id, gallery_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, 0), NULLIF($11, ''), $12, $13)`,
+				item.ID, item.Title, item.OriginalFilename, string(item.FileType), item.MimeType, item.FilePath, item.FileSize, item.Width, item.Height, item.Description, item.CategoryID, item.GalleryID, item.CreatedAt, item.UpdatedAt)
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 18. Document Variants
+	for _, item := range payload.DocumentVariants {
+		var existingID string
+		err := tx.QueryRowContext(ctx, `SELECT id FROM document_variants WHERE id = $1`, item.ID).Scan(&existingID)
+		if errors.Is(err, sql.ErrNoRows) {
+			_, err = tx.ExecContext(ctx, `INSERT INTO document_variants (id, document_id, variant_type, file_path, file_size, width, height, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				item.ID, item.DocumentID, string(item.VariantType), item.FilePath, item.FileSize, item.Width, item.Height, item.CreatedAt)
+			if err == nil {
+				appliedCount++
+			}
 		}
 	}
 

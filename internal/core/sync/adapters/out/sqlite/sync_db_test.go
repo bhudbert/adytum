@@ -6,6 +6,7 @@ import (
 	"time"
 
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsdomain "adytum/internal/core/documents/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
@@ -338,3 +339,208 @@ func TestSyncRepository_SQLite_Shopping_Sync(t *testing.T) {
 		t.Errorf("expected exported item to have IsChecked = true, got: false")
 	}
 }
+
+func TestSyncRepository_SQLite_Documents_LWW(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("failed to open in-memory sqlite: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure all schemas: %v", err)
+	}
+
+	repo := syncsqlite.NewSyncRepository(db)
+
+	baseTime := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	t1 := baseTime
+	t2 := baseTime.Add(1 * time.Hour)
+	t3 := baseTime.Add(2 * time.Hour)
+
+	// 1. Ingestion initiale
+	initialPayload := &domain.SyncPayload{
+		Timestamp: t1,
+		Documents: []documentsdomain.Document{
+			{
+				ID:               "sync-doc-1",
+				Title:            "Plan d'architecture",
+				OriginalFilename: "arch.pdf",
+				FileType:         documentsdomain.FileTypePDF,
+				MimeType:         "application/pdf",
+				FilePath:         "/uploads/arch.pdf",
+				FileSize:         1024,
+				CreatedAt:        t1,
+				UpdatedAt:        t1,
+			},
+		},
+	}
+
+	applied, err := repo.ApplyIncomingChanges(ctx, initialPayload)
+	if err != nil {
+		t.Fatalf("initial documents apply failed: %v", err)
+	}
+	if applied != 1 {
+		t.Errorf("expected 1 applied document, got %d", applied)
+	}
+
+	// 2. Test LWW avec mise à jour plus récente (t3 > t1)
+	newerPayload := &domain.SyncPayload{
+		Timestamp: t3,
+		Documents: []documentsdomain.Document{
+			{
+				ID:               "sync-doc-1",
+				Title:            "Plan d'architecture V2",
+				OriginalFilename: "arch.pdf",
+				FileType:         documentsdomain.FileTypePDF,
+				MimeType:         "application/pdf",
+				FilePath:         "/uploads/arch.pdf",
+				FileSize:         2048,
+				CreatedAt:        t1,
+				UpdatedAt:        t3,
+			},
+		},
+	}
+
+	appliedNewer, err := repo.ApplyIncomingChanges(ctx, newerPayload)
+	if err != nil {
+		t.Fatalf("newer document apply failed: %v", err)
+	}
+	if appliedNewer != 1 {
+		t.Errorf("expected 1 applied document, got %d", appliedNewer)
+	}
+
+	// 3. Test LWW avec mise à jour plus ancienne (t2 < t3) -> ignorée
+	stalePayload := &domain.SyncPayload{
+		Timestamp: t2,
+		Documents: []documentsdomain.Document{
+			{
+				ID:               "sync-doc-1",
+				Title:            "Plan d'architecture OBSOLETE",
+				OriginalFilename: "arch.pdf",
+				FileType:         documentsdomain.FileTypePDF,
+				MimeType:         "application/pdf",
+				FilePath:         "/uploads/arch.pdf",
+				FileSize:         512,
+				CreatedAt:        t1,
+				UpdatedAt:        t2,
+			},
+		},
+	}
+
+	appliedStale, err := repo.ApplyIncomingChanges(ctx, stalePayload)
+	if err != nil {
+		t.Fatalf("stale document apply failed: %v", err)
+	}
+	if appliedStale != 0 {
+		t.Errorf("expected 0 applied documents for stale payload, got %d", appliedStale)
+	}
+
+	// 4. Test ExportChangesSince(ctx, t2)
+	exported, err := repo.ExportChangesSince(ctx, t2)
+	if err != nil {
+		t.Fatalf("export documents changes failed: %v", err)
+	}
+	if len(exported.Documents) != 1 {
+		t.Fatalf("expected 1 exported document, got %d", len(exported.Documents))
+	}
+	if exported.Documents[0].Title != "Plan d'architecture V2" {
+		t.Errorf("expected 'Plan d'architecture V2', got '%s'", exported.Documents[0].Title)
+	}
+}
+
+func TestSyncRepository_SQLite_Galleries_LWW(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure all schemas: %v", err)
+	}
+
+	repo := syncsqlite.NewSyncRepository(db)
+
+	t1 := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	t2 := time.Now().UTC().Add(-5 * time.Minute).Truncate(time.Second)
+	t3 := time.Now().UTC().Truncate(time.Second)
+
+	// 1. Initial ingestion
+	initialPayload := &domain.SyncPayload{
+		Timestamp: t1,
+		Galleries: []documentsdomain.Gallery{
+			{
+				ID:          "sync-gal-1",
+				Title:       "Vacances",
+				Description: "Photos été",
+				CreatedAt:   t1,
+				UpdatedAt:   t1,
+			},
+		},
+	}
+
+	applied, err := repo.ApplyIncomingChanges(ctx, initialPayload)
+	if err != nil {
+		t.Fatalf("initial gallery apply failed: %v", err)
+	}
+	if applied != 1 {
+		t.Errorf("expected 1 applied gallery, got %d", applied)
+	}
+
+	// 2. Newer update (t3 > t1)
+	newerPayload := &domain.SyncPayload{
+		Timestamp: t3,
+		Galleries: []documentsdomain.Gallery{
+			{
+				ID:          "sync-gal-1",
+				Title:       "Vacances 2026",
+				Description: "Photos été 2026",
+				CreatedAt:   t1,
+				UpdatedAt:   t3,
+			},
+		},
+	}
+	appliedNewer, err := repo.ApplyIncomingChanges(ctx, newerPayload)
+	if err != nil {
+		t.Fatalf("newer gallery apply failed: %v", err)
+	}
+	if appliedNewer != 1 {
+		t.Errorf("expected 1 applied gallery, got %d", appliedNewer)
+	}
+
+	// 3. Stale update (t2 < t3)
+	stalePayload := &domain.SyncPayload{
+		Timestamp: t2,
+		Galleries: []documentsdomain.Gallery{
+			{
+				ID:          "sync-gal-1",
+				Title:       "Vacances OBSOLETE",
+				CreatedAt:   t1,
+				UpdatedAt:   t2,
+			},
+		},
+	}
+	appliedStale, err := repo.ApplyIncomingChanges(ctx, stalePayload)
+	if err != nil {
+		t.Fatalf("stale gallery apply failed: %v", err)
+	}
+	if appliedStale != 0 {
+		t.Errorf("expected 0 applied gallery, got %d", appliedStale)
+	}
+
+	// 4. Export changes since t2
+	exported, err := repo.ExportChangesSince(ctx, t2)
+	if err != nil {
+		t.Fatalf("export galleries failed: %v", err)
+	}
+	if len(exported.Galleries) != 1 {
+		t.Fatalf("expected 1 exported gallery, got %d", len(exported.Galleries))
+	}
+	if exported.Galleries[0].Title != "Vacances 2026" {
+		t.Errorf("expected 'Vacances 2026', got '%s'", exported.Galleries[0].Title)
+	}
+}
+

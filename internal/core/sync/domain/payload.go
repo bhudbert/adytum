@@ -4,6 +4,7 @@ import (
 	"time"
 
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
@@ -43,6 +44,9 @@ type SyncPayload struct {
 	ShoppingItems         []practicaldomain.ShoppingItem          `json:"shopping_items,omitempty"`
 	ShoppingRuns          []practicaldomain.ShoppingRun           `json:"shopping_runs,omitempty"`
 	ShoppingRunItems      []practicaldomain.ShoppingRunItem       `json:"shopping_run_items,omitempty"`
+	Documents             []documentsdomain.Document              `json:"documents,omitempty"`
+	DocumentVariants      []documentsdomain.DocumentVariant       `json:"document_variants,omitempty"`
+	Galleries             []documentsdomain.Gallery               `json:"galleries,omitempty"`
 }
 
 func (p *SyncPayload) TotalItemsCount() int {
@@ -65,5 +69,8 @@ func (p *SyncPayload) TotalItemsCount() int {
 		len(p.CourseChapters) +
 		len(p.ShoppingItems) +
 		len(p.ShoppingRuns) +
-		len(p.ShoppingRunItems)
+		len(p.ShoppingRunItems) +
+		len(p.Documents) +
+		len(p.DocumentVariants) +
+		len(p.Galleries)
 }

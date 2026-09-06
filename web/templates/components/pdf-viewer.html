@@ -1,0 +1,68 @@
+{{define "pdf-viewer"}}
+{{if .Document}}
+<div class="flex flex-col w-full rounded-2xl border border-slate-200 bg-white shadow-soft overflow-hidden">
+    <!-- Barre d'en-tête de la visionneuse -->
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-5 py-3.5">
+        <div class="flex items-center gap-3">
+            <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-100 text-rose-600 shadow-2xs">
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+            </div>
+            <div>
+                <h3 class="text-sm font-bold text-slate-900 leading-tight">{{.Document.Title}}</h3>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                    <span>{{.Document.OriginalFilename}}</span>
+                    <span>•</span>
+                    <span>{{.Document.FormattedFileSize}}</span>
+                    {{if .Document.CreatedAt}}
+                    <span>•</span>
+                    <span>Ajouté le {{.Document.CreatedAt.Format "02/01/2006"}}</span>
+                    {{end}}
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <a href="/documents/{{.Document.ID}}/raw" target="_blank" download="{{.Document.OriginalFilename}}"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Télécharger
+            </a>
+
+            <a href="/documents/{{.Document.ID}}/raw" target="_blank"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900" title="Ouvrir dans un nouvel onglet">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+                Plein écran
+            </a>
+        </div>
+    </div>
+
+    <!-- Conteneur d'affichage PDF pleine largeur -->
+    <div class="w-full bg-slate-100 h-[750px] relative">
+        <iframe src="/documents/{{.Document.ID}}/raw"
+                class="w-full h-full border-0"
+                title="{{.Document.Title}}">
+            <p class="p-6 text-center text-xs text-slate-500">
+                Votre navigateur ne prend pas en charge l'affichage direct des PDF.
+                <a href="/documents/{{.Document.ID}}/raw" class="text-blue-600 underline font-semibold">Télécharger le document</a>.
+            </p>
+        </iframe>
+    </div>
+</div>
+{{else}}
+<div class="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white p-12 text-center h-full min-h-[400px]">
+    <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mb-3">
+        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+        </svg>
+    </div>
+    <h3 class="text-sm font-semibold text-slate-700">Aucun PDF sélectionné</h3>
+    <p class="text-xs text-slate-400 max-w-sm mt-1">Sélectionnez un document dans la liste pour le visualiser et le contrôler.</p>
+</div>
+{{end}}
+{{end}}

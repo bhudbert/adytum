@@ -44,6 +44,12 @@ func TestRenderTwoTierHeader(t *testing.T) {
 	if !strings.Contains(h3, "Paramètres") || !strings.Contains(h3, "Synchronisation") {
 		t.Errorf("expected menu 3 to have Paramètres and Synchronisation, got: %s", h3)
 	}
+
+	// Menu 4: Documents
+	h4 := ui.RenderTwoTierHeader(4, 0, 120)
+	if !strings.Contains(h4, "Documents") || !strings.Contains(h4, "PDF") {
+		t.Errorf("expected menu 4 to have Documents and PDF, got: %s", h4)
+	}
 }
 
 func TestRenderFooter(t *testing.T) {

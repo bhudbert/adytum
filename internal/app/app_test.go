@@ -11,6 +11,8 @@ import (
 
 	agendaapp "adytum/internal/core/agenda/application"
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsapp "adytum/internal/core/documents/application"
+	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgeapp "adytum/internal/core/knowledge/application"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
 	projectsapp "adytum/internal/core/projects/application"
@@ -709,6 +711,84 @@ func (m *mockShoppingRepo) GetRunByID(ctx context.Context, id int64) (*practical
 	return nil, practicaldomain.ErrRunNotFound
 }
 
+type mockDocumentRepo struct {
+	docs []documentsdomain.Document
+}
+
+func (m *mockDocumentRepo) Create(ctx context.Context, doc *documentsdomain.Document) error {
+	m.docs = append(m.docs, *doc)
+	return nil
+}
+func (m *mockDocumentRepo) Update(ctx context.Context, doc *documentsdomain.Document) error {
+	for i, d := range m.docs {
+		if d.ID == doc.ID {
+			m.docs[i] = *doc
+			return nil
+		}
+	}
+	return documentsdomain.ErrDocumentNotFound
+}
+func (m *mockDocumentRepo) GetByID(ctx context.Context, id string) (*documentsdomain.Document, error) {
+	for _, d := range m.docs {
+		if d.ID == id {
+			return &d, nil
+		}
+	}
+	return nil, documentsdomain.ErrDocumentNotFound
+}
+func (m *mockDocumentRepo) ListByType(ctx context.Context, fileType documentsdomain.FileType) ([]documentsdomain.Document, error) {
+	var res []documentsdomain.Document
+	for _, d := range m.docs {
+		if d.FileType == fileType {
+			res = append(res, d)
+		}
+	}
+	return res, nil
+}
+func (m *mockDocumentRepo) ListAll(ctx context.Context) ([]documentsdomain.Document, error) {
+	return m.docs, nil
+}
+func (m *mockDocumentRepo) Delete(ctx context.Context, id string) error {
+	for i, d := range m.docs {
+		if d.ID == id {
+			m.docs = append(m.docs[:i], m.docs[i+1:]...)
+			return nil
+		}
+	}
+	return documentsdomain.ErrDocumentNotFound
+}
+func (m *mockDocumentRepo) CreateVariant(ctx context.Context, variant *documentsdomain.DocumentVariant) error {
+	return nil
+}
+func (m *mockDocumentRepo) GetVariantsByDocumentID(ctx context.Context, documentID string) ([]documentsdomain.DocumentVariant, error) {
+	return nil, nil
+}
+func (m *mockDocumentRepo) GetVariant(ctx context.Context, documentID string, variantType documentsdomain.VariantType) (*documentsdomain.DocumentVariant, error) {
+	return nil, documentsdomain.ErrDocumentVariantNotFound
+}
+
+func (m *mockDocumentRepo) CreateGallery(ctx context.Context, gallery *documentsdomain.Gallery) error {
+	return nil
+}
+func (m *mockDocumentRepo) UpdateGallery(ctx context.Context, gallery *documentsdomain.Gallery) error {
+	return nil
+}
+func (m *mockDocumentRepo) GetGalleryByID(ctx context.Context, id string) (*documentsdomain.Gallery, error) {
+	return &documentsdomain.Gallery{ID: id, Title: "Test Gallery"}, nil
+}
+func (m *mockDocumentRepo) ListGalleries(ctx context.Context) ([]documentsdomain.Gallery, error) {
+	return []documentsdomain.Gallery{{ID: "gal-1", Title: "Test Gallery"}}, nil
+}
+func (m *mockDocumentRepo) DeleteGallery(ctx context.Context, id string) error {
+	return nil
+}
+func (m *mockDocumentRepo) SetGalleryCover(ctx context.Context, galleryID, documentID string) error {
+	return nil
+}
+func (m *mockDocumentRepo) ListImagesByGalleryID(ctx context.Context, galleryID string) ([]documentsdomain.Document, error) {
+	return nil, nil
+}
+
 func setupTestMux(t *testing.T) *http.ServeMux {
 	renderer, err := view.NewRenderer()
 	if err != nil {
@@ -772,7 +852,16 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	}
 	shopSvc := practicalapp.NewShoppingService(shopRepo)
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc)
+	docRepo := &mockDocumentRepo{
+		docs: []documentsdomain.Document{
+			{ID: "doc-1", Title: "Guide PDF", FileType: documentsdomain.FileTypePDF, OriginalFilename: "guide.pdf", FilePath: "/tmp/guide.pdf"},
+			{ID: "doc-2", Title: "Image Test", FileType: documentsdomain.FileTypeImage, OriginalFilename: "test.png", FilePath: "/tmp/test.png"},
+		},
+	}
+	docResizer := documentsdomain.NewDefaultImageResizer()
+	docSvc := documentsapp.NewDocumentService(docRepo, docResizer, t.TempDir())
+
+	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -864,6 +953,16 @@ func TestAppRoutes(t *testing.T) {
 		{"Shopping Complete Run", "POST", "/practical/shopping/complete", "", "", 303},
 		{"Shopping History Page", "GET", "/practical/shopping/history", "", "", 200},
 		{"Shopping History Detail Page", "GET", "/practical/shopping/history/2", "", "", 200},
+		{"Documents PDF Page", "GET", "/documents/pdf", "", "", 200},
+		{"Documents PDF Detail Page", "GET", "/documents/pdf?selected_id=doc-1", "", "", 200},
+		{"Documents PDF Update", "POST", "/documents/doc-1/update", "title=Nouveau+Titre&description=Nouvelle+desc", "application/x-www-form-urlencoded", 303},
+		{"Documents PDF Delete", "POST", "/documents/doc-1/delete", "", "", 303},
+		{"Documents Images Page", "GET", "/documents/images", "", "", 200},
+		{"Documents Gallery Detail Page", "GET", "/galleries/gal-1", "", "", 200},
+		{"Documents Create Gallery", "POST", "/documents/galleries", "title=Nouvelle+Galerie&description=Test", "application/x-www-form-urlencoded", 303},
+		{"Documents Update Gallery", "POST", "/galleries/gal-1/update", "title=Galerie+Maj&description=Maj", "application/x-www-form-urlencoded", 303},
+		{"Documents Delete Gallery", "POST", "/galleries/gal-1/delete", "", "", 303},
+		{"Documents Picker Fragment", "GET", "/documents/picker", "", "", 200},
 	}
 
 	for _, tt := range tests {

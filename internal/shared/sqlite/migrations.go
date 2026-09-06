@@ -259,6 +259,51 @@ CREATE TABLE IF NOT EXISTS shopping_run_items (
 
 CREATE INDEX IF NOT EXISTS idx_shopping_run_items_run_id ON shopping_run_items (run_id);
 CREATE INDEX IF NOT EXISTS idx_shopping_run_items_item_id ON shopping_run_items (item_id);
+
+CREATE TABLE IF NOT EXISTS image_galleries (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT,
+    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    cover_image_id TEXT,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    original_filename TEXT NOT NULL,
+    file_type TEXT NOT NULL CHECK (file_type IN ('IMAGE', 'PDF')),
+    mime_type TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    description TEXT,
+    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    gallery_id TEXT REFERENCES image_galleries(id) ON DELETE SET NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME
+);
+
+CREATE TABLE IF NOT EXISTS document_variants (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    variant_type TEXT NOT NULL CHECK (variant_type IN ('THUMB', 'MEDIUM', 'ORIGINAL')),
+    file_path TEXT NOT NULL,
+    file_size INTEGER NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_documents_type ON documents(file_type);
+CREATE INDEX IF NOT EXISTS idx_documents_category ON documents(category_id);
+CREATE INDEX IF NOT EXISTS idx_doc_variants_doc_id ON document_variants(document_id);
+CREATE INDEX IF NOT EXISTS idx_image_galleries_cat ON image_galleries(category_id);
 `
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure all sqlite schemas: %w", err)
@@ -267,5 +312,7 @@ CREATE INDEX IF NOT EXISTS idx_shopping_run_items_item_id ON shopping_run_items 
 	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_completed INTEGER NOT NULL DEFAULT 0;")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL;")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_ke_type_id ON knowledge_entries(type_id);")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE documents ADD COLUMN gallery_id TEXT REFERENCES image_galleries(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_documents_gallery ON documents(gallery_id);")
 	return nil
 }

@@ -1,0 +1,255 @@
+{{define "documents-pdf-content"}}
+<div class="space-y-6" id="pdf-content-container">
+    {{if .Document}}
+    <!-- VUE DÉTAILLÉE / CONTRÔLE D'UN PDF (PLEINE LARGEUR) -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <div class="flex items-center gap-3">
+            <a href="/documents/pdf"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs transition">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                <span>Retour à la liste des PDF</span>
+            </a>
+            <div class="h-4 w-[1px] bg-slate-200"></div>
+            <div>
+                <h2 class="text-sm font-bold text-slate-900 leading-tight">{{.Document.Title}}</h2>
+                <p class="text-[11px] text-slate-400">{{.Document.OriginalFilename}} • {{.Document.FormattedFileSize}}</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <a href="/documents/{{.Document.ID}}/raw" target="_blank" download="{{.Document.OriginalFilename}}"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Télécharger
+            </a>
+            <a href="/documents/{{.Document.ID}}/raw" target="_blank"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+                Plein écran
+            </a>
+        </div>
+    </div>
+
+    {{if .NoticeMessage}}
+    <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800 flex items-center gap-2">
+        <svg class="h-4 w-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+        <span>{{.NoticeMessage}}</span>
+    </div>
+    {{end}}
+
+    <!-- Visionneuse PDF pleine largeur -->
+    <div class="w-full">
+        {{template "pdf-viewer" .}}
+    </div>
+
+    <!-- Formulaire avec titre et description EN DESSOUS du PDF -->
+    <div class="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-soft space-y-6">
+        <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
+            <div>
+                <h3 class="text-sm font-bold text-slate-800">Contrôle & Métadonnées du document</h3>
+                <p class="text-xs text-slate-400">Modifiez le titre, la description et la catégorie associée à ce fichier PDF</p>
+            </div>
+            <span class="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                PDF
+            </span>
+        </div>
+
+        <form action="/documents/{{.Document.ID}}/update" method="post" class="space-y-4">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="space-y-1.5">
+                    <label for="pdf-edit-title" class="text-xs font-semibold text-slate-700">Titre du document <span class="text-rose-500">*</span></label>
+                    <input type="text" name="title" id="pdf-edit-title" required value="{{.Document.Title}}"
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="pdf-edit-category" class="text-xs font-semibold text-slate-700">Catégorie</label>
+                    <select name="category_id" id="pdf-edit-category"
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                        <option value="">-- Aucune catégorie --</option>
+                        {{$curCatID := .Document.CategoryID}}
+                        {{range .MetadataCategories}}
+                        <option value="{{.ID}}" {{if eq .ID $curCatID}}selected{{end}}>{{.Name}}</option>
+                        {{end}}
+                    </select>
+                </div>
+            </div>
+
+            <div class="space-y-1.5">
+                <label for="pdf-edit-desc" class="text-xs font-semibold text-slate-700">Description & Notes</label>
+                <textarea name="description" id="pdf-edit-desc" rows="3" placeholder="Informations complémentaires sur le contenu du PDF..."
+                          class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">{{.Document.Description}}</textarea>
+            </div>
+
+            <!-- Métadonnées techniques en lecture seule -->
+            <div class="rounded-xl bg-slate-50/80 p-3.5 border border-slate-200/60 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div>
+                    <span class="block text-[11px] text-slate-400">Fichier original</span>
+                    <span class="font-medium text-slate-700 truncate block" title="{{.Document.OriginalFilename}}">{{.Document.OriginalFilename}}</span>
+                </div>
+                <div>
+                    <span class="block text-[11px] text-slate-400">Taille</span>
+                    <span class="font-medium text-slate-700">{{.Document.FormattedFileSize}}</span>
+                </div>
+                <div>
+                    <span class="block text-[11px] text-slate-400">MIME</span>
+                    <span class="font-medium text-slate-700">{{.Document.MimeType}}</span>
+                </div>
+                <div>
+                    <span class="block text-[11px] text-slate-400">Date d'import</span>
+                    <span class="font-medium text-slate-700">{{.Document.CreatedAt.Format "02/01/2006 15:04"}}</span>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2">
+                <button type="button"
+                        hx-post="/documents/{{.Document.ID}}/delete"
+                        hx-confirm="Êtes-vous sûr de vouloir supprimer définitivement ce document PDF ?"
+                        hx-target="body"
+                        class="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                    <span>Supprimer ce document</span>
+                </button>
+
+                <button type="submit"
+                        class="inline-flex items-center gap-2 rounded-xl bg-blue-700 hover:bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                        style="background-color: #1d4ed8 !important; color: #ffffff !important;">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Enregistrer les modifications</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    {{else}}
+    <!-- VUE LISTE DES DOCUMENTS PDF AVEC AJOUT -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <div class="flex items-center gap-2">
+            <a href="/documents/pdf"
+               class="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white shadow-soft transition">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+                Fichiers PDF ({{len .Documents}})
+            </a>
+            <a href="/documents/images"
+               class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                Galerie d'Images
+            </a>
+        </div>
+
+        <button type="button" onclick="togglePdfUploader()" id="toggle-pdf-upload-btn"
+                class="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 shadow-2xs transition">
+            <svg class="h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>+ Importer un nouveau PDF</span>
+        </button>
+    </div>
+
+    <!-- Section d'upload repliable pour nouveau PDF -->
+    <div id="pdf-upload-wrapper" class="transition-all duration-300">
+        {{template "file-uploader" .}}
+    </div>
+
+    <!-- Liste des PDF existants -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-soft space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+                <h3 class="text-sm font-bold text-slate-800">Fichiers PDF disponibles</h3>
+                <p class="text-xs text-slate-400">Cliquez sur « Contrôler » pour prévisualiser et gérer un document en pleine largeur</p>
+            </div>
+            <span class="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                {{len .Documents}} document(s)
+            </span>
+        </div>
+
+        {{if .Documents}}
+        <div class="divide-y divide-slate-100">
+            {{range .Documents}}
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3.5 hover:bg-slate-50/70 px-2 rounded-xl transition">
+                <div class="flex items-center gap-3.5">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600 shadow-2xs">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                        </svg>
+                    </span>
+                    <div>
+                        <a href="/documents/pdf?selected_id={{.ID}}" class="text-xs font-bold text-slate-800 hover:text-blue-700 transition">
+                            {{.Title}}
+                        </a>
+                        <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                            <span class="truncate max-w-[200px]">{{.OriginalFilename}}</span>
+                            <span>•</span>
+                            <span class="font-medium text-slate-600">{{.FormattedFileSize}}</span>
+                            <span>•</span>
+                            <span>{{.CreatedAt.Format "02/01/2006 15:04"}}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 self-end sm:self-center">
+                    <a href="/documents/{{.ID}}/raw" target="_blank" download="{{.OriginalFilename}}" title="Télécharger"
+                       class="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                    </a>
+                    <a href="/documents/pdf?selected_id={{.ID}}"
+                       class="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 hover:bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition"
+                       style="background-color: #1d4ed8 !important; color: #ffffff !important;">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                        <span>Contrôler</span>
+                    </a>
+                </div>
+            </div>
+            {{end}}
+        </div>
+        {{else}}
+        <div class="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 p-8 text-center">
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-400 mb-2">
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+            </div>
+            <p class="text-xs font-medium text-slate-700">Aucun document PDF enregistré</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Utilisez le formulaire ci-dessus pour importer votre premier fichier PDF.</p>
+        </div>
+        {{end}}
+    </div>
+    {{end}}
+</div>
+
+<script>
+function togglePdfUploader() {
+    const el = document.getElementById('pdf-upload-wrapper');
+    const btn = document.getElementById('toggle-pdf-upload-btn');
+    if (!el) return;
+    if (el.classList.contains('hidden')) {
+        el.classList.remove('hidden');
+        if (btn) btn.classList.add('bg-blue-100');
+    } else {
+        el.classList.add('hidden');
+        if (btn) btn.classList.remove('bg-blue-100');
+    }
+}
+</script>
+{{end}}

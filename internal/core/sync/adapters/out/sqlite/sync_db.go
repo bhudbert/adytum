@@ -9,6 +9,7 @@ import (
 	"time"
 
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
@@ -535,6 +536,70 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 		}
 	}
 
+	// 16. Documents
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, original_filename, file_type, mime_type, file_path, file_size, COALESCE(width, 0), COALESCE(height, 0), COALESCE(description, ''), COALESCE(category_id, 0), COALESCE(gallery_id, ''), created_at, updated_at FROM documents WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.Document
+				var ft string
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Title, &item.OriginalFilename, &ft, &item.MimeType, &item.FilePath, &item.FileSize, &item.Width, &item.Height, &item.Description, &item.CategoryID, &item.GalleryID, &cStr, &uStr); err == nil {
+					item.FileType = documentsdomain.FileType(ft)
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.Documents = append(payload.Documents, item)
+				}
+			}
+		}
+	}
+
+	// 17. Document Variants
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, document_id, variant_type, file_path, file_size, width, height, created_at FROM document_variants WHERE created_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.DocumentVariant
+				var vt string
+				var cStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.DocumentID, &vt, &item.FilePath, &item.FileSize, &item.Width, &item.Height, &cStr); err == nil {
+					item.VariantType = documentsdomain.VariantType(vt)
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					payload.DocumentVariants = append(payload.DocumentVariants, item)
+				}
+			}
+		}
+	}
+
+	// 18. Image Galleries
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, COALESCE(description, ''), COALESCE(category_id, 0), COALESCE(cover_image_id, ''), created_at, updated_at FROM image_galleries WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item documentsdomain.Gallery
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.CategoryID, &item.CoverImageID, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.Galleries = append(payload.Galleries, item)
+				}
+			}
+		}
+	}
+
 	return payload, nil
 }
 
@@ -569,6 +634,25 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 			return true, true, nil
 		}
 		// Règle LWW : Mise à jour uniquement si la date entrante est strictement plus récente
+		return incomingUpdated.After(existingTime), true, nil
+	}
+
+	shouldApplyString := func(table string, id string, incomingUpdated time.Time) (bool, bool, error) {
+		var existingUpdatedStr sql.NullString
+		err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT updated_at FROM %s WHERE id = ?", table), id).Scan(&existingUpdatedStr)
+		if errors.Is(err, sql.ErrNoRows) {
+			return true, false, nil // Existe pas -> Insertion
+		}
+		if err != nil {
+			return false, false, err
+		}
+		if !existingUpdatedStr.Valid {
+			return true, true, nil // Existe sans date -> Mise à jour
+		}
+		existingTime, err := time.Parse(time.RFC3339, existingUpdatedStr.String)
+		if err != nil {
+			return true, true, nil
+		}
 		return incomingUpdated.After(existingTime), true, nil
 	}
 
@@ -890,6 +974,55 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 		if err == nil {
 			appliedCount++
+		}
+	}
+
+	// 16. Image Galleries (applied before documents due to FK)
+	for _, item := range payload.Galleries {
+		apply, exists, err := shouldApplyString("image_galleries", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE image_galleries SET title=?, description=?, category_id=NULLIF(?, 0), cover_image_id=NULLIF(?, ''), updated_at=? WHERE id=?`,
+				item.Title, item.Description, item.CategoryID, item.CoverImageID, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO image_galleries (id, title, description, category_id, cover_image_id, created_at, updated_at) VALUES (?, ?, ?, NULLIF(?, 0), NULLIF(?, ''), ?, ?)`,
+				item.ID, item.Title, item.Description, item.CategoryID, item.CoverImageID, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 17. Documents
+	for _, item := range payload.Documents {
+		apply, exists, err := shouldApplyString("documents", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE documents SET title=?, original_filename=?, file_type=?, mime_type=?, file_path=?, file_size=?, width=?, height=?, description=?, category_id=NULLIF(?, 0), gallery_id=NULLIF(?, ''), updated_at=? WHERE id=?`,
+				item.Title, item.OriginalFilename, string(item.FileType), item.MimeType, item.FilePath, item.FileSize, item.Width, item.Height, item.Description, item.CategoryID, item.GalleryID, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO documents (id, title, original_filename, file_type, mime_type, file_path, file_size, width, height, description, category_id, gallery_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), NULLIF(?, ''), ?, ?)`,
+				item.ID, item.Title, item.OriginalFilename, string(item.FileType), item.MimeType, item.FilePath, item.FileSize, item.Width, item.Height, item.Description, item.CategoryID, item.GalleryID, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 18. Document Variants
+	for _, item := range payload.DocumentVariants {
+		var existingID string
+		err := tx.QueryRowContext(ctx, `SELECT id FROM document_variants WHERE id = ?`, item.ID).Scan(&existingID)
+		if errors.Is(err, sql.ErrNoRows) {
+			_, err = tx.ExecContext(ctx, `INSERT INTO document_variants (id, document_id, variant_type, file_path, file_size, width, height, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.DocumentID, string(item.VariantType), item.FilePath, item.FileSize, item.Width, item.Height, item.CreatedAt.Format(time.RFC3339))
+			if err == nil {
+				appliedCount++
+			}
 		}
 	}
 

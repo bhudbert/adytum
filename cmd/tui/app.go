@@ -6,6 +6,8 @@ import (
 
 	agendatui "adytum/internal/core/agenda/adapters/in/tui"
 	agendaapp "adytum/internal/core/agenda/application"
+	documentstui "adytum/internal/core/documents/adapters/in/tui"
+	documentsapp "adytum/internal/core/documents/application"
 	knowledgetui "adytum/internal/core/knowledge/adapters/in/tui"
 	knowledgeapp "adytum/internal/core/knowledge/application"
 	practicaltui "adytum/internal/core/practical/adapters/in/tui"
@@ -24,8 +26,8 @@ import (
 type AppModel struct {
 	width         int
 	height        int
-	activeMenu    int    // 0: Organisation, 1: Connaissances, 2: Pratique, 3: Paramètres
-	activeSubMenu [4]int // Sous-menu actif pour chaque menu principal
+	activeMenu    int    // 0: Organisation, 1: Connaissances, 2: Pratique, 3: Paramètres, 4: Documents
+	activeSubMenu [5]int // Sous-menu actif pour chaque menu principal
 
 	// Organisation (Menu 0)
 	agendaModel   *agendatui.Model
@@ -45,6 +47,9 @@ type AppModel struct {
 	categoriesModel *classificationtui.Model
 	tagsModel       *classificationtui.TagsModel
 	syncModel       *synctui.Model
+
+	// Documents (Menu 4)
+	documentsModel *documentstui.Model
 }
 
 func NewAppModel(
@@ -60,10 +65,11 @@ func NewAppModel(
 	tagService *classificationapp.MetadataTagService,
 	categoryFieldService *classificationapp.CategoryFieldService,
 	syncService *syncapp.SyncService,
+	documentService *documentsapp.DocumentService,
 ) *AppModel {
 	return &AppModel{
 		activeMenu:    0,
-		activeSubMenu: [4]int{0, 0, 0, 0},
+		activeSubMenu: [5]int{0, 0, 0, 0, 0},
 
 		// Organisation
 		agendaModel:   agendatui.NewModel(timeBlockService),
@@ -83,6 +89,9 @@ func NewAppModel(
 		categoriesModel: classificationtui.NewModel(categoryService, categoryFieldService),
 		tagsModel:       classificationtui.NewTagsModel(tagService),
 		syncModel:       synctui.NewModel(syncService),
+
+		// Documents
+		documentsModel: documentstui.NewModel(documentService),
 	}
 }
 
@@ -99,11 +108,12 @@ func (m *AppModel) Init() tea.Cmd {
 		m.categoriesModel.Init(),
 		m.tagsModel.Init(),
 		m.syncModel.Init(),
+		m.documentsModel.Init(),
 	)
 }
 
 func (m *AppModel) currentSubMenu() int {
-	if m.activeMenu < 0 || m.activeMenu >= 4 {
+	if m.activeMenu < 0 || m.activeMenu >= 5 {
 		return 0
 	}
 	return m.activeSubMenu[m.activeMenu]
@@ -119,6 +129,8 @@ func (m *AppModel) maxSubMenuForMenu(menu int) int {
 		return 1 // Courses
 	case 3:
 		return 4 // Types, Catégories, Tags, Synchronisation
+	case 4:
+		return 2 // PDF, Images
 	default:
 		return 1
 	}
@@ -165,6 +177,8 @@ func (m *AppModel) reloadActiveSubModel() {
 		case 3:
 			m.syncModel.Reload()
 		}
+	case 4:
+		m.documentsModel.SetSubTab(m.currentSubMenu())
 	}
 }
 
@@ -189,6 +203,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.categoriesModel.SetSize(contentWidth, contentHeight)
 		m.tagsModel.SetSize(contentWidth, contentHeight)
 		m.syncModel.SetSize(contentWidth, contentHeight)
+		m.documentsModel.SetSize(contentWidth, contentHeight)
 
 	case tea.KeyMsg:
 		// Raccourcis globaux de navigation
@@ -209,6 +224,10 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		case "f4":
 			m.activeMenu = 3
+			m.reloadActiveSubModel()
+			return m, nil
+		case "f5":
+			m.activeMenu = 4
 			m.reloadActiveSubModel()
 			return m, nil
 		}
@@ -303,6 +322,11 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			newSub, cmd = m.syncModel.Update(msg)
 			m.syncModel = newSub.(*synctui.Model)
 		}
+	case 4:
+		var newSub tea.Model
+		newSub, cmd = m.documentsModel.Update(msg)
+		m.documentsModel = newSub.(*documentstui.Model)
+		m.activeSubMenu[4] = m.documentsModel.SubTab()
 	}
 	cmds = append(cmds, cmd)
 
@@ -377,11 +401,15 @@ func (m *AppModel) View() string {
 				{Key: "j/k", Desc: "Défiler"},
 			}
 		}
+	case 4:
+		content = m.documentsModel.View()
+		shortcuts = m.documentsModel.Shortcuts()
+		statusMsg = m.documentsModel.StatusMsg()
 	}
 
 	// Raccourcis globaux
 	globalShortcuts := append([]ui.Shortcut{
-		{Key: "F1-F4", Desc: "Menus"},
+		{Key: "F1-F5", Desc: "Menus"},
 		{Key: "1-4/Tab", Desc: "Sous-menus"},
 	}, shortcuts...)
 
@@ -430,6 +458,8 @@ func (m *AppModel) isChildTyping() bool {
 		case 3:
 			return m.syncModel != nil && m.syncModel.IsTyping()
 		}
+	case 4:
+		return m.documentsModel != nil && m.documentsModel.IsTyping()
 	}
 	return false
 }

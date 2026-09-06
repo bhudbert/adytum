@@ -14,6 +14,10 @@ import (
 	agendasqlite "adytum/internal/core/agenda/adapters/out/sqlite"
 	agendaapp "adytum/internal/core/agenda/application"
 	agendadomain "adytum/internal/core/agenda/domain"
+	documentspostgres "adytum/internal/core/documents/adapters/out/postgres"
+	documentssqlite "adytum/internal/core/documents/adapters/out/sqlite"
+	documentsapp "adytum/internal/core/documents/application"
+	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgepostgres "adytum/internal/core/knowledge/adapters/out/postgres"
 	knowledgesqlite "adytum/internal/core/knowledge/adapters/out/sqlite"
 	knowledgeapp "adytum/internal/core/knowledge/application"
@@ -72,6 +76,7 @@ func main() {
 	var syncLogRepo syncdomain.SyncLogRepository
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
+	var documentRepo documentsdomain.DocumentRepository
 
 	if cfg.DBDriver == "postgres" {
 		var err error
@@ -100,6 +105,7 @@ func main() {
 		revisionSubjectRepo = knowledgepostgres.NewRevisionSubjectRepository(db)
 		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
 		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
+		documentRepo = documentspostgres.NewDocumentRepository(db)
 
 		pgSyncRepo := syncpostgres.NewSyncRepository(db)
 		syncLogRepo = pgSyncRepo
@@ -132,6 +138,7 @@ func main() {
 		revisionSubjectRepo = knowledgesqlite.NewRevisionSubjectRepository(db)
 		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
 		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
+		documentRepo = documentssqlite.NewDocumentRepository(db)
 
 		sqliteSyncRepo := syncsqlite.NewSyncRepository(db)
 		syncLogRepo = sqliteSyncRepo
@@ -159,6 +166,10 @@ func main() {
 	revisionService := knowledgeapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
 	shoppingService := practicalapp.NewShoppingService(shoppingRepo)
 
+	uploadDir := "./data/uploads"
+	documentResizer := documentsdomain.NewDefaultImageResizer()
+	documentService := documentsapp.NewDocumentService(documentRepo, documentResizer, uploadDir)
+
 	httpClient := synchttp.NewHTTPClient(cfg.SyncHubURL, cfg.SyncAPIKey, 30*time.Second)
 	syncConfig := syncapp.SyncConfig{
 		HubURL:          cfg.SyncHubURL,
@@ -168,7 +179,7 @@ func main() {
 	}
 	syncService := syncapp.NewSyncService(syncLogRepo, syncStateRepo, syncDataRepo, httpClient, syncConfig)
 
-	// Modèle racine TUI avec menu à 2 niveaux (Organisation, Connaissances, Pratique, Paramètres)
+	// Modèle racine TUI avec menu à 2 niveaux (Organisation, Connaissances, Pratique, Paramètres, Documents)
 	appModel := NewAppModel(
 		timeBlockService,
 		knowledgeService,
@@ -182,6 +193,7 @@ func main() {
 		metadataTagService,
 		categoryFieldService,
 		syncService,
+		documentService,
 	)
 
 	p := tea.NewProgram(
@@ -232,6 +244,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := practicalpostgres.EnsureShoppingSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := documentspostgres.EnsureDocumentSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -267,6 +282,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := practicalsqlite.EnsureShoppingSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := documentssqlite.EnsureDocumentSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil
