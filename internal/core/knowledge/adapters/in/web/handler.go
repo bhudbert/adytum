@@ -19,8 +19,8 @@ import (
 	projectsdomain "adytum/internal/core/projects/domain"
 	classificationapp "adytum/internal/shared/classification/application"
 	classificationdomain "adytum/internal/shared/classification/domain"
-	identityapp "adytum/internal/shared/identity/application"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsapp "adytum/internal/shared/contacts/application"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 	"adytum/internal/view"
 )
 
@@ -44,7 +44,7 @@ type pageData struct {
 	MetadataTypes            []classificationdomain.MetadataType
 	MetadataCategories       []classificationdomain.MetadataCategory
 	MetadataCategory         classificationdomain.MetadataCategory
-	Persons                  []identitydomain.Person
+	Persons                  []contactsdomain.Person
 	Projects                 []projectsdomain.Project
 	Tasks                    []projectsdomain.Task
 	SelectedCategoryID       int64
@@ -57,7 +57,7 @@ type Handler struct {
 	knowledge          *knowledgeapp.KnowledgeService
 	metadataTypes      *classificationapp.MetadataTypeService
 	metadataCategories *classificationapp.MetadataCategoryService
-	persons            *identityapp.PersonService
+	persons            *contactsapp.PersonService
 	projects           *projectsapp.ProjectService
 	tasks              *projectsapp.TaskService
 	audioService       *documentsapp.AudioService
@@ -68,7 +68,7 @@ func NewHandler(
 	knowledge *knowledgeapp.KnowledgeService,
 	metadataTypes *classificationapp.MetadataTypeService,
 	metadataCategories *classificationapp.MetadataCategoryService,
-	persons *identityapp.PersonService,
+	persons *contactsapp.PersonService,
 	projects *projectsapp.ProjectService,
 	tasks *projectsapp.TaskService,
 	audioService *documentsapp.AudioService,

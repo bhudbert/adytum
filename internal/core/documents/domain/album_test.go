@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"adytum/internal/core/documents/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 func TestMusicAlbum_Validation(t *testing.T) {
@@ -43,7 +43,7 @@ func TestMusicAlbum_DisplayArtist(t *testing.T) {
 	}
 
 	album.ArtistName = ""
-	album.ArtistPerson = &identitydomain.Person{
+	album.ArtistPerson = &contactsdomain.Person{
 		NickName:  "DaftPunk",
 		FirstName: "Guy-Manuel",
 		LastName:  "de Homem-Christo",

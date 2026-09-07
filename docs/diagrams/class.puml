@@ -1,6 +1,6 @@
 @startuml
 ' Diagramme de classes des entités du domaine Adytum
-' Mis à jour avec les modules Identity, Projects, Agenda, Classification, Knowledge (Articles, Cours, Markdown, TOC, Navigation, Flashcards/Révisions), Practical (Courses/Shopping), Documents & Media (Galeries, Audio, Albums) et Sync.
+' Mis à jour avec les modules Contacts, Projects, Agenda, Classification, Knowledge (Articles, Cours, Markdown, TOC, Navigation, Flashcards/Révisions), Practical (Courses/Shopping), Documents & Media (Galeries, Audio, Albums) et Sync.
 
 !theme toy
 
@@ -8,9 +8,35 @@ skinparam classAttributeIconSize 0
 hide methods
 hide circle
 
-package "Shared - Identity" {
+package "Shared - Contacts" {
+  enum OrganizationKind {
+    COMPANY
+    TEAM
+    GROUP
+    OTHER
+  }
+
+  class Organization {
+    +ID: int64
+    +Name: string
+    +Kind: OrganizationKind
+    +Description: string
+    +Website: string
+    +Email: string
+    +Tel: string
+    +AddressFirstLine: string
+    +AddressSecondLine: string
+    +ZipCode: string
+    +City: string
+    +Country: string
+    +CreatedAt: time.Time
+    +UpdatedAt: time.Time
+    +DeletedAt: *time.Time
+  }
+
   class Person {
     +ID: int64
+    +OrganizationID: int64
     +FirstName: string
     +LastName: string
     +NickName: string
@@ -22,11 +48,12 @@ package "Shared - Identity" {
     +ZipCode: string
     +City: string
     +Country: string
-    +Password: string
     +CreatedAt: time.Time
     +UpdatedAt: time.Time
     +DeletedAt: *time.Time
   }
+
+  Person --> Organization : belongs to
 }
 
 package "Core - Projects" {

@@ -12,7 +12,7 @@ import (
 	"adytum/internal/core/documents/adapters/out/sqlite"
 	"adytum/internal/core/documents/application"
 	"adytum/internal/core/documents/domain"
-	identitysqlite "adytum/internal/shared/identity/adapters/out/sqlite"
+	contactssqlite "adytum/internal/shared/contacts/adapters/out/sqlite"
 	sharedsqlite "adytum/internal/shared/sqlite"
 )
 
@@ -45,7 +45,7 @@ func setupAudioServiceTest(t *testing.T) (*application.AudioService, *sql.DB, st
 	docRepo := sqlite.NewDocumentRepository(db)
 	audioRepo := sqlite.NewAudioRepository(db)
 	albumRepo := sqlite.NewAlbumRepository(db)
-	personRepo := identitysqlite.NewPersonRepository(db)
+	personRepo := contactssqlite.NewPersonRepository(db)
 	entryAudioRepo := sqlite.NewEntryAudioRepository(db)
 	resizer := domain.NewDefaultImageResizer()
 

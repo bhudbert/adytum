@@ -14,8 +14,8 @@ import (
 	agendadomain "adytum/internal/core/agenda/domain"
 	projectsapp "adytum/internal/core/projects/application"
 	projectsdomain "adytum/internal/core/projects/domain"
-	identityapp "adytum/internal/shared/identity/application"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsapp "adytum/internal/shared/contacts/application"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 	"adytum/internal/view"
 )
 
@@ -26,13 +26,13 @@ type pageData struct {
 	PersonCount int
 	TimeBlocks  []agendadomain.TimeBlock
 	TimeBlock   agendadomain.TimeBlock
-	Persons     []identitydomain.Person
+	Persons     []contactsdomain.Person
 	Projects    []projectsdomain.Project
 }
 
 type Handler struct {
 	tasks      *projectsapp.TaskService
-	persons    *identityapp.PersonService
+	persons    *contactsapp.PersonService
 	projects   *projectsapp.ProjectService
 	timeblocks *agendaapp.TimeBlockService
 	renderer   *view.Renderer
@@ -40,7 +40,7 @@ type Handler struct {
 
 func NewHandler(
 	tasks *projectsapp.TaskService, 
-	persons *identityapp.PersonService, 
+	persons *contactsapp.PersonService, 
 	projects *projectsapp.ProjectService, 
 	timeblocks *agendaapp.TimeBlockService, 
 	renderer *view.Renderer,

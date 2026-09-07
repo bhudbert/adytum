@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"adytum/internal/core/documents/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 func TestAudioTrack_Validation(t *testing.T) {
@@ -64,7 +64,7 @@ func TestAudioTrack_DisplayArtistAndAlbum(t *testing.T) {
 	}
 
 	track.ArtistName = ""
-	track.ArtistPerson = &identitydomain.Person{NickName: "Thomas"}
+	track.ArtistPerson = &contactsdomain.Person{NickName: "Thomas"}
 	if got := track.DisplayArtist(); got != "Thomas" {
 		t.Errorf("expected 'Thomas', got %q", got)
 	}

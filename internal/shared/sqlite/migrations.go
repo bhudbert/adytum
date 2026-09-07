@@ -84,6 +84,26 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS organizations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'COMPANY' CHECK (kind IN ('COMPANY', 'TEAM', 'GROUP', 'OTHER')),
+    email TEXT NOT NULL DEFAULT '',
+    phone TEXT NOT NULL DEFAULT '',
+    website TEXT NOT NULL DEFAULT '',
+    address_first_line TEXT NOT NULL DEFAULT '',
+    address_second_line TEXT NOT NULL DEFAULT '',
+    zip_code TEXT NOT NULL DEFAULT '',
+    city TEXT NOT NULL DEFAULT '',
+    country TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_organizations_name ON organizations(name);
+CREATE INDEX IF NOT EXISTS idx_organizations_kind ON organizations(kind);
+
 CREATE TABLE IF NOT EXISTS persons (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     first_name TEXT NOT NULL,
@@ -97,7 +117,8 @@ CREATE TABLE IF NOT EXISTS persons (
     zip_code TEXT NOT NULL,
     city TEXT NOT NULL,
     country TEXT NOT NULL,
-    password TEXT NOT NULL,
+    password TEXT NOT NULL DEFAULT '',
+    organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -372,5 +393,7 @@ CREATE INDEX IF NOT EXISTS idx_entry_audio ON entry_audio_attachments(entry_id);
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_audio_tracks_kind ON audio_tracks(kind);")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_audio_tracks_album_id ON audio_tracks(album_id);")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_audio_tracks_artist_id ON audio_tracks(artist_person_id);")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE persons ADD COLUMN organization_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_persons_organization ON persons(organization_id);")
 	return nil
 }

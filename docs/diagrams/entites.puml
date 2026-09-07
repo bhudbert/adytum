@@ -7,10 +7,30 @@ title Diagramme Entité-Association - Adytum
 ' Masquer les attributs par défaut pour ne montrer que ceux définis
 hide empty members
 
-' --- Shared: Identity ---
+' --- Shared: Contacts ---
+entity "organizations" as organizations {
+  + id: bigint {PK}
+  --
+  name: text
+  kind: text
+  description: text
+  website: text
+  email: text
+  tel: text
+  address_first_line: text
+  address_second_line: text
+  zip_code: text
+  city: text
+  country: text
+  created_at: timestamptz
+  updated_at: timestamptz
+  deleted_at: timestamptz
+}
+
 entity "persons" as persons {
   + id: bigint {PK}
   --
+  organization_id: bigint {FK}
   first_name: text
   last_name: text
   nickname: text
@@ -22,11 +42,12 @@ entity "persons" as persons {
   zip_code: text
   city: text
   country: text
-  password: text
   created_at: timestamptz
   updated_at: timestamptz
   deleted_at: timestamptz
 }
+
+organizations ||..o{ persons : "rattache"
 
 ' --- Core: Projects & Tasks ---
 entity "projects" as projects {

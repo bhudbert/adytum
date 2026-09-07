@@ -15,7 +15,7 @@ import (
 	projectsdomain "adytum/internal/core/projects/domain"
 	"adytum/internal/core/sync/domain"
 	classificationdomain "adytum/internal/shared/classification/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 type SyncRepository struct {
@@ -286,15 +286,36 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 		}
 	}
 
-	// 5. Persons
+	// 5. Organizations
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, first_name, last_name, nickname, birth_date, email, tel, adress_first_line, adress_second_line, zip_code, city, country, password, created_at, updated_at FROM persons WHERE updated_at > ?`, sinceStr)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, name, kind, email, phone, website, address_first_line, address_second_line, zip_code, city, country, description, created_at, updated_at FROM organizations WHERE updated_at > ?`, sinceStr)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var item identitydomain.Person
+				var item contactsdomain.Organization
+				var cStr, uStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Name, &item.Kind, &item.Email, &item.Phone, &item.Website, &item.AddressFirstLine, &item.AddressSecondLine, &item.ZipCode, &item.City, &item.Country, &item.Description, &cStr, &uStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					payload.Organizations = append(payload.Organizations, item)
+				}
+			}
+		}
+	}
+
+	// 5b. Persons
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(organization_id, 0), first_name, last_name, COALESCE(nickname, ''), COALESCE(birth_date, ''), COALESCE(email, ''), COALESCE(tel, ''), COALESCE(adress_first_line, ''), COALESCE(adress_second_line, ''), COALESCE(zip_code, ''), COALESCE(city, ''), COALESCE(country, ''), created_at, updated_at FROM persons WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item contactsdomain.Person
 				var bStr, cStr, uStr sql.NullString
-				if err := rows.Scan(&item.ID, &item.FirstName, &item.LastName, &item.NickName, &bStr, &item.Email, &item.Tel, &item.AdressFirstLine, &item.AdressSecondLine, &item.ZipCode, &item.City, &item.Country, &item.Password, &cStr, &uStr); err == nil {
+				if err := rows.Scan(&item.ID, &item.OrganizationID, &item.FirstName, &item.LastName, &item.NickName, &bStr, &item.Email, &item.Tel, &item.AdressFirstLine, &item.AdressSecondLine, &item.ZipCode, &item.City, &item.Country, &cStr, &uStr); err == nil {
 					if bStr.Valid {
 						item.BirthDate, _ = time.Parse("2006-01-02", bStr.String)
 					}
@@ -794,19 +815,48 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 	}
 
-	// 5. Persons
+	// 5. Organizations
+	for _, item := range payload.Organizations {
+		apply, exists, err := shouldApply("organizations", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE organizations SET name=?, kind=?, email=?, phone=?, website=?, address_first_line=?, address_second_line=?, zip_code=?, city=?, country=?, description=?, updated_at=? WHERE id=?`,
+				item.Name, item.Kind, item.Email, item.Phone, item.Website, item.AddressFirstLine, item.AddressSecondLine, item.ZipCode, item.City, item.Country, item.Description, item.UpdatedAt.Format(time.RFC3339), item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO organizations (id, name, kind, email, phone, website, address_first_line, address_second_line, zip_code, city, country, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Name, item.Kind, item.Email, item.Phone, item.Website, item.AddressFirstLine, item.AddressSecondLine, item.ZipCode, item.City, item.Country, item.Description, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 5b. Persons
 	for _, item := range payload.Persons {
 		apply, exists, err := shouldApply("persons", item.ID, item.UpdatedAt)
 		if err != nil || !apply {
 			continue
 		}
-		bDate := item.BirthDate.Format("2006-01-02")
+		var bDate string
+		if !item.BirthDate.IsZero() {
+			bDate = item.BirthDate.Format("2006-01-02")
+		}
+		var emailVal any
+		if item.Email != "" {
+			emailVal = item.Email
+		}
+		var orgID any
+		if item.OrganizationID > 0 {
+			orgID = item.OrganizationID
+		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE persons SET first_name=?, last_name=?, nickname=?, birth_date=?, email=?, tel=?, adress_first_line=?, adress_second_line=?, zip_code=?, city=?, country=?, password=?, updated_at=? WHERE id=?`,
-				item.FirstName, item.LastName, item.NickName, bDate, item.Email, item.Tel, item.AdressFirstLine, item.AdressSecondLine, item.ZipCode, item.City, item.Country, item.Password, item.UpdatedAt.Format(time.RFC3339), item.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE persons SET organization_id=?, first_name=?, last_name=?, nickname=?, birth_date=?, email=?, tel=?, adress_first_line=?, adress_second_line=?, zip_code=?, city=?, country=?, updated_at=? WHERE id=?`,
+				orgID, item.FirstName, item.LastName, item.NickName, bDate, emailVal, item.Tel, item.AdressFirstLine, item.AdressSecondLine, item.ZipCode, item.City, item.Country, item.UpdatedAt.Format(time.RFC3339), item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO persons (id, first_name, last_name, nickname, birth_date, email, tel, adress_first_line, adress_second_line, zip_code, city, country, password, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				item.ID, item.FirstName, item.LastName, item.NickName, bDate, item.Email, item.Tel, item.AdressFirstLine, item.AdressSecondLine, item.ZipCode, item.City, item.Country, item.Password, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
+			_, err = tx.ExecContext(ctx, `INSERT INTO persons (id, organization_id, first_name, last_name, nickname, birth_date, email, tel, adress_first_line, adress_second_line, zip_code, city, country, password, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)`,
+				item.ID, orgID, item.FirstName, item.LastName, item.NickName, bDate, emailVal, item.Tel, item.AdressFirstLine, item.AdressSecondLine, item.ZipCode, item.City, item.Country, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339))
 		}
 		if err == nil {
 			appliedCount++

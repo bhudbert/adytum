@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 var (
@@ -28,7 +28,7 @@ type MusicAlbum struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 
 	// Enriched fields for presentation
-	ArtistPerson         *identitydomain.Person `json:"artist_person,omitempty"`
+	ArtistPerson         *contactsdomain.Person `json:"artist_person,omitempty"`
 	ArtistName           string                 `json:"artist_name,omitempty"`
 	CoverImage           *Document              `json:"cover_image,omitempty"`
 	TrackCount           int                    `json:"track_count"`

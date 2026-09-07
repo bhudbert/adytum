@@ -10,7 +10,7 @@ import (
 	documentsqlite "adytum/internal/core/documents/adapters/out/sqlite"
 	documentsapp "adytum/internal/core/documents/application"
 	documentsdomain "adytum/internal/core/documents/domain"
-	identitysqlite "adytum/internal/shared/identity/adapters/out/sqlite"
+	contactssqlite "adytum/internal/shared/contacts/adapters/out/sqlite"
 	sharedsqlite "adytum/internal/shared/sqlite"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -31,7 +31,7 @@ func TestDocumentsTUIModel(t *testing.T) {
 	repo := documentsqlite.NewDocumentRepository(db)
 	audioRepo := documentsqlite.NewAudioRepository(db)
 	albumRepo := documentsqlite.NewAlbumRepository(db)
-	personRepo := identitysqlite.NewPersonRepository(db)
+	personRepo := contactssqlite.NewPersonRepository(db)
 	entryAudioRepo := documentsqlite.NewEntryAudioRepository(db)
 	resizer := documentsdomain.NewDefaultImageResizer()
 	tagExtractor := documentsaudio.NewTagExtractor()

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"adytum/internal/core/documents/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 type AlbumRepository struct {
@@ -110,7 +110,7 @@ GROUP BY a.id, a.title, a.artist_person_id, a.release_year, a.genre, a.cover_ima
 	}
 
 	if a.ArtistPersonID > 0 {
-		a.ArtistPerson = &identitydomain.Person{
+		a.ArtistPerson = &contactsdomain.Person{
 			ID:        a.ArtistPersonID,
 			FirstName: firstName,
 			LastName:  lastName,
@@ -192,7 +192,7 @@ ORDER BY a.title ASC;
 			return nil, fmt.Errorf("scan music_album postgres: %w", err)
 		}
 		if a.ArtistPersonID > 0 {
-			a.ArtistPerson = &identitydomain.Person{
+			a.ArtistPerson = &contactsdomain.Person{
 				ID:        a.ArtistPersonID,
 				FirstName: firstName,
 				LastName:  lastName,
@@ -257,7 +257,7 @@ ORDER BY a.release_year DESC, a.title ASC;
 			return nil, fmt.Errorf("scan music_album postgres: %w", err)
 		}
 		if a.ArtistPersonID > 0 {
-			a.ArtistPerson = &identitydomain.Person{
+			a.ArtistPerson = &contactsdomain.Person{
 				ID:        a.ArtistPersonID,
 				FirstName: firstName,
 				LastName:  lastName,

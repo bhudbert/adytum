@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"adytum/internal/core/documents/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 type AudioRepository struct {
@@ -167,7 +167,7 @@ func scanTrack(scanner interface {
 	}
 
 	if t.ArtistPersonID > 0 {
-		t.ArtistPerson = &identitydomain.Person{
+		t.ArtistPerson = &contactsdomain.Person{
 			ID:        t.ArtistPersonID,
 			FirstName: pFirstName,
 			LastName:  pLastName,

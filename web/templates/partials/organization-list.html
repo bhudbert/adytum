@@ -1,0 +1,80 @@
+{{define "organization-list"}}
+<section id="organization-list" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+    <div class="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h2 class="text-base font-semibold text-slate-900">Organisations</h2>
+            <p class="mt-1 text-sm text-slate-500">Sociétés, équipes, groupes et structures partenaires.</p>
+        </div>
+        <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .Organizations}} organisation(s)</span>
+    </div>
+
+    {{if .Organizations}}
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead class="bg-slate-50 text-xs uppercase tracking-[0.12em] text-slate-500">
+                <tr>
+                    <th class="px-5 py-3 font-medium">Organisation</th>
+                    <th class="px-5 py-3 font-medium">Type</th>
+                    <th class="px-5 py-3 font-medium">Coordonnées</th>
+                    <th class="px-5 py-3 font-medium">Localisation</th>
+                    <th class="px-5 py-3 text-right font-medium">Action</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+                {{range .Organizations}}
+                {{template "organization-row" .}}
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <div class="m-5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center">
+        <p class="text-sm font-medium text-slate-700">Aucune organisation enregistrée</p>
+        <p class="mt-1 text-sm text-slate-500">Ajoutez une société, une équipe ou un groupe avec le bouton ci-dessus.</p>
+    </div>
+    {{end}}
+</section>
+{{end}}
+
+{{define "organization-row"}}
+<tr class="transition hover:bg-slate-50">
+    <td class="px-5 py-4 align-top">
+        <div class="flex flex-col gap-1">
+            <strong class="font-medium text-slate-900">{{.Name}}</strong>
+            {{if .Description}}<p class="text-xs text-slate-500 line-clamp-1">{{.Description}}</p>{{end}}
+        </div>
+    </td>
+    <td class="px-5 py-4 align-top">
+        <span class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold
+            {{if eq .Kind "COMPANY"}}bg-blue-50 text-blue-700 border border-blue-200/60
+            {{else if eq .Kind "TEAM"}}bg-emerald-50 text-emerald-700 border border-emerald-200/60
+            {{else if eq .Kind "GROUP"}}bg-purple-50 text-purple-700 border border-purple-200/60
+            {{else}}bg-slate-50 text-slate-700 border border-slate-200{{end}}">
+            {{.DisplayKind}}
+        </span>
+    </td>
+    <td class="px-5 py-4 align-top text-slate-600">
+        <div class="space-y-1">
+            {{if .Email}}<p class="text-xs">{{.Email}}</p>{{end}}
+            {{if .Phone}}<p class="text-xs">{{.Phone}}</p>{{end}}
+            {{if .Website}}<p class="text-xs text-brand-600 truncate max-w-xs"><a href="{{.Website}}" target="_blank" rel="noopener" class="hover:underline">{{.Website}}</a></p>{{end}}
+            {{if and (not .Email) (not .Phone) (not .Website)}}<span class="text-xs text-slate-400 italic">Non renseignées</span>{{end}}
+        </div>
+    </td>
+    <td class="px-5 py-4 align-top text-slate-600">
+        <div class="space-y-1">
+            {{if .City}}<p class="text-xs font-medium text-slate-700">{{.City}}{{if .Country}}, {{.Country}}{{end}}</p>{{end}}
+            {{if .AddressFirstLine}}<p class="text-xs text-slate-500">{{.AddressFirstLine}}</p>{{end}}
+            {{if and (not .City) (not .AddressFirstLine)}}<span class="text-xs text-slate-400 italic">Non renseignée</span>{{end}}
+        </div>
+    </td>
+    <td class="px-5 py-4 align-top text-right">
+        <a href="/organizations/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200">
+            Modifier
+        </a>
+        <button class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/organizations/{{.ID}}" hx-target="#organization-list" hx-swap="outerHTML" hx-confirm="Supprimer cette organisation ? Les contacts rattachés ne seront pas supprimés.">
+            Supprimer
+        </button>
+    </td>
+</tr>
+{{end}}

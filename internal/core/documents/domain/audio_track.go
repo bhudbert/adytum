@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 type AudioTrackKind string
@@ -41,7 +41,7 @@ type AudioTrack struct {
 	// Enriched presentation fields
 	Document     *Document              `json:"document,omitempty"`
 	AlbumModel   *MusicAlbum            `json:"album_model,omitempty"`
-	ArtistPerson *identitydomain.Person `json:"artist_person,omitempty"`
+	ArtistPerson *contactsdomain.Person `json:"artist_person,omitempty"`
 	ArtistName   string                 `json:"artist_name,omitempty"`
 	AlbumTitle   string                 `json:"album_title,omitempty"`
 	CoverImageID string                 `json:"cover_image_id,omitempty"`

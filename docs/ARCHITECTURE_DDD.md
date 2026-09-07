@@ -39,7 +39,7 @@ Ce document décrit l'organisation DDD et Hexagonale effective d'Adytum.
 - `internal/shared/` (Domaines & Infrastructure Partagés)
   - `classification/` : Métadonnées génériques (Types, Catégories, Tags, FieldDefinitions).
     - `domain/`, `application/`, `adapters/in/web/`, `adapters/in/tui/`, `adapters/out/postgres/`, `adapters/out/sqlite/`.
-  - `identity/` : Personnes et profil utilisateur (`Person`).
+  - `contacts/` : Carnet de contacts (`Person`, `Organization`).
   - `postgres/` & `sqlite/` : Helper et initialisation des pools SQL.
   - `ui/` : Thème, palette de couleurs lipgloss, formulaires et styles TUI réutilisables.
 

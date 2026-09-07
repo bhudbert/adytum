@@ -19,7 +19,7 @@ L'application respecte les principes du **Domain-Driven Design (DDD)** et de l'*
   - `sync/` : Moteur de synchronisation bidirectionnelle LWW entre instances SQLite/PostgreSQL.
 - `internal/shared/` : Composants et modules partagés :
   - `classification/` : Métadonnées génériques (Types, Catégories, Tags, Champs personnalisés de catégorie).
-  - `identity/` : Personnes et profils utilisateurs.
+  - `contacts/` : Carnet de contacts : Personnes et Organisations (entreprises, équipes, groupes).
   - `postgres/` & `sqlite/` : Adaptateurs de persistance SQL.
   - `ui/` : Thème, styles et helpers d'interface TUI.
 - `internal/app/` : Bootstrap de l'application web HTTP, routage et orchestration.

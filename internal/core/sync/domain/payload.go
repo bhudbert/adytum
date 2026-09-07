@@ -9,7 +9,7 @@ import (
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	classificationdomain "adytum/internal/shared/classification/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 )
 
 type EntityTagAssociationSync struct {
@@ -32,7 +32,8 @@ type SyncPayload struct {
 	CategoryFields        []classificationdomain.FieldDefinition  `json:"category_fields,omitempty"`
 	MetadataTags          []classificationdomain.MetadataTag      `json:"metadata_tags,omitempty"`
 	EntityTagAssociations []EntityTagAssociationSync              `json:"entity_tag_associations,omitempty"`
-	Persons               []identitydomain.Person                 `json:"persons,omitempty"`
+	Organizations         []contactsdomain.Organization           `json:"organizations,omitempty"`
+	Persons               []contactsdomain.Person                 `json:"persons,omitempty"`
 	Projects              []projectsdomain.Project                `json:"projects,omitempty"`
 	Tasks                 []projectsdomain.Task                   `json:"tasks,omitempty"`
 	TimeBlocks            []agendadomain.TimeBlock                `json:"time_blocks,omitempty"`
@@ -61,6 +62,7 @@ func (p *SyncPayload) TotalItemsCount() int {
 		len(p.CategoryFields) +
 		len(p.MetadataTags) +
 		len(p.EntityTagAssociations) +
+		len(p.Organizations) +
 		len(p.Persons) +
 		len(p.Projects) +
 		len(p.Tasks) +

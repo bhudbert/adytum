@@ -12,7 +12,7 @@ import (
 	projectsdomain "adytum/internal/core/projects/domain"
 	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
 	"adytum/internal/core/sync/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 	"adytum/internal/shared/sqlite"
 )
 
@@ -107,15 +107,25 @@ func TestSyncRepository_SQLite_LWW_Operations(t *testing.T) {
 	// Ingestion initiale d'entités avec timestamp t1
 	initialPayload := &domain.SyncPayload{
 		Timestamp: t1,
-		Persons: []identitydomain.Person{
+		Organizations: []contactsdomain.Organization{
 			{
 				ID:        1,
-				FirstName: "Alice",
-				LastName:  "Dupont",
-				NickName:  "al",
-				Email:     "alice@example.com",
+				Name:      "Adytum Corp",
+				Kind:      contactsdomain.OrganizationKindCompany,
 				CreatedAt: t1,
 				UpdatedAt: t1,
+			},
+		},
+		Persons: []contactsdomain.Person{
+			{
+				ID:             1,
+				OrganizationID: 1,
+				FirstName:      "Alice",
+				LastName:       "Dupont",
+				NickName:       "al",
+				Email:          "alice@example.com",
+				CreatedAt:      t1,
+				UpdatedAt:      t1,
 			},
 		},
 		Projects: []projectsdomain.Project{
@@ -153,8 +163,8 @@ func TestSyncRepository_SQLite_LWW_Operations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initial apply failed: %v", err)
 	}
-	if applied != 4 {
-		t.Errorf("expected 4 applied items, got: %d", applied)
+	if applied != 5 {
+		t.Errorf("expected 5 applied items, got: %d", applied)
 	}
 
 	// 1. Test LWW avec une mise à jour plus récente (t3 > t1) -> DOIT ÊTRE APPLIQUÉE

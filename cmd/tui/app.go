@@ -18,8 +18,8 @@ import (
 	syncapp "adytum/internal/core/sync/application"
 	classificationtui "adytum/internal/shared/classification/adapters/in/tui"
 	classificationapp "adytum/internal/shared/classification/application"
-	identitytui "adytum/internal/shared/identity/adapters/in/tui"
-	identityapp "adytum/internal/shared/identity/application"
+	contactstui "adytum/internal/shared/contacts/adapters/in/tui"
+	contactsapp "adytum/internal/shared/contacts/application"
 	"adytum/internal/shared/ui"
 )
 
@@ -32,7 +32,7 @@ type AppModel struct {
 	// Organisation (Menu 0)
 	agendaModel   *agendatui.Model
 	tasksModel    *projectstui.Model
-	personsModel  *identitytui.Model
+	personsModel  *contactstui.Model
 	projectsModel *projectstui.ProjectsListModel
 
 	// Connaissances (Menu 1)
@@ -59,7 +59,8 @@ func NewAppModel(
 	shoppingService *practicalapp.ShoppingService,
 	taskService *projectsapp.TaskService,
 	projectService *projectsapp.ProjectService,
-	personService *identityapp.PersonService,
+	personService *contactsapp.PersonService,
+	orgService *contactsapp.OrganizationService,
 	typeService *classificationapp.MetadataTypeService,
 	categoryService *classificationapp.MetadataCategoryService,
 	tagService *classificationapp.MetadataTagService,
@@ -75,7 +76,7 @@ func NewAppModel(
 		// Organisation
 		agendaModel:   agendatui.NewModel(timeBlockService),
 		tasksModel:    projectstui.NewModel(taskService, projectService),
-		personsModel:  identitytui.NewModel(personService),
+		personsModel:  contactstui.NewModel(personService, orgService),
 		projectsModel: projectstui.NewProjectsListModel(projectService),
 
 		// Connaissances
@@ -283,7 +284,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case 2:
 			var newSub tea.Model
 			newSub, cmd = m.personsModel.Update(msg)
-			m.personsModel = newSub.(*identitytui.Model)
+			m.personsModel = newSub.(*contactstui.Model)
 		case 3:
 			var newSub tea.Model
 			newSub, cmd = m.projectsModel.Update(msg)

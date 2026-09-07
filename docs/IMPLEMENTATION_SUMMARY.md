@@ -280,7 +280,7 @@ DROP TABLE project_types;
 Toutes les exigences architecturales et fonctionnelles de la plateforme Adytum sont désormais implémentées et validées.
 
 ### 📦 1. Modules Métier Implémentés (`internal/core/` & `internal/shared/`)
-- **Shared - Identity** : Gestion des personnes et profils (`Person`).
+- **Shared - Contacts** : Carnet de contacts : Personnes (`Person` sans notion de mot de passe) et Organisations (`Organization` pour entreprises, équipes, groupes).
 - **Shared - Classification** : Système universel de métadonnées (`MetadataType`, `MetadataCategory`, `MetadataTag`, `FieldDefinition`, `EntityMetadataAssociation`).
 - **Core - Projects** : Gestion des projets et des tâches associées.
 - **Core - Agenda** : Inscription de créneaux/blocks de temps (`TimeBlock`) rattachés à des projets et des personnes.

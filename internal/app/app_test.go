@@ -21,8 +21,8 @@ import (
 	projectsdomain "adytum/internal/core/projects/domain"
 	classificationapp "adytum/internal/shared/classification/application"
 	classificationdomain "adytum/internal/shared/classification/domain"
-	identityapp "adytum/internal/shared/identity/application"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsapp "adytum/internal/shared/contacts/application"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 	syncapp "adytum/internal/core/sync/application"
 	syncdomain "adytum/internal/core/sync/domain"
 	practicalapp "adytum/internal/core/practical/application"
@@ -256,35 +256,77 @@ func (m *mockTaskRepo) Delete(ctx context.Context, id int64) error {
 }
 
 type mockPersonRepo struct {
-	persons []identitydomain.Person
+	persons []contactsdomain.Person
 }
 
-func (m *mockPersonRepo) List(ctx context.Context) ([]identitydomain.Person, error) {
+func (m *mockPersonRepo) List(ctx context.Context) ([]contactsdomain.Person, error) {
 	return m.persons, nil
 }
-func (m *mockPersonRepo) Create(ctx context.Context, u identitydomain.Person) (identitydomain.Person, error) {
-	if u.FirstName == "" {
-		return identitydomain.Person{}, identitydomain.ErrInvalidPersonInput
+func (m *mockPersonRepo) ListByOrganization(ctx context.Context, orgID int64) ([]contactsdomain.Person, error) {
+	var res []contactsdomain.Person
+	for _, p := range m.persons {
+		if p.OrganizationID == orgID {
+			res = append(res, p)
+		}
+	}
+	return res, nil
+}
+func (m *mockPersonRepo) Create(ctx context.Context, u contactsdomain.Person) (contactsdomain.Person, error) {
+	if u.FirstName == "" || u.LastName == "" {
+		return contactsdomain.Person{}, contactsdomain.ErrInvalidPersonInput
 	}
 	u.ID = int64(len(m.persons) + 1)
 	m.persons = append(m.persons, u)
 	return u, nil
 }
-func (m *mockPersonRepo) FindByID(ctx context.Context, id int64) (identitydomain.Person, error) {
+func (m *mockPersonRepo) FindByID(ctx context.Context, id int64) (contactsdomain.Person, error) {
 	for _, u := range m.persons {
 		if u.ID == id {
 			return u, nil
 		}
 	}
-	return identitydomain.Person{}, identitydomain.ErrInvalidPersonInput
+	return contactsdomain.Person{}, contactsdomain.ErrInvalidPersonInput
 }
-func (m *mockPersonRepo) Update(ctx context.Context, u identitydomain.Person) (identitydomain.Person, error) {
-	if u.FirstName == "" {
-		return identitydomain.Person{}, identitydomain.ErrInvalidPersonInput
+func (m *mockPersonRepo) Update(ctx context.Context, u contactsdomain.Person) (contactsdomain.Person, error) {
+	if u.FirstName == "" || u.LastName == "" {
+		return contactsdomain.Person{}, contactsdomain.ErrInvalidPersonInput
 	}
 	return u, nil
 }
 func (m *mockPersonRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+
+type mockOrganizationRepo struct {
+	orgs []contactsdomain.Organization
+}
+
+func (m *mockOrganizationRepo) List(ctx context.Context) ([]contactsdomain.Organization, error) {
+	return m.orgs, nil
+}
+func (m *mockOrganizationRepo) Create(ctx context.Context, o contactsdomain.Organization) (contactsdomain.Organization, error) {
+	if o.Name == "" {
+		return contactsdomain.Organization{}, contactsdomain.ErrInvalidOrganizationInput
+	}
+	o.ID = int64(len(m.orgs) + 1)
+	m.orgs = append(m.orgs, o)
+	return o, nil
+}
+func (m *mockOrganizationRepo) FindByID(ctx context.Context, id int64) (contactsdomain.Organization, error) {
+	for _, o := range m.orgs {
+		if o.ID == id {
+			return o, nil
+		}
+	}
+	return contactsdomain.Organization{}, contactsdomain.ErrInvalidOrganizationInput
+}
+func (m *mockOrganizationRepo) Update(ctx context.Context, o contactsdomain.Organization) (contactsdomain.Organization, error) {
+	if o.Name == "" {
+		return contactsdomain.Organization{}, contactsdomain.ErrInvalidOrganizationInput
+	}
+	return o, nil
+}
+func (m *mockOrganizationRepo) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
@@ -961,7 +1003,8 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	}
 
 	taskSvc := projectsapp.NewTaskService(&mockTaskRepo{tasks: []projectsdomain.Task{{ID: 1, Title: "Existing Task"}}})
-	personSvc := identityapp.NewPersonService(&mockPersonRepo{persons: []identitydomain.Person{{ID: 1, FirstName: "Alice"}}})
+	personSvc := contactsapp.NewPersonService(&mockPersonRepo{persons: []contactsdomain.Person{{ID: 1, FirstName: "Alice", LastName: "Smith"}}})
+	orgSvc := contactsapp.NewOrganizationService(&mockOrganizationRepo{orgs: []contactsdomain.Organization{{ID: 1, Name: "Acme Corp"}}})
 	projSvc := projectsapp.NewProjectService(&mockProjectRepo{projects: []projectsdomain.Project{{ID: 1, Name: "Project A"}}})
 	typeSvc := classificationapp.NewMetadataTypeService(&mockMetadataTypeRepo{types: []classificationdomain.MetadataType{{ID: 1, Name: "Type A"}}})
 	catSvc := classificationapp.NewMetadataCategoryService(&mockMetadataCategoryRepo{categories: []classificationdomain.MetadataCategory{{ID: 1, Name: "Cat A"}}})
@@ -1034,9 +1077,9 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	}
 	entryAudioRepo := &mockEntryAudioRepo{}
 	tagExtractor := documentsaudio.NewTagExtractor()
-	audioSvc := documentsapp.NewAudioService(docRepo, audioRepo, albumRepo, &mockPersonRepo{persons: []identitydomain.Person{{ID: 1, FirstName: "Alice"}}}, entryAudioRepo, docResizer, tagExtractor, t.TempDir())
+	audioSvc := documentsapp.NewAudioService(docRepo, audioRepo, albumRepo, &mockPersonRepo{persons: []contactsdomain.Person{{ID: 1, FirstName: "Alice", LastName: "Smith"}}}, entryAudioRepo, docResizer, tagExtractor, t.TempDir())
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc)
+	return buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc)
 }
 
 func TestHealthzEndpoint(t *testing.T) {
@@ -1073,6 +1116,12 @@ func TestAppRoutes(t *testing.T) {
 		{"New Person Page", "GET", "/persons/new", "", "", 200},
 		{"Edit Person Page", "GET", "/persons/1/edit", "", "", 200},
 		{"Create Person Invalid", "POST", "/persons", "first_name=&birth_date=1990-01-01", "application/x-www-form-urlencoded", 422},
+		{"Create Person Valid Only Names", "POST", "/persons", "first_name=John&last_name=Doe", "application/x-www-form-urlencoded", 303},
+		{"Organizations List", "GET", "/organizations", "", "", 200},
+		{"New Organization Page", "GET", "/organizations/new", "", "", 200},
+		{"Edit Organization Page", "GET", "/organizations/1/edit", "", "", 200},
+		{"Create Organization Valid", "POST", "/organizations", "name=Corp&kind=COMPANY", "application/x-www-form-urlencoded", 303},
+		{"Create Organization Invalid", "POST", "/organizations", "name=", "application/x-www-form-urlencoded", 422},
 		{"Projects List", "GET", "/projects", "", "", 200},
 		{"New Project Page", "GET", "/projects/new", "", "", 200},
 		{"Edit Project Page", "GET", "/projects/1/edit", "", "", 200},
@@ -1199,7 +1248,7 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 		t.Errorf("deleteTask HTMX expected 200, got %d", wDelHTMX.Code)
 	}
 
-	// Update Person JSON & Delete Person HTMX
+	// Update Person Form & Delete Person HTMX
 	personForm := url.Values{}
 	personForm.Set("first_name", "Jane")
 	personForm.Set("last_name", "Doe")
@@ -1211,7 +1260,7 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 	personForm.Set("zip_code", "75000")
 	personForm.Set("city", "Paris")
 	personForm.Set("country", "France")
-	personForm.Set("password", "secret")
+	personForm.Set("organization_id", "1")
 
 	reqPersonUpd := httptest.NewRequest("POST", "/persons/1/update", strings.NewReader(personForm.Encode()))
 	reqPersonUpd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -1227,6 +1276,27 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 	mux.ServeHTTP(wPersonDel, reqPersonDel)
 	if wPersonDel.Code != http.StatusOK {
 		t.Errorf("deletePerson HTMX expected 200, got %d", wPersonDel.Code)
+	}
+
+	// Update Organization Form & Delete Organization HTMX
+	orgForm := url.Values{}
+	orgForm.Set("name", "Updated Corp")
+	orgForm.Set("kind", "COMPANY")
+
+	reqOrgUpd := httptest.NewRequest("POST", "/organizations/1/update", strings.NewReader(orgForm.Encode()))
+	reqOrgUpd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	wOrgUpd := httptest.NewRecorder()
+	mux.ServeHTTP(wOrgUpd, reqOrgUpd)
+	if wOrgUpd.Code != http.StatusSeeOther {
+		t.Errorf("updateOrganization form expected 303, got %d", wOrgUpd.Code)
+	}
+
+	reqOrgDel := httptest.NewRequest("DELETE", "/organizations/1", nil)
+	reqOrgDel.Header.Set("HX-Request", "true")
+	wOrgDel := httptest.NewRecorder()
+	mux.ServeHTTP(wOrgDel, reqOrgDel)
+	if wOrgDel.Code != http.StatusOK {
+		t.Errorf("deleteOrganization HTMX expected 200, got %d", wOrgDel.Code)
 	}
 
 	// Update Project Form & Delete Project HTMX

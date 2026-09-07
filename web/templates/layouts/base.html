@@ -366,7 +366,7 @@
             <a href="/" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-blue-100 transition hover:bg-blue-800 hover:text-white {{ if eq $page "dashboard" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tableau de bord</a>
 
             <!-- Section 1 : Organisation -->
-            <details class="group" {{ if or (hasPrefix $page "agenda") (hasPrefix $page "timeblock") (hasPrefix $page "task") (hasPrefix $page "person") (hasPrefix $page "project") }}open{{ end }}>
+            <details class="group" {{ if or (hasPrefix $page "agenda") (hasPrefix $page "timeblock") (hasPrefix $page "task") (hasPrefix $page "person") (hasPrefix $page "org") (hasPrefix $page "project") }}open{{ end }}>
                 <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
                     <span class="font-medium">Organisation</span>
                     <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -377,6 +377,7 @@
                     <a href="/agenda" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "agenda") (hasPrefix $page "timeblock") }}bg-blue-900/70 text-white font-semibold{{ end }}">Agenda</a>
                     <a href="/tasks" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "task" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tâches</a>
                     <a href="/persons" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "person" }}bg-blue-900/70 text-white font-semibold{{ end }}">Personnes</a>
+                    <a href="/organizations" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "org" }}bg-blue-900/70 text-white font-semibold{{ end }}">Organisations</a>
                     <a href="/projects" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "project" }}bg-blue-900/70 text-white font-semibold{{ end }}">Projets</a>
                 </div>
             </details>

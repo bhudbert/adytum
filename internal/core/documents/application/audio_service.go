@@ -11,16 +11,16 @@ import (
 	"time"
 
 	"adytum/internal/core/documents/domain"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 
 	"github.com/google/uuid"
 )
 
 type AudioService struct {
 	docRepo        domain.DocumentRepository
-	audioRepo      domain.AudioRepository
+	audioRepo      domain.AudioTrackRepository
 	albumRepo      domain.AlbumRepository
-	personRepo     identitydomain.PersonRepository
+	personRepo     contactsdomain.PersonRepository
 	entryAudioRepo domain.EntryAudioRepository
 	resizer        domain.ImageResizer
 	extractor      domain.AudioTagExtractor
@@ -29,9 +29,9 @@ type AudioService struct {
 
 func NewAudioService(
 	docRepo domain.DocumentRepository,
-	audioRepo domain.AudioRepository,
+	audioRepo domain.AudioTrackRepository,
 	albumRepo domain.AlbumRepository,
-	personRepo identitydomain.PersonRepository,
+	personRepo contactsdomain.PersonRepository,
 	entryAudioRepo domain.EntryAudioRepository,
 	resizer domain.ImageResizer,
 	extractor domain.AudioTagExtractor,

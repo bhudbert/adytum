@@ -12,8 +12,8 @@ import (
 	documentsdomain "adytum/internal/core/documents/domain"
 	classificationapp "adytum/internal/shared/classification/application"
 	classificationdomain "adytum/internal/shared/classification/domain"
-	identityapp "adytum/internal/shared/identity/application"
-	identitydomain "adytum/internal/shared/identity/domain"
+	contactsapp "adytum/internal/shared/contacts/application"
+	contactsdomain "adytum/internal/shared/contacts/domain"
 	"adytum/internal/view"
 )
 
@@ -32,7 +32,7 @@ type pageData struct {
 	MusicAlbums        []documentsdomain.MusicAlbum
 	MusicAlbum         *documentsdomain.MusicAlbum
 	MusicHierarchy     []documentsapp.ArtistMusicGroup
-	Persons            []identitydomain.Person
+	Persons            []contactsdomain.Person
 	AudioAlbums        []documentsdomain.AlbumSummary
 	AudioArtists       []documentsdomain.ArtistSummary
 	SelectedDocumentID string
@@ -49,7 +49,7 @@ type DocumentHandler struct {
 	service         *documentsapp.DocumentService
 	audioService    *documentsapp.AudioService
 	categoryService *classificationapp.MetadataCategoryService
-	personService   *identityapp.PersonService
+	personService   *contactsapp.PersonService
 	renderer        *view.Renderer
 }
 
@@ -57,7 +57,7 @@ func NewDocumentHandler(
 	service *documentsapp.DocumentService,
 	audioService *documentsapp.AudioService,
 	categoryService *classificationapp.MetadataCategoryService,
-	personService *identityapp.PersonService,
+	personService *contactsapp.PersonService,
 	renderer *view.Renderer,
 ) *DocumentHandler {
 	return &DocumentHandler{
@@ -605,7 +605,7 @@ func (h *DocumentHandler) AudioView(w http.ResponseWriter, r *http.Request) {
 		slog.ErrorContext(ctx, "get music hierarchy", "error", err)
 	}
 
-	var persons []identitydomain.Person
+	var persons []contactsdomain.Person
 	if h.personService != nil {
 		if pList, pErr := h.personService.List(ctx); pErr == nil {
 			persons = pList
