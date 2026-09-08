@@ -44,8 +44,15 @@ import (
 	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
 	syncapp "adytum/internal/core/sync/application"
 	syncdomain "adytum/internal/core/sync/domain"
+	authtui "adytum/internal/shared/auth/adapters/in/tui"
+	authpostgres "adytum/internal/shared/auth/adapters/out/postgres"
+	authsqlite "adytum/internal/shared/auth/adapters/out/sqlite"
+	authapp "adytum/internal/shared/auth/application"
+	authdomain "adytum/internal/shared/auth/domain"
 	"adytum/internal/shared/postgres"
 	"adytum/internal/shared/sqlite"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -82,6 +89,9 @@ func main() {
 	var audioRepo documentsdomain.AudioRepository
 	var albumRepo documentsdomain.AlbumRepository
 	var entryAudioRepo documentsdomain.EntryAudioRepository
+	var userRepo authdomain.UserRepository
+	var deviceRepo authdomain.DeviceRepository
+	var sessionRepo authdomain.SessionRepository
 
 	if cfg.DBDriver == "postgres" {
 		var err error
@@ -120,6 +130,10 @@ func main() {
 		syncLogRepo = pgSyncRepo
 		syncStateRepo = pgSyncRepo
 		syncDataRepo = pgSyncRepo
+
+		userRepo = authpostgres.NewUserRepository(db)
+		deviceRepo = authpostgres.NewDeviceRepository(db)
+		sessionRepo = authpostgres.NewSessionRepository(db)
 	} else {
 		var err error
 		db, err = sqlite.Open(ctx, cfg.DBPath)
@@ -157,6 +171,10 @@ func main() {
 		syncLogRepo = sqliteSyncRepo
 		syncStateRepo = sqliteSyncRepo
 		syncDataRepo = sqliteSyncRepo
+
+		userRepo = authsqlite.NewUserRepository(db)
+		deviceRepo = authsqlite.NewDeviceRepository(db)
+		sessionRepo = authsqlite.NewSessionRepository(db)
 	}
 	defer db.Close()
 
@@ -195,6 +213,36 @@ func main() {
 	}
 	syncService := syncapp.NewSyncService(syncLogRepo, syncStateRepo, syncDataRepo, httpClient, syncConfig)
 
+	authService := authapp.NewAuthService(userRepo, deviceRepo, sessionRepo)
+
+	// Bootstrap compte administrateur initial si configuré
+	if cfg.AdminPassword != "" {
+		_, _ = authService.BootstrapAdmin(ctx, cfg.AdminUsername, cfg.AdminPassword)
+	}
+
+	// Bootstrap machine initiale autorisée si configurée
+	if cfg.InitialDeviceKey != "" {
+		_, _ = authService.BootstrapDevice(ctx, cfg.InitialDeviceKey, cfg.DeviceName)
+	}
+
+	// 1. Résolution de la clé secrète machine (variable DEVICE_KEY ou ~/.adytum_device)
+	deviceKey := resolveDeviceKey()
+	device, err := authService.ValidateDevice(ctx, deviceKey)
+	if err != nil {
+		// Machine non autorisée : écran bloquant
+		p := tea.NewProgram(
+			authtui.NewUnauthorizedDeviceModel(),
+			tea.WithAltScreen(),
+			tea.WithInput(os.Stdin),
+			tea.WithOutput(os.Stdout),
+		)
+		if _, err := p.Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "Erreur d'exécution de la TUI : %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	// Modèle racine TUI avec menu à 2 niveaux (Organisation, Connaissances, Pratique, Paramètres, Documents)
 	appModel := NewAppModel(
 		timeBlockService,
@@ -214,8 +262,36 @@ func main() {
 		audioService,
 	)
 
+	// 2. Gestion de l'authentification : auto-login si configuré, sinon mire de connexion interactive
+	var rootModel *RootTUIModel
+	if cfg.AdminPassword != "" && os.Getenv("TUI_AUTO_LOGIN") == "true" {
+		sess, u, d, err := authService.Authenticate(ctx, cfg.AdminUsername, cfg.AdminPassword, deviceKey)
+		if err == nil {
+			rootModel = &RootTUIModel{
+				authService: authService,
+				deviceKey:   deviceKey,
+				device:      d,
+				session:     sess,
+				user:        u,
+				appModel:    appModel,
+				isLoggedIn:  true,
+			}
+		}
+	}
+
+	if rootModel == nil {
+		rootModel = &RootTUIModel{
+			authService: authService,
+			deviceKey:   deviceKey,
+			device:      device,
+			loginModel:  authtui.NewLoginModel(authService, deviceKey, device),
+			appModel:    appModel,
+			isLoggedIn:  false,
+		}
+	}
+
 	p := tea.NewProgram(
-		appModel,
+		rootModel,
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 		tea.WithInput(os.Stdin),
@@ -226,6 +302,96 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Erreur d'exécution de la TUI : %v\n", err)
 		os.Exit(1)
 	}
+
+	// Purge de la session en mémoire à la sortie du terminal
+	if rootModel.session != nil {
+		_ = authService.Logout(context.Background(), rootModel.session.ID)
+	}
+}
+
+func resolveDeviceKey() string {
+	if k := strings.TrimSpace(os.Getenv("DEVICE_KEY")); k != "" {
+		return k
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if content, err := os.ReadFile(filepath.Join(home, ".adytum_device")); err == nil {
+			if k := strings.TrimSpace(string(content)); k != "" {
+				return k
+			}
+		}
+	}
+	return ""
+}
+
+// RootTUIModel enveloppe la TUI avec contrôle de session en mémoire vive.
+type RootTUIModel struct {
+	authService *authapp.AuthService
+	deviceKey   string
+	device      *authdomain.Device
+	session     *authdomain.Session
+	user        *authdomain.User
+
+	loginModel *authtui.LoginModel
+	appModel   *AppModel
+	isLoggedIn bool
+	width      int
+	height     int
+}
+
+func (m *RootTUIModel) Init() tea.Cmd {
+	if !m.isLoggedIn {
+		return m.loginModel.Init()
+	}
+	return m.appModel.Init()
+}
+
+func (m *RootTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		if !m.isLoggedIn {
+			m.loginModel.SetSize(msg.Width, msg.Height)
+		} else {
+			var appSub tea.Model
+			appSub, _ = m.appModel.Update(msg)
+			m.appModel = appSub.(*AppModel)
+		}
+
+	case authtui.LoginSuccessMsg:
+		m.session = msg.Session
+		m.user = msg.User
+		m.isLoggedIn = true
+		if m.width > 0 && m.height > 0 {
+			var appSub tea.Model
+			appSub, _ = m.appModel.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+			m.appModel = appSub.(*AppModel)
+		}
+		return m, m.appModel.Init()
+
+	case error:
+		if !m.isLoggedIn {
+			m.loginModel.SetAuthError(msg)
+			return m, nil
+		}
+	}
+
+	if !m.isLoggedIn {
+		newLogin, cmd := m.loginModel.Update(msg)
+		m.loginModel = newLogin.(*authtui.LoginModel)
+		return m, cmd
+	}
+
+	newApp, cmd := m.appModel.Update(msg)
+	m.appModel = newApp.(*AppModel)
+	return m, cmd
+}
+
+func (m *RootTUIModel) View() string {
+	if !m.isLoggedIn {
+		return m.loginModel.View()
+	}
+	return m.appModel.View()
 }
 
 func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
@@ -269,6 +435,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := documentspostgres.EnsureEntryAudioSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := authpostgres.EnsureAuthSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil
@@ -315,6 +484,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := documentssqlite.EnsureEntryAudioSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := authsqlite.EnsureAuthSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

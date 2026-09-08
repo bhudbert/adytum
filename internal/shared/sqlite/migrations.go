@@ -377,6 +377,35 @@ CREATE TABLE IF NOT EXISTS entry_audio_attachments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_entry_audio ON entry_audio_attachments(entry_id);
+
+CREATE TABLE IF NOT EXISTS user_accounts (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS authorized_devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    device_key_hash TEXT NOT NULL,
+    is_trusted BOOLEAN NOT NULL DEFAULT 1,
+    last_seen_at DATETIME,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES user_accounts(id) ON DELETE CASCADE,
+    device_id TEXT REFERENCES authorized_devices(id) ON DELETE SET NULL,
+    expires_at DATETIME NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON user_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_devices_key_hash ON authorized_devices(device_key_hash);
 `
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure all sqlite schemas: %w", err)

@@ -82,6 +82,8 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "partials", "documents-images-content.html"),
 		filepath.Join(root, "web", "templates", "partials", "documents-gallery-detail.html"),
 		filepath.Join(root, "web", "templates", "partials", "documents-audio-content.html"),
+		filepath.Join(root, "web", "templates", "pages", "login.html"),
+		filepath.Join(root, "web", "templates", "pages", "unauthorized_device.html"),
 	}, nil
 }
 

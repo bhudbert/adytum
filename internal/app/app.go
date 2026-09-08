@@ -56,6 +56,11 @@ import (
 	practicalsqlite "adytum/internal/core/practical/adapters/out/sqlite"
 	practicalapp "adytum/internal/core/practical/application"
 	practicaldomain "adytum/internal/core/practical/domain"
+	authweb "adytum/internal/shared/auth/adapters/in/web"
+	authpostgres "adytum/internal/shared/auth/adapters/out/postgres"
+	authsqlite "adytum/internal/shared/auth/adapters/out/sqlite"
+	authapp "adytum/internal/shared/auth/application"
+	authdomain "adytum/internal/shared/auth/domain"
 	"adytum/internal/shared/postgres"
 	"adytum/internal/shared/sqlite"
 	"adytum/internal/view"
@@ -96,6 +101,9 @@ func Run() error {
 	var syncLogRepo syncdomain.SyncLogRepository
 	var syncStateRepo syncdomain.SyncStateRepository
 	var syncDataRepo syncdomain.SyncDataRepository
+	var userRepo authdomain.UserRepository
+	var deviceRepo authdomain.DeviceRepository
+	var sessionRepo authdomain.SessionRepository
 
 	if cfg.DBDriver == "postgres" {
 		slog.Info("initializing PostgreSQL connection", "url", cfg.DatabaseURL)
@@ -135,6 +143,10 @@ func Run() error {
 		syncLogRepo = pgSyncRepo
 		syncStateRepo = pgSyncRepo
 		syncDataRepo = pgSyncRepo
+
+		userRepo = authpostgres.NewUserRepository(db)
+		deviceRepo = authpostgres.NewDeviceRepository(db)
+		sessionRepo = authpostgres.NewSessionRepository(db)
 	} else {
 		slog.Info("initializing SQLite connection", "path", cfg.DBPath)
 		var err error
@@ -173,6 +185,10 @@ func Run() error {
 		syncLogRepo = sqliteSyncRepo
 		syncStateRepo = sqliteSyncRepo
 		syncDataRepo = sqliteSyncRepo
+
+		userRepo = authsqlite.NewUserRepository(db)
+		deviceRepo = authsqlite.NewDeviceRepository(db)
+		sessionRepo = authsqlite.NewSessionRepository(db)
 	}
 	defer db.Close()
 
@@ -202,6 +218,26 @@ func Run() error {
 	}
 	syncService := syncapp.NewSyncService(syncLogRepo, syncStateRepo, syncDataRepo, httpClient, syncConfig)
 
+	authService := authapp.NewAuthService(userRepo, deviceRepo, sessionRepo)
+
+	// Bootstrap compte administrateur initial si configuré
+	if cfg.AdminPassword != "" {
+		if _, err := authService.BootstrapAdmin(ctx, cfg.AdminUsername, cfg.AdminPassword); err != nil {
+			slog.Warn("failed to bootstrap admin user", "error", err)
+		} else {
+			slog.Info("admin account verified", "username", cfg.AdminUsername)
+		}
+	}
+
+	// Bootstrap machine initiale autorisée si configurée
+	if cfg.InitialDeviceKey != "" {
+		if _, err := authService.BootstrapDevice(ctx, cfg.InitialDeviceKey, cfg.DeviceName); err != nil {
+			slog.Warn("failed to bootstrap initial authorized device", "error", err)
+		} else {
+			slog.Info("initial authorized device verified", "name", cfg.DeviceName)
+		}
+	}
+
 	// Démarrer la tâche de fond de synchronisation périodique si configurée
 	if cfg.SyncIntervalMinutes > 0 && cfg.SyncHubURL != "" {
 		go func() {
@@ -229,7 +265,7 @@ func Run() error {
 		return fmt.Errorf("init static handler: %w", err)
 	}
 
-	mux := buildMux(
+	handler := buildMux(
 		renderer,
 		staticH,
 		taskService,
@@ -247,11 +283,12 @@ func Run() error {
 		syncService,
 		documentService,
 		audioService,
+		authService,
 	)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -300,7 +337,8 @@ func buildMux(
 	syncService *syncapp.SyncService,
 	documentService *documentsapp.DocumentService,
 	audioService *documentsapp.AudioService,
-) *http.ServeMux {
+	authService *authapp.AuthService,
+) http.Handler {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
 	projectsHandler := projectsweb.NewHandler(taskService, projectService, metadataTypeService, metadataCategoryService, metadataTagService, renderer)
 	contactsHandler := contactsweb.NewHandler(personService, orgService, renderer)
@@ -470,8 +508,22 @@ func buildMux(
 	mux.HandleFunc("DELETE /documents/albums/{id}", documentHandler.DeleteAlbum)
 	mux.HandleFunc("POST /documents/albums/{id}/delete", documentHandler.DeleteAlbum)
 
+	// Routes Authentification & Machines
+	if authService != nil {
+		authHandler := authweb.NewAuthHandler(authService, renderer)
+		mux.HandleFunc("GET /login", authHandler.LoginPage)
+		mux.HandleFunc("POST /login", authHandler.LoginSubmit)
+		mux.HandleFunc("POST /logout", authHandler.Logout)
+		mux.HandleFunc("POST /auth/device-enroll", authHandler.EnrollDevice)
+	}
+
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.Handle("GET /static/", staticH)
+
+	if authService != nil {
+		authMw := authweb.NewAuthMiddleware(authService, renderer)
+		return authMw.Middleware(mux)
+	}
 
 	return mux
 }
@@ -534,6 +586,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := documentspostgres.EnsureEntryAudioSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := authpostgres.EnsureAuthSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -578,6 +633,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := documentssqlite.EnsureEntryAudioSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := authsqlite.EnsureAuthSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

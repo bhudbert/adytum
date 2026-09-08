@@ -27,6 +27,8 @@ import (
 	syncdomain "adytum/internal/core/sync/domain"
 	practicalapp "adytum/internal/core/practical/application"
 	practicaldomain "adytum/internal/core/practical/domain"
+	authapp "adytum/internal/shared/auth/application"
+	authdomain "adytum/internal/shared/auth/domain"
 	"adytum/internal/view"
 )
 
@@ -991,7 +993,7 @@ func (m *mockEntryAudioRepo) DeleteAttachmentByDocAndEntry(ctx context.Context, 
 	return nil
 }
 
-func setupTestMux(t *testing.T) *http.ServeMux {
+func setupTestMux(t *testing.T) http.Handler {
 	renderer, err := view.NewRenderer()
 	if err != nil {
 		t.Fatalf("failed to create renderer: %v", err)
@@ -1079,8 +1081,97 @@ func setupTestMux(t *testing.T) *http.ServeMux {
 	tagExtractor := documentsaudio.NewTagExtractor()
 	audioSvc := documentsapp.NewAudioService(docRepo, audioRepo, albumRepo, &mockPersonRepo{persons: []contactsdomain.Person{{ID: 1, FirstName: "Alice", LastName: "Smith"}}}, entryAudioRepo, docResizer, tagExtractor, t.TempDir())
 
-	return buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc)
+	userRepo := &mockAppUserRepo{users: make(map[string]*authdomain.User)}
+	devRepo := &mockAppDeviceRepo{devices: make(map[string]*authdomain.Device)}
+	sessRepo := &mockAppSessionRepo{sessions: make(map[string]*authdomain.Session)}
+	authSvc := authapp.NewAuthService(userRepo, devRepo, sessRepo)
+
+	ctx := context.Background()
+	_, _ = authSvc.BootstrapDevice(ctx, "test-device-key", "Test Device")
+	_, _ = authSvc.BootstrapAdmin(ctx, "testadmin", "password123")
+	sess, _, _, _ := authSvc.Authenticate(ctx, "testadmin", "password123", "test-device-key")
+
+	handler := buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc, authSvc)
+
+	return &authInjectingHandler{
+		handler: handler,
+		devKey:  "test-device-key",
+		sessID:  sess.ID,
+	}
 }
+
+type authInjectingHandler struct {
+	handler http.Handler
+	devKey  string
+	sessID  string
+}
+
+func (a *authInjectingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("X-Test-No-Auth") != "true" {
+		if _, err := r.Cookie("adytum_device"); err != nil {
+			r.AddCookie(&http.Cookie{Name: "adytum_device", Value: a.devKey})
+		}
+		if _, err := r.Cookie("adytum_session"); err != nil {
+			r.AddCookie(&http.Cookie{Name: "adytum_session", Value: a.sessID})
+		}
+	}
+	a.handler.ServeHTTP(w, r)
+}
+
+type mockAppUserRepo struct {
+	users map[string]*authdomain.User
+}
+
+func (r *mockAppUserRepo) Create(ctx context.Context, u *authdomain.User) error { r.users[u.ID] = u; return nil }
+func (r *mockAppUserRepo) GetByID(ctx context.Context, id string) (*authdomain.User, error) {
+	if u, ok := r.users[id]; ok { return u, nil }
+	return nil, authdomain.ErrUserNotFound
+}
+func (r *mockAppUserRepo) GetByUsername(ctx context.Context, un string) (*authdomain.User, error) {
+	for _, u := range r.users {
+		if u.Username == un { return u, nil }
+	}
+	return nil, authdomain.ErrUserNotFound
+}
+func (r *mockAppUserRepo) Update(ctx context.Context, u *authdomain.User) error { r.users[u.ID] = u; return nil }
+func (r *mockAppUserRepo) Count(ctx context.Context) (int, error) { return len(r.users), nil }
+
+type mockAppDeviceRepo struct {
+	devices map[string]*authdomain.Device
+}
+
+func (r *mockAppDeviceRepo) Create(ctx context.Context, d *authdomain.Device) error { r.devices[d.ID] = d; return nil }
+func (r *mockAppDeviceRepo) GetByID(ctx context.Context, id string) (*authdomain.Device, error) {
+	if d, ok := r.devices[id]; ok { return d, nil }
+	return nil, authdomain.ErrDeviceNotFound
+}
+func (r *mockAppDeviceRepo) GetByKeyHash(ctx context.Context, kh string) (*authdomain.Device, error) {
+	for _, d := range r.devices {
+		if d.DeviceKeyHash == kh { return d, nil }
+	}
+	return nil, authdomain.ErrDeviceNotFound
+}
+func (r *mockAppDeviceRepo) Update(ctx context.Context, d *authdomain.Device) error { r.devices[d.ID] = d; return nil }
+func (r *mockAppDeviceRepo) UpdateLastSeen(ctx context.Context, id string, ls time.Time) error { return nil }
+func (r *mockAppDeviceRepo) Count(ctx context.Context) (int, error) { return len(r.devices), nil }
+func (r *mockAppDeviceRepo) List(ctx context.Context) ([]authdomain.Device, error) {
+	var l []authdomain.Device
+	for _, d := range r.devices { l = append(l, *d) }
+	return l, nil
+}
+
+type mockAppSessionRepo struct {
+	sessions map[string]*authdomain.Session
+}
+
+func (r *mockAppSessionRepo) Create(ctx context.Context, s *authdomain.Session) error { r.sessions[s.ID] = s; return nil }
+func (r *mockAppSessionRepo) GetByID(ctx context.Context, id string) (*authdomain.Session, error) {
+	if s, ok := r.sessions[id]; ok { return s, nil }
+	return nil, authdomain.ErrSessionNotFound
+}
+func (r *mockAppSessionRepo) Delete(ctx context.Context, id string) error { delete(r.sessions, id); return nil }
+func (r *mockAppSessionRepo) DeleteExpired(ctx context.Context, now time.Time) error { return nil }
+func (r *mockAppSessionRepo) DeleteByUserID(ctx context.Context, uid string) error { return nil }
 
 func TestHealthzEndpoint(t *testing.T) {
 	req := httptest.NewRequest("GET", "/healthz", nil)
@@ -1469,5 +1560,99 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 	mux.ServeHTTP(wAudio, reqAudio)
 	if wAudio.Code != http.StatusOK {
 		t.Errorf("documents audio expected 200, got %d", wAudio.Code)
+	}
+}
+
+func TestAuthMiddlewareAndHandlers(t *testing.T) {
+	mux := setupTestMux(t)
+
+	// 1. Without device key -> 403 Forbidden
+	reqNoDevice := httptest.NewRequest("GET", "/tasks", nil)
+	reqNoDevice.Header.Set("X-Test-No-Auth", "true")
+	wNoDevice := httptest.NewRecorder()
+	mux.ServeHTTP(wNoDevice, reqNoDevice)
+	if wNoDevice.Code != http.StatusForbidden {
+		t.Errorf("expected 403 without device key, got %d", wNoDevice.Code)
+	}
+
+	// 2. With device key but without session -> 303 Redirect to /login
+	reqNoSession := httptest.NewRequest("GET", "/tasks", nil)
+	reqNoSession.Header.Set("X-Test-No-Auth", "true")
+	reqNoSession.AddCookie(&http.Cookie{Name: "adytum_device", Value: "test-device-key"})
+	wNoSession := httptest.NewRecorder()
+	mux.ServeHTTP(wNoSession, reqNoSession)
+	if wNoSession.Code != http.StatusSeeOther {
+		t.Errorf("expected 303 without session, got %d", wNoSession.Code)
+	}
+	if loc := wNoSession.Header().Get("Location"); loc != "/login" {
+		t.Errorf("expected redirect to /login, got %s", loc)
+	}
+
+	// 3. HTMX request without session -> HX-Redirect: /login
+	reqHTMX := httptest.NewRequest("GET", "/tasks", nil)
+	reqHTMX.Header.Set("X-Test-No-Auth", "true")
+	reqHTMX.Header.Set("HX-Request", "true")
+	reqHTMX.AddCookie(&http.Cookie{Name: "adytum_device", Value: "test-device-key"})
+	wHTMX := httptest.NewRecorder()
+	mux.ServeHTTP(wHTMX, reqHTMX)
+	if wHTMX.Code != http.StatusOK {
+		t.Errorf("expected 200 for HTMX redirect, got %d", wHTMX.Code)
+	}
+	if redir := wHTMX.Header().Get("HX-Redirect"); redir != "/login" {
+		t.Errorf("expected HX-Redirect /login, got %s", redir)
+	}
+
+	// 4. GET /login with valid device -> 200 OK
+	reqLogin := httptest.NewRequest("GET", "/login", nil)
+	reqLogin.Header.Set("X-Test-No-Auth", "true")
+	reqLogin.AddCookie(&http.Cookie{Name: "adytum_device", Value: "test-device-key"})
+	wLogin := httptest.NewRecorder()
+	mux.ServeHTTP(wLogin, reqLogin)
+	if wLogin.Code != http.StatusOK {
+		t.Errorf("expected 200 for GET /login, got %d", wLogin.Code)
+	}
+
+	// 5. POST /login valid -> 303 Redirect to / and session cookie set
+	loginForm := url.Values{}
+	loginForm.Set("username", "testadmin")
+	loginForm.Set("password", "password123")
+	reqSubmit := httptest.NewRequest("POST", "/login", strings.NewReader(loginForm.Encode()))
+	reqSubmit.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqSubmit.Header.Set("X-Test-No-Auth", "true")
+	reqSubmit.AddCookie(&http.Cookie{Name: "adytum_device", Value: "test-device-key"})
+	wSubmit := httptest.NewRecorder()
+	mux.ServeHTTP(wSubmit, reqSubmit)
+	if wSubmit.Code != http.StatusSeeOther {
+		t.Errorf("expected 303 on successful login, got %d", wSubmit.Code)
+	}
+
+	// Check that session cookie has no Max-Age or Expires
+	cookies := wSubmit.Result().Cookies()
+	var sessionCookie *http.Cookie
+	for _, c := range cookies {
+		if c.Name == "adytum_session" {
+			sessionCookie = c
+			break
+		}
+	}
+	if sessionCookie == nil {
+		t.Errorf("expected session cookie to be set")
+	} else {
+		if sessionCookie.MaxAge != 0 {
+			t.Errorf("expected session cookie MaxAge = 0, got %d", sessionCookie.MaxAge)
+		}
+		if !sessionCookie.Expires.IsZero() {
+			t.Errorf("expected session cookie Expires to be zero, got %v", sessionCookie.Expires)
+		}
+	}
+
+	// 6. POST /logout -> 303 Redirect to /login
+	reqLogout := httptest.NewRequest("POST", "/logout", nil)
+	reqLogout.Header.Set("X-Test-No-Auth", "true")
+	reqLogout.AddCookie(&http.Cookie{Name: "adytum_device", Value: "test-device-key"})
+	wLogout := httptest.NewRecorder()
+	mux.ServeHTTP(wLogout, reqLogout)
+	if wLogout.Code != http.StatusSeeOther {
+		t.Errorf("expected 303 on logout, got %d", wLogout.Code)
 	}
 }

@@ -37,6 +37,12 @@ type Config struct {
 	SyncAPIKey          string // Clé d'authentification pour sécuriser les échanges de synchronisation
 	SyncMode            string // "hub", "client", "disabled" (défaut: "disabled" ou "client" si SyncHubURL présent)
 	SyncIntervalMinutes int    // Intervalle en minutes pour la synchronisation automatique en arrière-plan (0 = désactivé/manuel)
+
+	// Paramètres d'Authentification et terminaux autorisés (Device Whitelisting)
+	AdminUsername    string
+	AdminPassword    string
+	InitialDeviceKey string
+	DeviceName       string
 }
 
 // Load charge le fichier .env s'il existe, puis construit la Config.
@@ -74,6 +80,11 @@ func Load() (Config, error) {
 		SyncHubURL: getenv("SYNC_HUB_URL", ""),
 		SyncAPIKey: getenv("SYNC_API_KEY", ""),
 		SyncMode:   strings.ToLower(strings.TrimSpace(getenv("SYNC_MODE", ""))),
+
+		AdminUsername:    getenv("ADMIN_USERNAME", "admin"),
+		AdminPassword:    getenv("ADMIN_PASSWORD", ""),
+		InitialDeviceKey: getenv("INITIAL_DEVICE_KEY", ""),
+		DeviceName:       getenv("DEVICE_NAME", "Machine Principale"),
 	}
 
 	if cfg.SyncMode == "" {
