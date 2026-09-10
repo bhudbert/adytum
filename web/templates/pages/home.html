@@ -346,6 +346,8 @@
 {{template "documents-gallery-detail" .}}
 {{else if eq .Page "documents-audio"}}
 {{template "documents-audio-content" .}}
+{{else if eq .Page "music-topic"}}
+{{template "music-topic-detail" .MusicTopic}}
 {{else}}
 <p class="text-sm text-slate-500">Page inconnue.</p>
 {{end}}

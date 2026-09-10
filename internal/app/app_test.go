@@ -1700,3 +1700,61 @@ func TestAuthMiddlewareAndHandlers(t *testing.T) {
 		t.Errorf("expected 303 on logout, got %d", wLogout.Code)
 	}
 }
+
+func TestMusicDemoRoutes(t *testing.T) {
+	mux := setupTestMux(t)
+
+	// 1. GET /nav/secondary/music -> 200 OK (renders secondary drawer partial)
+	reqNav := httptest.NewRequest(http.MethodGet, "/nav/secondary/music", nil)
+	wNav := httptest.NewRecorder()
+	mux.ServeHTTP(wNav, reqNav)
+	if wNav.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /nav/secondary/music, got %d", wNav.Code)
+	}
+	bodyNav := wNav.Body.String()
+	if !strings.Contains(bodyNav, "Musique") || !strings.Contains(bodyNav, "/demo/music/guitare") {
+		t.Errorf("expected secondary drawer to contain 'Musique' and topic links, got: %s", bodyNav)
+	}
+
+	// 2. GET /demo/music -> 303 See Other redirecting to /demo/music/guitare
+	reqIdx := httptest.NewRequest(http.MethodGet, "/demo/music", nil)
+	wIdx := httptest.NewRecorder()
+	mux.ServeHTTP(wIdx, reqIdx)
+	if wIdx.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303 See Other for /demo/music, got %d", wIdx.Code)
+	}
+	if loc := wIdx.Header().Get("Location"); loc != "/demo/music/guitare" {
+		t.Errorf("expected redirect location /demo/music/guitare, got %q", loc)
+	}
+
+	// 3. GET /demo/music/guitare (HTMX fragment) -> 200 OK
+	reqTopicHTMX := httptest.NewRequest(http.MethodGet, "/demo/music/guitare", nil)
+	reqTopicHTMX.Header.Set("HX-Request", "true")
+	wTopicHTMX := httptest.NewRecorder()
+	mux.ServeHTTP(wTopicHTMX, reqTopicHTMX)
+	if wTopicHTMX.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /demo/music/guitare (HTMX), got %d", wTopicHTMX.Code)
+	}
+	bodyTopicHTMX := wTopicHTMX.Body.String()
+	if !strings.Contains(bodyTopicHTMX, "Guitare") {
+		t.Errorf("expected body to contain 'Guitare', got: %s", bodyTopicHTMX)
+	}
+	if strings.Contains(bodyTopicHTMX, "<!doctype html>") {
+		t.Errorf("expected HTMX response to be a partial fragment, but got full page")
+	}
+
+	// 4. GET /demo/music/guitare (Full page) -> 200 OK
+	reqTopicFull := httptest.NewRequest(http.MethodGet, "/demo/music/guitare", nil)
+	wTopicFull := httptest.NewRecorder()
+	mux.ServeHTTP(wTopicFull, reqTopicFull)
+	if wTopicFull.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for /demo/music/guitare (Full), got %d", wTopicFull.Code)
+	}
+	bodyTopicFull := wTopicFull.Body.String()
+	if !strings.Contains(bodyTopicFull, "<!doctype html>") {
+		t.Errorf("expected full HTML page for non-HTMX request")
+	}
+	if !strings.Contains(bodyTopicFull, "Guitare") {
+		t.Errorf("expected full HTML page to contain 'Guitare'")
+	}
+}

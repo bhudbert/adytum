@@ -348,122 +348,79 @@
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
+
+        /* Styles Master-Detail Navigation (Niveau 1 compactable + Niveau 2 coulissant) */
+        #sidebar-primary.is-compact {
+            width: 4rem !important; /* 64px */
+        }
+        #sidebar-primary.is-compact .nav-text {
+            display: none !important;
+            opacity: 0;
+        }
+        #sidebar-primary.is-compact .chevron-icon {
+            display: none !important;
+        }
+        #sidebar-primary.is-compact .nav-dropdown {
+            display: none !important;
+        }
+        #sidebar-primary.is-compact .nav-item,
+        #sidebar-primary.is-compact summary {
+            justify-content: center !important;
+            padding-left: 0.5rem !important;
+            padding-right: 0.5rem !important;
+        }
+        #sidebar-primary.is-compact #sidebar-toggle-icon {
+            transform: rotate(180deg);
+        }
+        #sidebar-primary.is-compact .nav-compact-badge {
+            display: flex !important;
+        }
+
+        /* Panneau secondaire contextuel coulissant (Niveau 2) */
+        #sidebar-secondary.is-open {
+            transform: translateX(0) !important;
+            opacity: 1 !important;
+            pointer-events: auto !important;
+        }
+
+        /* Ajustement dynamique des marges du contenu principal */
+        #content-wrapper.with-compact-nav {
+            padding-left: 4rem !important; /* 64px */
+        }
+        #content-wrapper.with-secondary-nav {
+            padding-left: 20rem !important; /* 64px + 256px = 320px */
+        }
+        @media (max-width: 1023px) {
+            #content-wrapper,
+            #content-wrapper.with-compact-nav,
+            #content-wrapper.with-secondary-nav {
+                padding-left: 0 !important;
+            }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
     </style>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
 <div class="min-h-screen">
-    <aside class="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:w-[260px] lg:flex-col lg:overflow-y-auto border-r border-blue-900 bg-blue-950">
-        <div class="flex items-center gap-3 border-b border-blue-900 px-5 py-5">
-            <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-blue-700 text-sm font-bold text-white">A</span>
-            <div>
-                <p class="text-base font-semibold text-white">Adytum</p>
-                <p class="text-xs text-blue-300">Backoffice</p>
-            </div>
+    <!-- Menu principal Niveau 1 -->
+    {{template "sidebar" .}}
+
+    <!-- Panneau secondaire contextuel Niveau 2 (Musique) -->
+    <div id="sidebar-secondary" class="fixed inset-y-0 z-20 flex w-64 flex-col border-r border-slate-200 bg-white shadow-xl transition-all duration-300 ease-in-out -translate-x-full opacity-0 pointer-events-none left-16">
+        <div id="sidebar-secondary-content" class="h-full">
+            {{template "secondary-nav-music" .}}
         </div>
+    </div>
 
-        <nav class="flex-1 space-y-1 px-4 py-4 text-sm" id="sidebar-nav">
-            {{ $page := .Page }}
-            <a href="/" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-blue-100 transition hover:bg-blue-800 hover:text-white {{ if eq $page "dashboard" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tableau de bord</a>
-
-            <!-- Section 1 : Organisation -->
-            <details class="group" {{ if or (hasPrefix $page "agenda") (hasPrefix $page "timeblock") (hasPrefix $page "task") (hasPrefix $page "person") (hasPrefix $page "org") (hasPrefix $page "project") }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
-                    <span class="font-medium">Organisation</span>
-                    <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </summary>
-                <div class="mt-1 space-y-1 pl-4">
-                    <a href="/agenda" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "agenda") (hasPrefix $page "timeblock") }}bg-blue-900/70 text-white font-semibold{{ end }}">Agenda</a>
-                    <a href="/tasks" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "task" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tâches</a>
-                    <a href="/persons" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "person" }}bg-blue-900/70 text-white font-semibold{{ end }}">Personnes</a>
-                    <a href="/identity/organizations" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "org" }}bg-blue-900/70 text-white font-semibold{{ end }}">Organisations</a>
-                    <a href="/projects" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "project" }}bg-blue-900/70 text-white font-semibold{{ end }}">Projets</a>
-                </div>
-            </details>
-
-            <!-- Section 2 : Connaissances -->
-            <details class="group" {{ if or (hasPrefix $page "knowledge") (hasPrefix $page "course") (hasPrefix $page "revision") (hasPrefix $page "subject") (hasPrefix $page "card") }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
-                    <span class="font-medium">Connaissances</span>
-                    <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </summary>
-                <div class="mt-1 space-y-1 pl-4">
-                    <a href="/knowledge" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "knowledge") (hasPrefix $page "course") }}bg-blue-900/70 text-white font-semibold{{ end }}">Fiches</a>
-                    <a href="/knowledge/revisions" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "revision") (hasPrefix $page "subject") (hasPrefix $page "card") }}bg-blue-900/70 text-white font-semibold{{ end }}">Révisions (Flashcards)</a>
-                </div>
-            </details>
-
-            <!-- Section Documents -->
-            <details class="group" {{ if hasPrefix $page "documents" }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
-                    <span class="font-medium">Documents</span>
-                    <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </summary>
-                <div class="mt-1 space-y-1 pl-4">
-                    <a href="/documents/pdf" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if eq $page "documents-pdf" }}bg-blue-900/70 text-white font-semibold{{ end }}">Fichiers PDF</a>
-                    <a href="/documents/images" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (eq $page "documents-images") (eq $page "documents-gallery-detail") }}bg-blue-900/70 text-white font-semibold{{ end }}">Images & Galeries</a>
-                    <a href="/documents/audio" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if eq $page "documents-audio" }}bg-blue-900/70 text-white font-semibold{{ end }}">Médiathèque Audio</a>
-                </div>
-            </details>
-
-            <!-- Section 3 : Pratique -->
-            <details class="group" {{ if or (hasPrefix $page "shopping") (hasPrefix $page "practical") }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
-                    <span class="font-medium">Pratique</span>
-                    <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </summary>
-                <div class="mt-1 space-y-1 pl-4">
-                    <a href="/practical/shopping" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "shopping") (hasPrefix $page "practical") }}bg-blue-900/70 text-white font-semibold{{ end }}">Courses</a>
-                </div>
-            </details>
-
-            <!-- Section 4 : Paramètres -->
-            <details class="group" {{ if or (hasPrefix $page "metadata") (hasPrefix $page "category") (hasPrefix $page "settings") }}open{{ end }}>
-                <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white select-none">
-                    <span class="font-medium">Paramètres</span>
-                    <svg class="h-4 w-4 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                </summary>
-                <div class="mt-1 space-y-1 pl-4">
-                    <a href="/metadata/types" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "metadata-type" }}bg-blue-900/70 text-white font-semibold{{ end }}">Types</a>
-                    <a href="/metadata/categories" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if or (hasPrefix $page "metadata-category") (hasPrefix $page "category") }}bg-blue-900/70 text-white font-semibold{{ end }}">Catégories</a>
-                    <a href="/metadata/tags" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "metadata-tag" }}bg-blue-900/70 text-white font-semibold{{ end }}">Tags</a>
-                    <a href="/settings/sync" class="flex items-center gap-3 rounded-lg px-3 py-2 text-blue-200 transition hover:bg-blue-800 hover:text-white {{ if hasPrefix $page "settings-sync" }}bg-blue-900/70 text-white font-semibold{{ end }}">Synchronisation</a>
-                </div>
-            </details>
-        </nav>
-
-        <div class="border-t border-blue-900 p-4">
-            {{ $env := AppEnv }}
-            {{ if eq $env "Production" }}
-            <div class="rounded-xl bg-blue-900/60 p-4 text-xs">
-                <p class="font-medium text-blue-100">Environnement</p>
-                <p class="mt-1 text-blue-300">Production</p>
-            </div>
-            {{ else if eq $env "Recette" }}
-            <div class="rounded-xl bg-orange-500/60 p-4 text-xs">
-                <p class="font-medium text-orange-100">Environnement</p>
-                <p class="mt-1 text-orange-200">Recette</p>
-            </div>
-            {{ else }}
-            <div class="rounded-xl bg-emerald-600/60 p-4 text-xs">
-                <p class="font-medium text-emerald-100">Environnement</p>
-                <p class="mt-1 text-emerald-200">Developpement</p>
-            </div>
-            {{ end }}
-        </div>
-    </aside>
-
-    <div class="min-w-0 lg:ml-[260px]">
-        <header class="sticky top-0 z-20 border-b border-blue-200 bg-blue-100/90 backdrop-blur">
+    <!-- Conteneur de contenu principal avec marge réactive -->
+    <div id="content-wrapper" class="min-w-0 transition-all duration-300 ease-in-out lg:pl-64">
+        <header class="sticky top-0 z-10 border-b border-blue-200 bg-blue-100/90 backdrop-blur">
             <div class="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
                 <div class="flex items-center gap-2 text-xs font-semibold text-blue-900">
                     <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
@@ -486,7 +443,7 @@
             </div>
         </header>
 
-        <main class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main-content" class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
             {{template "content" .}}
         </main>
     </div>
@@ -537,6 +494,106 @@
             bq.dataset.enhanced = "true";
         });
     }
+
+    // --- Logique Master-Detail Navigation (Niveau 1 compactable + Niveau 2 coulissant) ---
+    function toggleSidebarCompact() {
+        const sidebar = document.getElementById('sidebar-primary');
+        const wrapper = document.getElementById('content-wrapper');
+        const secondary = document.getElementById('sidebar-secondary');
+        
+        if (secondary && secondary.classList.contains('is-open')) {
+            closeSecondaryNav();
+            return;
+        }
+
+        sidebar.classList.toggle('is-compact');
+        if (sidebar.classList.contains('is-compact')) {
+            wrapper.classList.add('with-compact-nav');
+            wrapper.classList.remove('lg:pl-64');
+        } else {
+            wrapper.classList.remove('with-compact-nav');
+            wrapper.classList.add('lg:pl-64');
+        }
+    }
+
+    function openSecondaryNav(section) {
+        const sidebar = document.getElementById('sidebar-primary');
+        const secondary = document.getElementById('sidebar-secondary');
+        const wrapper = document.getElementById('content-wrapper');
+
+        // 1. Compacter le menu principal
+        sidebar.classList.add('is-compact');
+        
+        // 2. Ouvrir le volet secondaire
+        secondary.classList.add('is-open');
+
+        // 3. Décaler le contenu principal à 320px (64px + 256px)
+        wrapper.classList.remove('lg:pl-64', 'with-compact-nav');
+        wrapper.classList.add('with-secondary-nav');
+
+        // 4. Marquer le bouton actif
+        document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/90', 'text-white');
+    }
+
+    function closeSecondaryNav() {
+        const sidebar = document.getElementById('sidebar-primary');
+        const secondary = document.getElementById('sidebar-secondary');
+        const wrapper = document.getElementById('content-wrapper');
+
+        if (!secondary || !secondary.classList.contains('is-open')) return;
+
+        // 1. Fermer le volet secondaire
+        secondary.classList.remove('is-open');
+
+        // 2. Réétendre le menu principal
+        sidebar.classList.remove('is-compact');
+
+        // 3. Rétablir la marge normale du contenu principal
+        wrapper.classList.remove('with-secondary-nav', 'with-compact-nav');
+        wrapper.classList.add('lg:pl-64');
+
+        // 4. Retirer le statut actif
+        document.getElementById('btn-nav-connaissances')?.classList.remove('bg-blue-900/90', 'text-white');
+    }
+
+    function handleConnaissancesClick(e) {
+        if (e) e.preventDefault();
+        const secondary = document.getElementById('sidebar-secondary');
+        if (secondary && secondary.classList.contains('is-open')) {
+            closeSecondaryNav();
+        } else {
+            openSecondaryNav('music');
+        }
+    }
+
+    function setActiveMusicItem(el) {
+        document.querySelectorAll('.music-nav-item').forEach(item => {
+            item.classList.remove('bg-indigo-50', 'border-indigo-200');
+        });
+        el.classList.add('bg-indigo-50', 'border-indigo-200');
+    }
+
+    function handleSummaryClick(e, summaryEl) {
+        const sidebar = document.getElementById('sidebar-primary');
+        if (sidebar && sidebar.classList.contains('is-compact')) {
+            e.preventDefault();
+            toggleSidebarCompact();
+            const details = summaryEl.closest('details');
+            if (details) {
+                details.open = true;
+            }
+        }
+    }
+
+    // Raccourcis clavier : Échap ferme le sous-menu, Ctrl+B compacte/étend
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeSecondaryNav();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+            e.preventDefault();
+            toggleSidebarCompact();
+        }
+    });
 
     document.addEventListener('DOMContentLoaded', () => {
         enhanceMarkdown();

@@ -363,6 +363,7 @@ func buildMux(
 	documentHandler := documentsweb.NewDocumentHandler(documentService, audioService, metadataCategoryService, personService, renderer)
 	syncAPIHandler := syncapi.NewAPIHandler(syncService)
 	syncWebHandler := syncweb.NewHandler(syncService, renderer)
+	musicDemoHandler := knowledgeweb.NewMusicDemoHandler(renderer)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", agendaHandler.DashboardPage)
@@ -532,6 +533,11 @@ func buildMux(
 	mux.HandleFunc("POST /documents/albums/create", documentHandler.CreateAlbum)
 	mux.HandleFunc("DELETE /documents/albums/{id}", documentHandler.DeleteAlbum)
 	mux.HandleFunc("POST /documents/albums/{id}/delete", documentHandler.DeleteAlbum)
+
+	// Routes Démo Connaissances - Navigation Musique (Niveau 2)
+	mux.HandleFunc("GET /nav/secondary/music", musicDemoHandler.SecondaryNav)
+	mux.HandleFunc("GET /demo/music", musicDemoHandler.MusicIndex)
+	mux.HandleFunc("GET /demo/music/{topic}", musicDemoHandler.TopicDetail)
 
 	// Routes Authentification & Machines
 	if authService != nil {

@@ -1,0 +1,178 @@
+{{define "secondary-nav-music"}}
+<div class="flex h-full flex-col bg-white border-r border-slate-200 shadow-lg select-none">
+    <!-- En-tête du panneau contextuel -->
+    <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-4 py-3.5 backdrop-blur-sm">
+        <div class="flex items-center gap-2.5">
+            <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm">
+                <!-- Icône Savoirs / Académique -->
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+            </div>
+            <div>
+                <h3 class="text-sm font-bold text-slate-900 leading-tight">Connaissances</h3>
+                <p class="text-[11px] font-medium text-indigo-600 uppercase tracking-wider">Savoirs & Domaines</p>
+            </div>
+        </div>
+
+        <!-- Bouton Fermer / Réduire le tiroir -->
+        <button type="button" 
+                onclick="closeSecondaryNav()" 
+                class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 transition cursor-pointer" 
+                title="Fermer le sous-menu (Échap)">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </div>
+
+    <!-- Corps du sous-menu : Section Musique escamotable/dépliable -->
+    <div class="flex-1 overflow-y-auto p-3 space-y-3">
+        <p class="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Domaines d'apprentissage</p>
+
+        <!-- Section repliable Musique : Seul 'Musique' est visible par défaut, le clic fait apparaître les rubriques -->
+        <details class="group rounded-2xl border border-slate-200/90 bg-white p-2 shadow-2xs transition-all duration-200 hover:border-indigo-200">
+            <summary class="list-none [&::-webkit-details-marker]:hidden flex cursor-pointer items-center justify-between rounded-xl px-2.5 py-2 transition hover:bg-indigo-50/60 select-none">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition shadow-2xs">
+                        <!-- Icône Note de musique -->
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12 0c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold text-slate-900 group-hover:text-indigo-950">Musique</p>
+                        <p class="text-[10px] text-slate-500">5 rubriques d'apprentissage</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-indigo-700">Démo</span>
+                    <svg class="h-4 w-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                </div>
+            </summary>
+
+            <!-- Liste des rubriques révélées quand l'utilisateur clique sur Musique -->
+            <div class="mt-2 space-y-1.5 pl-2 pt-2 border-t border-slate-100">
+                <!-- 1. Guitare -->
+                <a href="javascript:void(0)" 
+                   hx-get="/demo/music/guitare" 
+                   hx-target="#main-content" 
+                   hx-swap="innerHTML"
+                   onclick="setActiveMusicItem(this)"
+                   class="music-nav-item group/item flex items-start gap-2.5 rounded-xl p-2 transition hover:bg-indigo-50/70 border border-transparent">
+                    <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-100/70 text-indigo-600 transition shadow-2xs">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-semibold text-slate-800 group-hover/item:text-indigo-900">Guitare</p>
+                            <span class="rounded-full bg-slate-100 px-1.5 py-0.2 text-[9px] font-bold text-slate-600">Cordes</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 truncate">Électrique & acoustique</p>
+                    </div>
+                </a>
+
+                <!-- 2. Synthé -->
+                <a href="javascript:void(0)" 
+                   hx-get="/demo/music/synthe" 
+                   hx-target="#main-content" 
+                   hx-swap="innerHTML"
+                   onclick="setActiveMusicItem(this)"
+                   class="music-nav-item group/item flex items-start gap-2.5 rounded-xl p-2 transition hover:bg-indigo-50/70 border border-transparent">
+                    <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-purple-100/70 text-purple-600 transition shadow-2xs">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6z M9 4v8 M15 4v8" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-semibold text-slate-800 group-hover/item:text-purple-900">Synthé</p>
+                            <span class="rounded-full bg-purple-50 px-1.5 py-0.2 text-[9px] font-bold text-purple-600">Analog/FM</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 truncate">Oscillateurs & filtres</p>
+                    </div>
+                </a>
+
+                <!-- 3. Piano -->
+                <a href="javascript:void(0)" 
+                   hx-get="/demo/music/piano" 
+                   hx-target="#main-content" 
+                   hx-swap="innerHTML"
+                   onclick="setActiveMusicItem(this)"
+                   class="music-nav-item group/item flex items-start gap-2.5 rounded-xl p-2 transition hover:bg-indigo-50/70 border border-transparent">
+                    <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-100/70 text-emerald-600 transition shadow-2xs">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-4-8v8m8-8v8M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-semibold text-slate-800 group-hover/item:text-emerald-900">Piano</p>
+                            <span class="rounded-full bg-emerald-50 px-1.5 py-0.2 text-[9px] font-bold text-emerald-600">Harmonie</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 truncate">Accords & déchiffrage</p>
+                    </div>
+                </a>
+
+                <!-- 4. Amplis & Pédales -->
+                <a href="javascript:void(0)" 
+                   hx-get="/demo/music/amplis" 
+                   hx-target="#main-content" 
+                   hx-swap="innerHTML"
+                   onclick="setActiveMusicItem(this)"
+                   class="music-nav-item group/item flex items-start gap-2.5 rounded-xl p-2 transition hover:bg-indigo-50/70 border border-transparent">
+                    <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100/70 text-amber-600 transition shadow-2xs">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-semibold text-slate-800 group-hover/item:text-amber-900">Amplis & Pédales</p>
+                            <span class="rounded-full bg-amber-50 px-1.5 py-0.2 text-[9px] font-bold text-amber-600">Gear</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 truncate">Lampes & effets</p>
+                    </div>
+                </a>
+
+                <!-- 5. Batterie / Rythmes -->
+                <a href="javascript:void(0)" 
+                   hx-get="/demo/music/batterie" 
+                   hx-target="#main-content" 
+                   hx-swap="innerHTML"
+                   onclick="setActiveMusicItem(this)"
+                   class="music-nav-item group/item flex items-start gap-2.5 rounded-xl p-2 transition hover:bg-indigo-50/70 border border-transparent">
+                    <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-100/70 text-rose-600 transition shadow-2xs">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center justify-between">
+                            <p class="text-xs font-semibold text-slate-800 group-hover/item:text-rose-900">Batterie / Rythmes</p>
+                            <span class="rounded-full bg-rose-50 px-1.5 py-0.2 text-[9px] font-bold text-rose-600">Rythmique</span>
+                        </div>
+                        <p class="text-[10px] text-slate-500 truncate">Grooves & métrique</p>
+                    </div>
+                </a>
+            </div>
+        </details>
+    </div>
+
+    <!-- Pied du tiroir -->
+    <div class="border-t border-slate-100 bg-slate-50/60 p-3 text-center">
+        <button type="button" 
+                onclick="closeSecondaryNav()" 
+                class="w-full flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition shadow-2xs cursor-pointer">
+            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+            </svg>
+            <span>Réduire le volet</span>
+        </button>
+    </div>
+</div>
+{{end}}

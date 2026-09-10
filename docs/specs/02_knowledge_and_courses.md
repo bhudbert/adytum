@@ -218,7 +218,7 @@ type KnowledgeLinkRepository interface {
 
 | Méthode | Route / URL | Type / Rendu | Rôle et Comportement | Navigation TUI |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/knowledge` | Page `home` (`knowledge`) | Liste générale avec filtres par typologie et catégorie | `[F2] -> Fiches` |
+| `GET` | `/knowledge` | Page `home` (`knowledge`) | Accès direct "Notes" (fiches & cours) avec filtres par typologie et catégorie | `[F2] -> Fiches` |
 | `GET` | `/knowledge/new` | Page `home` (`knowledge-new`) | Formulaire de rédaction avec choix de la typologie | `n` dans liste |
 | `POST` | `/knowledge` | Redirect `303` | Création de la fiche ou du cours | Validation formulaire |
 | `GET` | `/knowledge/{id}` | Page `home` (`knowledge-detail`) | Consultation de la fiche avec rendu Markdown et liens | `Enter` sur entrée |
@@ -231,6 +231,34 @@ type KnowledgeLinkRepository interface {
 | `POST` | `/knowledge/courses/{id}/chapters/reorder` | Fragment `course-toc` | Réordonnancement interactif des chapitres | `K` / `J` |
 | `POST` | `/knowledge/{id}/links` | Fragment `knowledge-links` | Ajout d'un lien relationnel vers une cible | `l` sur fiche |
 | `DELETE` | `/knowledge/{id}/links/{linkID}` | Fragment `knowledge-links` | Retrait d'un lien | `x` sur lien |
+| `GET` | `/nav/secondary/music` | Fragment `secondary-nav-music` | Volet Niveau 2 coulissant Master-Detail (Musique) | `[F2] -> Musique` |
+| `GET` | `/demo/music` | Redirect `303` (`/demo/music/guitare`) | Point d'entrée démo navigation Musique | - |
+| `GET` | `/demo/music/{topic}` | Fragment `music-topic-detail` ou `home` | Détail d'une rubrique (Guitare, Synthé, Piano, Amplis, Batterie) | - |
+
+---
+
+### 4.1 Système de Navigation Master-Detail (Escamotable & Sections Repliables)
+
+L'IHM Web intègre une navigation structurée à 2 niveaux pour explorer les savoirs et domaines, combinant mode compact et accordéons pliables/dépliables :
+
+- **Niveau 1 (Barre latérale principale)** :
+  - **Sections repliables individuelles** : Chaque section du menu principal (`Organisation`, `Notes`, `Documents`, `Pratique`, `Paramètres`) est encapsulée dans un élément `<details class="group">` permettant d'ouvrir et de fermer les sous-menus à la demande, avec animation rotative du chevron (`rotate-180`).
+  - **Mode compactable** : La barre peut être réduite à 64px (`w-16`, libellés et chevrons masqués, sous-menus masqués, icônes centrées) via le bouton toggle en en-tête ou le raccourci `Ctrl+B` / `Cmd+B`.
+  - **Réouverture intuitive au clic en mode compact** : Si l'utilisateur clique sur une icône de section alors que la barre est compactée, celle-ci se réétend instantanément à sa largeur normale (256px) et déplie automatiquement la section cliquée.
+  - L'accès historique à `/knowledge` est libellé **"Notes"** (avec sous-menus `Fiches` et `Révisions (Flashcards)`).
+  - L'entrée **"Connaissances"** compacte le Niveau 1 et déploie le tiroir adjacent de Niveau 2.
+
+- **Niveau 2 (Tiroir contextuel coulissant avec accordéon)** :
+  - Panneau adjacent de largeur 256px venant s'intercaler entre le menu compacté et la zone de contenu principal.
+  - En-tête avec titre "Connaissances", surtitre "Savoirs & Domaines" et bouton de fermeture (rétablit le menu Niveau 1 à sa taille par défaut).
+  - **Domaines repliables (Pattern accordéon)** : Dans ce volet, seul le bloc principal du domaine (ex: **"Musique"**) apparaît initialement. Un clic sur l'en-tête de ce bloc déplie la liste complète des rubriques associées :
+    * *Guitare* (Cordes)
+    * *Synthé* (Analog/FM)
+    * *Piano* (Harmonie)
+    * *Amplis & Pédales* (Gear)
+    * *Batterie / Rythmes* (Rythmique)
+  - Chaque rubrique déclenche une requête HTMX `hx-get="/demo/music/{topic}"` ciblant `#main-content` avec mise à jour partielle fluide sans rechargement de page.
+  - La touche `Échap`, le bouton croix ou le clic sur une autre section de niveau 1 referme le volet secondaire et réétend la barre principale.
 
 ---
 
