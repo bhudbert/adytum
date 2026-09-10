@@ -1,5 +1,18 @@
 # AGENTS.md
 
+## RÈGLES OPÉRATOIRES FONDAMENTALES (STRICTES ET NON NÉGOCIABLES)
+
+### 1. SÉCURITÉ ENVIRONNEMENT
+- **Utilise impérativement les paramètres de `.env` (développement). L'accès, la lecture, l'inspection et la manipulation de `.env.prod` sont strictement proscrits.**
+- Aucune commande, requête ou connexion ne doit viser des hôtes, bases de données ou identifiants de production.
+
+### 2. CYCLE D'ACTION OBLIGATOIRE EN 4 ÉTAPES
+Tout agent intervenant sur ce dépôt doit appliquer sans dérogation ce cycle pour chaque tâche :
+- **Étape 1 (Lecture)** : Avant d'écrire ou de modifier du code pour une fonctionnalité, consulte systématiquement son fichier de spécification dans `docs/specs/` et les diagrammes associés dans `docs/diagrams/`.
+- **Étape 2 (Implémentation)** : Respecte scrupuleusement l'architecture Hexagonale / DDD, la double compatibilité Postgres/SQLite (`modernc.org/sqlite`), et les conventions Go + HTMX du projet.
+- **Étape 3 (Maintien documentaire)** : À CHAQUE intervention qui modifie un schéma de données, une route HTMX, une règle métier ou un comportement, METS IMMÉDIATEMENT À JOUR le fichier de spécification correspondant dans `docs/specs/` et consigne la migration dans `db/migrations/` et `db/migrations_sqlite/` si nécessaire.
+- **Étape 4 (Maintien des diagrammes)** : Si le modèle de données ou l'architecture évolue, mets à jour immédiatement les fichiers PlantUML dans `docs/diagrams/` (`entities_erd.puml`, `architecture_hexagonal.puml`, `sync_flow.puml`).
+
 ## Vue d’ensemble
 - `adytum` est une application Go monolithique orientée backoffice HTML: serveur HTTP stdlib + rendu serveur via templates + interactions HTMX + persistance PostgreSQL.
 - Le point d’entrée est `cmd/web/main.go`; tout le bootstrap HTTP est dans `internal/app/app.go`.

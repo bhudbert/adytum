@@ -1,0 +1,151 @@
+@startuml architecture_hexagonal
+!theme toy
+
+title Adytum - Architecture Hexagonale (Ports & Adaptateurs) & DDD
+
+skinparam componentStyle rectangle
+skinparam roundcorner 8
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans", "Helvetica", sans-serif
+
+' =========================================================
+' COUCHE ENTRÉES (DRIVING / INBOUND PORTS & ADAPTERS)
+' =========================================================
+package "Adaptateurs Primaires / Entrées (Driving Adapters)" {
+  [Navigateur Web / HTMX] as ClientWeb
+  [Terminal / TUI Bubble Tea] as ClientTUI
+
+  package "Web Inbound (internal/**/adapters/in/web)" {
+    component "Auth & Device Middleware" as AuthMiddleware
+    component "Web Handlers\n(HTMX Partials & Full Pages)" as WebHandlers
+    component "View Renderer\n(Go html/template + Tailwind)" as ViewRenderer
+  }
+
+  package "TUI Inbound (cmd/tui & internal/**/adapters/in/tui)" {
+    component "AppModel (Bubble Tea Router)" as TUIRouter
+    component "TUI Module Views\n([F1] Organisation, [F2] Savoirs,\n[F3] Pratique, [F4] Paramètres)" as TUIViews
+    component "Lip Gloss Styles" as TUIStyles
+  }
+}
+
+' =========================================================
+' COEUR MÉTIER (APPLICATION SERVICES & DOMAIN MODEL)
+' =========================================================
+package "Cœur Métier (Application & Domaine)" {
+  package "Couche Application (Services Orchestrateurs)" {
+    component "AuthService" as AuthService
+    component "Task & ProjectService" as ProjectService
+    component "AgendaService" as AgendaService
+    component "KnowledgeService" as KnowledgeService
+    component "RevisionService" as RevisionService
+    component "DocumentService & AudioService" as DocumentService
+    component "ShoppingService" as ShoppingService
+    component "ClassificationServices\n(Type, Category, Tag, FieldDef)" as ClassifService
+    component "SyncService" as SyncService
+  }
+
+  package "Couche Domaine (Entités Pures & Règles Invariables)" {
+    component "Domain Entities\n(Task, Project, KnowledgeEntry,\nRevisionCard, ShoppingRun,\nUserSession, Device...)" as DomainEntities
+    component "Business Invariants &\nFormat Validators" as Validators
+    interface "Secondary Ports\n(Repository & Service Interfaces)" as DomainPorts
+  }
+}
+
+' =========================================================
+' COUCHE SORTIES (DRIVEN / OUTBOUND PORTS & ADAPTERS)
+' =========================================================
+package "Adaptateurs Secondaires / Sorties (Driven Adapters)" {
+  package "Persistance Duale SQL (adapters/out/{postgres,sqlite})" {
+    component "PostgreSQL Repositories\n(github.com/jackc/pgx/v5)" as PostgresAdapters
+    component "SQLite Repositories\n(modernc.org/sqlite - CGO-free)" as SQLiteAdapters
+  }
+
+  package "Système de Fichiers & Multimédia" {
+    component "Local Storage Manager\n(Images, PDF, Audio)" as LocalFSAdapter
+    component "Image Resizer Pipeline\n(Thumb, Medium, Original)" as ImageResizerAdapter
+    component "Audio Tag Extractor & Streamer\n(ID3 Tags & HTTP Range 206)" as AudioStreamerAdapter
+  }
+
+  package "Réseau & Réplication M2M" {
+    component "Hub & Spoke Sync Client\n(HTTP Client REST API)" as SyncClientAdapter
+  }
+}
+
+' =========================================================
+' BASES ET SYSTÈMES EXTERNES
+' =========================================================
+database "PostgreSQL 16+\n(Serveur Central / Hub)" as ExternalPostgres
+database "Fichier .sqlite3\n(Poste Local / Nomade)" as ExternalSQLite
+folder "Répertoire Uploads\n(./data/uploads/*)" as ExternalUploads
+cloud "Hub Adytum Distant\n(Endpoint /api/v1/sync)" as ExternalHubServer
+
+' =========================================================
+' FLUX ET INTERACTIONS
+' =========================================================
+
+' Entrées vers Application
+ClientWeb --> AuthMiddleware : Requête HTTP
+AuthMiddleware --> WebHandlers : Requête autorisée
+WebHandlers --> ViewRenderer : Rendu HTML
+WebHandlers --> AuthService
+WebHandlers --> ProjectService
+WebHandlers --> AgendaService
+WebHandlers --> KnowledgeService
+WebHandlers --> RevisionService
+WebHandlers --> DocumentService
+WebHandlers --> ShoppingService
+WebHandlers --> ClassifService
+WebHandlers --> SyncService
+
+ClientTUI --> TUIRouter : Saisie Clavier
+TUIRouter --> TUIViews : Événements Update/View
+TUIViews --> TUIStyles : Stylisation ANSI
+TUIViews --> ProjectService
+TUIViews --> AgendaService
+TUIViews --> KnowledgeService
+TUIViews --> RevisionService
+TUIViews --> ShoppingService
+TUIViews --> ClassifService
+TUIViews --> SyncService
+
+' Application vers Domaine
+AuthService --> DomainEntities
+ProjectService --> DomainEntities
+AgendaService --> DomainEntities
+KnowledgeService --> DomainEntities
+RevisionService --> DomainEntities
+DocumentService --> DomainEntities
+ShoppingService --> DomainEntities
+ClassifService --> DomainEntities
+SyncService --> DomainEntities
+
+DomainEntities --> Validators : Valide règles
+
+' Application vers Ports Sortants
+AuthService ..> DomainPorts
+ProjectService ..> DomainPorts
+AgendaService ..> DomainPorts
+KnowledgeService ..> DomainPorts
+RevisionService ..> DomainPorts
+DocumentService ..> DomainPorts
+ShoppingService ..> DomainPorts
+ClassifService ..> DomainPorts
+SyncService ..> DomainPorts
+
+' Ports Sortants vers Adaptateurs
+DomainPorts <|.. PostgresAdapters : Implémente
+DomainPorts <|.. SQLiteAdapters : Implémente
+DomainPorts <|.. LocalFSAdapter : Implémente
+DomainPorts <|.. ImageResizerAdapter : Implémente
+DomainPorts <|.. AudioStreamerAdapter : Implémente
+DomainPorts <|.. SyncClientAdapter : Implémente
+
+' Adaptateurs vers Ressources Externes
+PostgresAdapters --> ExternalPostgres : SQL pgx
+SQLiteAdapters --> ExternalSQLite : SQL modernc
+LocalFSAdapter --> ExternalUploads : I/O Disque
+ImageResizerAdapter --> ExternalUploads : Écriture Variantes
+AudioStreamerAdapter --> ExternalUploads : Lecture Seekable
+SyncClientAdapter --> ExternalHubServer : Push / Pull JSON
+
+@enduml

@@ -1,0 +1,489 @@
+@startuml entities_erd
+!theme toy
+
+title Adytum - Diagramme Entité-Relation Exhaustif (ERD)
+
+hide empty members
+skinparam roundcorner 8
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans", "Helvetica", sans-serif
+
+' ==========================================
+' 1. IDENTITÉ, SÉCURITÉ & CONTACTS
+' ==========================================
+package "1. Identité, Sécurité & Contacts" {
+  entity "user_accounts" as user_accounts {
+    + id: TEXT {PK}
+    --
+    * username: TEXT {UNIQUE}
+    * password_hash: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "authorized_devices" as authorized_devices {
+    + id: TEXT {PK}
+    --
+    * name: TEXT
+    * device_key_hash: TEXT {UNIQUE}
+    * is_trusted: BOOLEAN
+    last_seen_at: TIMESTAMPTZ
+    * created_at: TIMESTAMPTZ
+  }
+
+  entity "user_sessions" as user_sessions {
+    + id: TEXT {PK}
+    --
+    * user_id: TEXT {FK}
+    device_id: TEXT {FK}
+    * expires_at: TIMESTAMPTZ
+    * created_at: TIMESTAMPTZ
+  }
+
+  entity "organizations" as organizations {
+    + id: TEXT {PK}
+    --
+    * name: TEXT
+    * type: TEXT
+    parent_id: TEXT {FK}
+    description: TEXT
+    email: TEXT
+    phone: TEXT
+    website: TEXT
+    address_first_line: TEXT
+    address_second_line: TEXT
+    zip_code: TEXT
+    city: TEXT
+    country: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
+  entity "persons" as persons {
+    + id: BIGSERIAL {PK}
+    --
+    organization_id: TEXT {FK}
+    * first_name: TEXT
+    * last_name: TEXT
+    * nickname: TEXT
+    birth_date: DATE
+    * email: TEXT {UNIQUE}
+    tel: TEXT
+    adress_first_line: TEXT
+    adress_second_line: TEXT
+    zip_code: TEXT
+    city: TEXT
+    country: TEXT
+    * password: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+}
+
+' ==========================================
+' 2. CLASSIFICATION & MÉTADONNÉES
+' ==========================================
+package "2. Classification & Métadonnées" {
+  entity "metadata_types" as metadata_types {
+    + id: BIGSERIAL {PK}
+    --
+    * name: TEXT {UNIQUE}
+    description: TEXT
+    * applicable_entity_types: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "metadata_categories" as metadata_categories {
+    + id: BIGSERIAL {PK}
+    --
+    * name: TEXT {UNIQUE}
+    description: TEXT
+    parent_id: BIGINT {FK}
+    * applicable_entity_types: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "category_field_definitions" as category_field_definitions {
+    + id: BIGSERIAL {PK}
+    --
+    * category_id: BIGINT {FK}
+    * field_key: VARCHAR(50)
+    * label: VARCHAR(100)
+    * field_type: VARCHAR(20)
+    options: JSONB
+    * is_required: BOOLEAN
+    * display_order: INT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "metadata_tags" as metadata_tags {
+    + id: BIGSERIAL {PK}
+    --
+    * name: TEXT {UNIQUE}
+    description: TEXT
+    * applicable_entity_types: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "entity_tag_associations" as entity_tag_associations {
+    + entity_type: VARCHAR(64) {PK}
+    + entity_id: BIGINT {PK}
+    + tag_id: BIGINT {PK, FK}
+    --
+    * created_at: TIMESTAMPTZ
+  }
+}
+
+' ==========================================
+' 3. PROJETS, TÂCHES & AGENDA
+' ==========================================
+package "3. Organisation : Projets, Tâches & Agenda" {
+  entity "projects" as projects {
+    + id: BIGSERIAL {PK}
+    --
+    * name: TEXT
+    description: TEXT
+    type_id: BIGINT {FK}
+    category_id: BIGINT {FK}
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
+  entity "tasks" as tasks {
+    + id: BIGSERIAL {PK}
+    --
+    * title: TEXT
+    * project_id: BIGINT {FK}
+    type_id: BIGINT {FK}
+    category_id: BIGINT {FK}
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
+  entity "time_blocks" as time_blocks {
+    + id: BIGSERIAL {PK}
+    --
+    * title: TEXT
+    description: TEXT
+    * start_time: TIMESTAMPTZ
+    * end_time: TIMESTAMPTZ
+    project_id: BIGINT {FK}
+    * is_all_day: BOOLEAN
+    * is_completed: BOOLEAN
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
+  entity "time_block_persons" as time_block_persons {
+    + time_block_id: BIGINT {PK, FK}
+    + person_id: BIGINT {PK, FK}
+  }
+}
+
+' ==========================================
+' 4. CONNAISSANCES, COURS & RÉVISIONS
+' ==========================================
+package "4. Connaissances, Cours & Révisions" {
+  entity "knowledge_entries" as knowledge_entries {
+    + id: BIGSERIAL {PK}
+    --
+    * title: TEXT
+    category_id: BIGINT {FK}
+    type_id: INTEGER {FK}
+    slug: VARCHAR(255) {UNIQUE}
+    summary: TEXT
+    content_markdown: TEXT
+    * entry_type: VARCHAR(50)
+    * is_published: BOOLEAN
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "course_structures" as course_structures {
+    + id: BIGSERIAL {PK}
+    --
+    * course_id: BIGINT {FK}
+    * chapter_entry_id: BIGINT {FK}
+    section_title: VARCHAR(150)
+    * chapter_order: INT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "entry_property_values" as entry_property_values {
+    + id: BIGSERIAL {PK}
+    --
+    * entry_id: BIGINT {FK}
+    field_definition_id: BIGINT {FK}
+    * key: TEXT
+    value: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "knowledge_links" as knowledge_links {
+    + id: BIGSERIAL {PK}
+    --
+    * source_id: BIGINT {FK}
+    * target_type: VARCHAR(64)
+    * target_id: BIGINT
+    * relation_type: VARCHAR(64)
+    notes: TEXT
+    * created_at: TIMESTAMPTZ
+  }
+
+  entity "revision_subjects" as revision_subjects {
+    + id: BIGSERIAL {PK}
+    --
+    * title: TEXT
+    description: TEXT
+    * color: VARCHAR(32)
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
+  entity "revision_cards" as revision_cards {
+    + id: BIGSERIAL {PK}
+    --
+    * subject_id: BIGINT {FK}
+    * title: TEXT
+    * format: VARCHAR(20)
+    * step1_content: TEXT
+    step2_content: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+}
+
+' ==========================================
+' 5. DOCUMENTS, MÉDIAS & AUDIO
+' ==========================================
+package "5. Documents, Médias & Audio" {
+  entity "image_galleries" as image_galleries {
+    + id: TEXT {PK}
+    --
+    * title: TEXT
+    description: TEXT
+    category_id: BIGINT {FK}
+    cover_image_id: TEXT
+    * created_at: TIMESTAMP
+    * updated_at: TIMESTAMP
+    deleted_at: TIMESTAMP
+  }
+
+  entity "documents" as documents {
+    + id: TEXT {PK}
+    --
+    * title: TEXT
+    * original_filename: TEXT
+    * file_type: TEXT
+    * mime_type: TEXT
+    * file_path: TEXT
+    * file_size: BIGINT
+    width: INTEGER
+    height: INTEGER
+    description: TEXT
+    category_id: BIGINT {FK}
+    gallery_id: TEXT {FK}
+    * created_at: TIMESTAMP
+    * updated_at: TIMESTAMP
+    deleted_at: TIMESTAMP
+  }
+
+  entity "document_variants" as document_variants {
+    + id: TEXT {PK}
+    --
+    * document_id: TEXT {FK}
+    * variant_type: TEXT
+    * file_path: TEXT
+    * file_size: BIGINT
+    * width: INTEGER
+    * height: INTEGER
+    * created_at: TIMESTAMP
+  }
+
+  entity "music_albums" as music_albums {
+    + id: TEXT {PK}
+    --
+    * title: TEXT
+    artist_person_id: BIGINT {FK}
+    release_year: INTEGER
+    genre: TEXT
+    cover_image_id: TEXT {FK}
+    description: TEXT
+    * created_at: TIMESTAMP
+    * updated_at: TIMESTAMP
+  }
+
+  entity "audio_tracks" as audio_tracks {
+    + id: TEXT {PK}
+    --
+    * document_id: TEXT {FK}
+    * kind: TEXT
+    * title: TEXT
+    * artist: TEXT
+    * album: TEXT
+    album_id: TEXT {FK}
+    artist_person_id: BIGINT {FK}
+    track_number: INTEGER
+    * duration_seconds: INTEGER
+    genre: TEXT
+    year: INTEGER
+    cover_image_id: TEXT {FK}
+    * is_music: BOOLEAN
+    * created_at: TIMESTAMP
+    * updated_at: TIMESTAMP
+  }
+
+  entity "entry_audio_attachments" as entry_audio_attachments {
+    + id: TEXT {PK}
+    --
+    * entry_id: BIGINT {FK}
+    * document_id: TEXT {FK}
+    * label: TEXT
+    * display_order: INTEGER
+    * created_at: TIMESTAMP
+  }
+}
+
+' ==========================================
+' 6. PRATIQUE & COURSES
+' ==========================================
+package "6. Pratique & Courses" {
+  entity "shopping_items" as shopping_items {
+    + id: SERIAL {PK}
+    --
+    * name: VARCHAR(255) {UNIQUE lower}
+    * default_category: VARCHAR(100)
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "shopping_runs" as shopping_runs {
+    + id: SERIAL {PK}
+    --
+    * status: VARCHAR(20)
+    completed_at: TIMESTAMPTZ
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "shopping_run_items" as shopping_run_items {
+    + id: SERIAL {PK}
+    --
+    * run_id: INTEGER {FK}
+    * item_id: INTEGER {FK}
+    * item_name: VARCHAR(255)
+    * category: VARCHAR(100)
+    * quantity: INTEGER
+    notes: TEXT
+    * is_checked: BOOLEAN
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+}
+
+' ==========================================
+' 7. SYNCHRONISATION & MIGRATIONS
+' ==========================================
+package "7. Synchronisation & Migrations" {
+  entity "sync_logs" as sync_logs {
+    + id: VARCHAR(36) {PK}
+    --
+    * synced_at: TIMESTAMPTZ
+    * sync_type: VARCHAR(20)
+    * direction: VARCHAR(10)
+    * status: VARCHAR(20)
+    * items_sent_count: INTEGER
+    * items_received_count: INTEGER
+    error_message: TEXT
+    * duration_ms: INTEGER
+    * created_at: TIMESTAMPTZ
+  }
+
+  entity "sync_state" as sync_state {
+    + key: VARCHAR(50) {PK}
+    --
+    * value: TEXT
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "schema_migrations" as schema_migrations {
+    + version: VARCHAR(255) {PK}
+    --
+    * applied_at: TIMESTAMPTZ
+  }
+}
+
+' ==========================================
+' RELATIONS ET CARDINALITÉS
+' ==========================================
+
+' Authentification & Sessions
+user_accounts "1" -- "0..*" user_sessions : "possède"
+authorized_devices "0..1" -- "0..*" user_sessions : "émet"
+
+' Identité & Contacts
+organizations "0..1" -- "0..*" organizations : "parent_id"
+organizations "0..1" -- "0..*" persons : "emploie"
+
+' Classification
+metadata_categories "0..1" -- "0..*" metadata_categories : "parent_id"
+metadata_categories "1" *-- "0..*" category_field_definitions : "définit gabarit"
+metadata_tags "1" -- "0..*" entity_tag_associations : "associé via"
+
+' Projets & Tâches
+metadata_types "0..1" -- "0..*" projects : "qualifie"
+metadata_categories "0..1" -- "0..*" projects : "catégorise"
+projects "1" *-- "0..*" tasks : "contient"
+metadata_types "0..1" -- "0..*" tasks : "qualifie"
+metadata_categories "0..1" -- "0..*" tasks : "catégorise"
+
+' Agenda
+projects "0..1" -- "0..*" time_blocks : "rattache"
+time_blocks "1" -- "0..*" time_block_persons : "lie"
+persons "1" -- "0..*" time_block_persons : "participe"
+
+' Connaissances & Cours
+metadata_categories "0..1" -- "0..*" knowledge_entries : "catégorise"
+metadata_types "0..1" -- "0..*" knowledge_entries : "type_id"
+knowledge_entries "1" *-- "0..*" entry_property_values : "possède"
+category_field_definitions "0..1" -- "0..*" entry_property_values : "gabarit"
+knowledge_entries "1" *-- "0..*" knowledge_links : "source_id"
+knowledge_entries "1" *-- "0..*" course_structures : "course_id"
+knowledge_entries "1" <-- "0..*" course_structures : "chapter_entry_id"
+
+' Révisions
+revision_subjects "1" *-- "0..*" revision_cards : "contient"
+
+' Documents & Média
+metadata_categories "0..1" -- "0..*" image_galleries : "classe"
+metadata_categories "0..1" -- "0..*" documents : "classe"
+image_galleries "0..1" -- "0..*" documents : "contient"
+documents "1" *-- "0..*" document_variants : "génère"
+persons "0..1" -- "0..*" music_albums : "artiste"
+documents "0..1" -- "0..*" music_albums : "pochette"
+documents "1" -- "0..1" audio_tracks : "document binaire"
+music_albums "0..1" -- "0..*" audio_tracks : "album"
+persons "0..1" -- "0..*" audio_tracks : "artiste"
+documents "0..1" -- "0..*" audio_tracks : "pochette"
+knowledge_entries "1" *-- "0..*" entry_audio_attachments : "extrait"
+documents "1" -- "0..*" entry_audio_attachments : "fichier audio"
+
+' Pratique & Shopping
+shopping_runs "1" *-- "0..*" shopping_run_items : "contient"
+shopping_items "1" -- "0..*" shopping_run_items : "référence produit"
+
+@enduml

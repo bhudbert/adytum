@@ -1,0 +1,84 @@
+@startuml sync_flow
+!theme toy
+
+title Adytum - Protocole de Synchronisation Bidirectionnelle Hub & Spoke (LWW)
+
+autonumber
+skinparam roundcorner 8
+skinparam shadowing false
+skinparam defaultFontName "DejaVu Sans", "Helvetica", sans-serif
+
+participant "Utilisateur / Cron\n(Web ou TUI)" as User
+participant "Client Spoke Local\n(SQLite / Postgres)" as Client
+database "BDD Locale Spoke" as LocalDB
+participant "Serveur Hub Central\n(PostgreSQL)" as Hub
+database "BDD Centrale Hub" as HubDB
+
+== Phase 1 : Initialisation & Détection des Changements Locaux ==
+
+User -> Client : Déclenche synchronisation\n(Manuel, Périodique ou Démarrage)
+activate Client
+
+Client -> LocalDB : SELECT value FROM sync_state\nWHERE key = 'last_sync_time'
+activate LocalDB
+LocalDB --> Client : Horodatage T_last (ou 1970-01-01)
+deactivate LocalDB
+
+Client -> LocalDB : ExportChangesSince(T_last)\n(Extraction entités avec updated_at > T_last)
+activate LocalDB
+LocalDB --> Client : Payload local (Items à pousser)
+deactivate LocalDB
+
+== Phase 2 : Envoi des Modifications Locales (Push LWW) ==
+
+alt Si éléments modifiés localement > 0
+    Client -> Hub : POST /api/v1/sync/push\n(Headers: X-Device-Key, Body: SyncPayload)
+    activate Hub
+    
+    Hub -> HubDB : ApplyIncomingChanges(Payload)\nOrdre strict FK + Règle LWW:\nIF incoming.updated_at > existing.updated_at THEN UPSERT
+    activate HubDB
+    HubDB --> Hub : Succès ingestion
+    deactivate HubDB
+    
+    Hub --> Client : HTTP 200 OK {"status": "SUCCESS", "items_applied": N}
+    deactivate Hub
+else Aucun élément local à pousser
+    note over Client: Saut de la phase Push
+end
+
+== Phase 3 : Récupération des Changements Distants (Pull Delta) ==
+
+Client -> Hub : GET /api/v1/sync/pull?since=T_last\n(Header: X-Device-Key)
+activate Hub
+
+Hub -> HubDB : ExportChangesSince(T_last)\n(Extraction mutations distantes)
+activate HubDB
+HubDB --> Hub : Payload distant (Deltas du Hub)
+deactivate HubDB
+
+Hub --> Client : HTTP 200 OK (SyncPayload distant + T_hub_current)
+deactivate Hub
+
+== Phase 4 : Ingestion Locale & Résolution Last-Write-Wins ==
+
+Client -> LocalDB : ApplyIncomingChanges(Deltas Hub)\n1. Tri selon ordre strict des FK\n2. Comparaison LWW sur chaque enregistrement\n3. Upsert ou Soft-Delete (selon deleted_at)
+activate LocalDB
+LocalDB --> Client : Succès application locale
+deactivate LocalDB
+
+== Phase 5 : Finalisation & Enregistrement d'Audit ==
+
+Client -> LocalDB : UPDATE sync_state SET value = T_hub_current\nWHERE key = 'last_sync_time'
+activate LocalDB
+LocalDB --> Client : OK
+deactivate LocalDB
+
+Client -> LocalDB : INSERT INTO sync_logs\n(id, synced_at, duration_ms, items_sent, items_received, status)
+activate LocalDB
+LocalDB --> Client : Log consigné
+deactivate LocalDB
+
+Client --> User : Notification / Rendu interface\n"Synchronisation terminée avec succès"
+deactivate Client
+
+@enduml
