@@ -22,7 +22,7 @@ func (m *mockPersonRepo) List(ctx context.Context) ([]domain.Person, error) {
 	return m.persons, nil
 }
 
-func (m *mockPersonRepo) ListByOrganization(ctx context.Context, orgID int64) ([]domain.Person, error) {
+func (m *mockPersonRepo) ListByOrganization(ctx context.Context, orgID string) ([]domain.Person, error) {
 	if m.err != nil {
 		return nil, m.err
 	}
@@ -93,7 +93,7 @@ func TestPersonService(t *testing.T) {
 			LastName:       "Lovelace",
 			Email:          "ada@example.com",
 			BirthDate:      time.Now(),
-			OrganizationID: 1,
+			OrganizationID: "1",
 		})
 		if err != nil {
 			t.Fatalf("create failed: %v", err)
@@ -110,7 +110,7 @@ func TestPersonService(t *testing.T) {
 			t.Fatalf("expected 1 person, got %d", len(list))
 		}
 
-		byOrg, err := svc.ListByOrganization(ctx, 1)
+		byOrg, err := svc.ListByOrganization(ctx, "1")
 		if err != nil {
 			t.Fatalf("list by org failed: %v", err)
 		}

@@ -2,54 +2,33 @@
 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
     <div class="mb-4">
         <h2 class="text-base font-semibold text-slate-900">Modifier l'organisation</h2>
-        <p class="mt-1 text-sm text-slate-500">Mettre à jour les informations de {{.Organization.Name}}.</p>
+        <p class="mt-1 text-sm text-slate-500">Mettre à jour les informations et la hiérarchie de {{.Organization.Name}}.</p>
     </div>
 
-    <form class="grid gap-4 sm:grid-cols-2" action="/organizations/{{.Organization.ID}}/update" method="post">
+    <form class="grid gap-4 sm:grid-cols-2" action="/identity/organizations/{{.Organization.ID}}/update" method="post">
         <div class="space-y-2 sm:col-span-2">
             <label class="text-sm font-medium text-slate-700" for="name">Nom de l'organisation *</label>
             <input id="name" name="name" type="text" value="{{.Organization.Name}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
         </div>
-        <div class="space-y-2 sm:col-span-2">
-            <label class="text-sm font-medium text-slate-700" for="kind">Type d'organisation</label>
-            <select id="kind" name="kind" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                <option value="COMPANY" {{if eq .Organization.Kind "COMPANY"}}selected{{end}}>Société / Entreprise</option>
-                <option value="TEAM" {{if eq .Organization.Kind "TEAM"}}selected{{end}}>Équipe / Service</option>
-                <option value="GROUP" {{if eq .Organization.Kind "GROUP"}}selected{{end}}>Groupe / Association</option>
-                <option value="OTHER" {{if eq .Organization.Kind "OTHER"}}selected{{end}}>Autre</option>
+        <div class="space-y-2">
+            <label class="text-sm font-medium text-slate-700" for="type">Type d'organisation</label>
+            <select id="type" name="type" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                <option value="COMPANY" {{if eq .Organization.Type "COMPANY"}}selected{{end}}>Société / Entreprise</option>
+                <option value="SUBSIDIARY" {{if eq .Organization.Type "SUBSIDIARY"}}selected{{end}}>Filiale</option>
+                <option value="DEPARTMENT" {{if eq .Organization.Type "DEPARTMENT"}}selected{{end}}>Département / Direction</option>
+                <option value="TEAM" {{if eq .Organization.Type "TEAM"}}selected{{end}}>Équipe / Pôle</option>
+                <option value="OTHER" {{if eq .Organization.Type "OTHER"}}selected{{end}}>Autre</option>
             </select>
         </div>
         <div class="space-y-2">
-            <label class="text-sm font-medium text-slate-700" for="email">Email</label>
-            <input id="email" name="email" type="email" value="{{.Organization.Email}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2">
-            <label class="text-sm font-medium text-slate-700" for="phone">Téléphone</label>
-            <input id="phone" name="phone" type="text" value="{{.Organization.Phone}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2 sm:col-span-2">
-            <label class="text-sm font-medium text-slate-700" for="website">Site web</label>
-            <input id="website" name="website" type="url" value="{{.Organization.Website}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2 sm:col-span-2">
-            <label class="text-sm font-medium text-slate-700" for="address_first_line">Adresse ligne 1</label>
-            <input id="address_first_line" name="address_first_line" type="text" value="{{.Organization.AddressFirstLine}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2 sm:col-span-2">
-            <label class="text-sm font-medium text-slate-700" for="address_second_line">Adresse ligne 2</label>
-            <input id="address_second_line" name="address_second_line" type="text" value="{{.Organization.AddressSecondLine}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2">
-            <label class="text-sm font-medium text-slate-700" for="zip_code">Code postal</label>
-            <input id="zip_code" name="zip_code" type="text" value="{{.Organization.ZipCode}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2">
-            <label class="text-sm font-medium text-slate-700" for="city">Ville</label>
-            <input id="city" name="city" type="text" value="{{.Organization.City}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2 sm:col-span-2">
-            <label class="text-sm font-medium text-slate-700" for="country">Pays</label>
-            <input id="country" name="country" type="text" value="{{.Organization.Country}}" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+            <label class="text-sm font-medium text-slate-700" for="parent_id">Organisation parente (Hiérarchie)</label>
+            <select id="parent_id" name="parent_id" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                <option value="" {{if not .Organization.ParentID}}selected{{end}}>Aucun (Organisation racine)</option>
+                {{$selectedParentID := .Organization.ParentIDValue}}
+                {{range .EligibleParents}}
+                <option value="{{.ID}}" {{if eq .ID $selectedParentID}}selected{{end}}>{{.Name}} ({{.DisplayType}})</option>
+                {{end}}
+            </select>
         </div>
         <div class="space-y-2 sm:col-span-2">
             <label class="text-sm font-medium text-slate-700" for="description">Description / Notes</label>
@@ -59,7 +38,7 @@
             <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200 focus:ring-offset-2 focus:ring-offset-white">
                 Mettre à jour l'organisation
             </button>
-            <a href="/organizations" class="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">Retour a la liste</a>
+            <a href="/identity/organizations" class="inline-flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">Retour à la liste</a>
         </div>
     </form>
 </section>

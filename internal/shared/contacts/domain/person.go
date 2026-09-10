@@ -11,7 +11,7 @@ var ErrInvalidPersonInput = errors.New("person input is incomplete")
 
 type Person struct {
 	ID               int64     `json:"id"`
-	OrganizationID   int64     `json:"organization_id,omitempty"`
+	OrganizationID   string    `json:"organization_id,omitempty"`
 	OrganizationName string    `json:"organization_name,omitempty"`
 	FirstName        string    `json:"first_name"`
 	LastName         string    `json:"last_name"`
@@ -42,6 +42,7 @@ func (p *Person) Validate() error {
 	if p.FirstName == "" || p.LastName == "" {
 		return ErrInvalidPersonInput
 	}
+	p.OrganizationID = strings.TrimSpace(p.OrganizationID)
 	p.NickName = strings.TrimSpace(p.NickName)
 	p.Email = strings.TrimSpace(p.Email)
 	p.Tel = strings.TrimSpace(p.Tel)
@@ -56,7 +57,7 @@ func (p *Person) Validate() error {
 // PersonRepository est le contrat que toute implémentation de persistance doit respecter.
 type PersonRepository interface {
 	List(context.Context) ([]Person, error)
-	ListByOrganization(context.Context, int64) ([]Person, error)
+	ListByOrganization(context.Context, string) ([]Person, error)
 	Create(context.Context, Person) (Person, error)
 	FindByID(context.Context, int64) (Person, error)
 	Update(context.Context, Person) (Person, error)

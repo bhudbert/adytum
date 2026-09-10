@@ -119,7 +119,7 @@ func TestSyncRepository_SQLite_LWW_Operations(t *testing.T) {
 		Persons: []contactsdomain.Person{
 			{
 				ID:             1,
-				OrganizationID: 1,
+				OrganizationID: "1",
 				FirstName:      "Alice",
 				LastName:       "Dupont",
 				NickName:       "al",

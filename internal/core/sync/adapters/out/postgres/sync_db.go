@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	agendadomain "adytum/internal/core/agenda/domain"
@@ -268,7 +269,7 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 
 	// 5b. Persons
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(organization_id, 0), first_name, last_name, COALESCE(nickname, ''), birth_date, COALESCE(email, ''), COALESCE(tel, ''), COALESCE(adress_first_line, ''), COALESCE(adress_second_line, ''), COALESCE(zip_code, ''), COALESCE(city, ''), COALESCE(country, ''), created_at, updated_at FROM persons WHERE updated_at > $1`, since)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(organization_id, ''), first_name, last_name, COALESCE(nickname, ''), birth_date, COALESCE(email, ''), COALESCE(tel, ''), COALESCE(adress_first_line, ''), COALESCE(adress_second_line, ''), COALESCE(zip_code, ''), COALESCE(city, ''), COALESCE(country, ''), created_at, updated_at FROM persons WHERE updated_at > $1`, since)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
@@ -667,7 +668,7 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 			emailVal = item.Email
 		}
 		var orgID any
-		if item.OrganizationID > 0 {
+		if strings.TrimSpace(item.OrganizationID) != "" {
 			orgID = item.OrganizationID
 		}
 		if exists {

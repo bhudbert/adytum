@@ -25,7 +25,7 @@ func (s *PersonService) List(ctx context.Context) ([]domain.Person, error) {
 	return persons, nil
 }
 
-func (s *PersonService) ListByOrganization(ctx context.Context, orgID int64) ([]domain.Person, error) {
+func (s *PersonService) ListByOrganization(ctx context.Context, orgID string) ([]domain.Person, error) {
 	persons, err := s.repo.ListByOrganization(ctx, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("person service list by organization: %w", err)

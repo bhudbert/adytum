@@ -23,6 +23,8 @@ import (
 	classificationdomain "adytum/internal/shared/classification/domain"
 	contactsapp "adytum/internal/shared/contacts/application"
 	contactsdomain "adytum/internal/shared/contacts/domain"
+	identityapp "adytum/internal/shared/identity/application"
+	identitydomain "adytum/internal/shared/identity/domain"
 	syncapp "adytum/internal/core/sync/application"
 	syncdomain "adytum/internal/core/sync/domain"
 	practicalapp "adytum/internal/core/practical/application"
@@ -264,7 +266,7 @@ type mockPersonRepo struct {
 func (m *mockPersonRepo) List(ctx context.Context) ([]contactsdomain.Person, error) {
 	return m.persons, nil
 }
-func (m *mockPersonRepo) ListByOrganization(ctx context.Context, orgID int64) ([]contactsdomain.Person, error) {
+func (m *mockPersonRepo) ListByOrganization(ctx context.Context, orgID string) ([]contactsdomain.Person, error) {
 	var res []contactsdomain.Person
 	for _, p := range m.persons {
 		if p.OrganizationID == orgID {
@@ -329,6 +331,41 @@ func (m *mockOrganizationRepo) Update(ctx context.Context, o contactsdomain.Orga
 	return o, nil
 }
 func (m *mockOrganizationRepo) Delete(ctx context.Context, id int64) error {
+	return nil
+}
+
+type mockIdentityOrgRepo struct {
+	orgs []identitydomain.Organization
+}
+
+func (m *mockIdentityOrgRepo) List(ctx context.Context) ([]identitydomain.Organization, error) {
+	return m.orgs, nil
+}
+func (m *mockIdentityOrgRepo) ListParentsEligible(ctx context.Context, currentOrgID string) ([]identitydomain.Organization, error) {
+	var result []identitydomain.Organization
+	for _, o := range m.orgs {
+		if o.ID != currentOrgID {
+			result = append(result, o)
+		}
+	}
+	return result, nil
+}
+func (m *mockIdentityOrgRepo) Create(ctx context.Context, o identitydomain.Organization) (identitydomain.Organization, error) {
+	m.orgs = append(m.orgs, o)
+	return o, nil
+}
+func (m *mockIdentityOrgRepo) FindByID(ctx context.Context, id string) (identitydomain.Organization, error) {
+	for _, o := range m.orgs {
+		if o.ID == id {
+			return o, nil
+		}
+	}
+	return identitydomain.Organization{}, identitydomain.ErrOrganizationNotFound
+}
+func (m *mockIdentityOrgRepo) Update(ctx context.Context, o identitydomain.Organization) (identitydomain.Organization, error) {
+	return o, nil
+}
+func (m *mockIdentityOrgRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
@@ -1091,7 +1128,14 @@ func setupTestMux(t *testing.T) http.Handler {
 	_, _ = authSvc.BootstrapAdmin(ctx, "testadmin", "password123")
 	sess, _, _, _ := authSvc.Authenticate(ctx, "testadmin", "password123", "test-device-key")
 
-	handler := buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc, authSvc)
+	identityOrgRepo := &mockIdentityOrgRepo{
+		orgs: []identitydomain.Organization{
+			{ID: "1", Name: "Acme Corp", Type: identitydomain.OrgTypeCompany},
+		},
+	}
+	identityOrgSvc := identityapp.NewOrganizationService(identityOrgRepo)
+
+	handler := buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, identityOrgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc, authSvc)
 
 	return &authInjectingHandler{
 		handler: handler,

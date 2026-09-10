@@ -44,6 +44,11 @@ import (
 	contactssqlite "adytum/internal/shared/contacts/adapters/out/sqlite"
 	contactsapp "adytum/internal/shared/contacts/application"
 	contactsdomain "adytum/internal/shared/contacts/domain"
+	identityweb "adytum/internal/shared/identity/adapters/in/web"
+	identitypostgres "adytum/internal/shared/identity/adapters/out/postgres"
+	identitysqlite "adytum/internal/shared/identity/adapters/out/sqlite"
+	identityapp "adytum/internal/shared/identity/application"
+	identitydomain "adytum/internal/shared/identity/domain"
 	syncapi "adytum/internal/core/sync/adapters/in/api"
 	syncweb "adytum/internal/core/sync/adapters/in/web"
 	synchttp "adytum/internal/core/sync/adapters/out/http_client"
@@ -77,10 +82,13 @@ func Run() error {
 	defer stop()
 
 	var db *sql.DB
-	var taskRepo projectsdomain.TaskRepository
-	var personRepo contactsdomain.PersonRepository
-	var orgRepo contactsdomain.OrganizationRepository
-	var projectRepo projectsdomain.ProjectRepository
+	var (
+		taskRepo        projectsdomain.TaskRepository
+		personRepo      contactsdomain.PersonRepository
+		orgRepo         contactsdomain.OrganizationRepository
+		identityOrgRepo identitydomain.OrganizationRepository
+		projectRepo     projectsdomain.ProjectRepository
+	)
 	var metadataTypeRepo classificationdomain.MetadataTypeRepository
 	var metadataCategoryRepo classificationdomain.MetadataCategoryRepository
 	var metadataTagRepo classificationdomain.MetadataTagRepository
@@ -120,6 +128,7 @@ func Run() error {
 		taskRepo = projectspostgres.NewTaskRepository(db)
 		personRepo = contactspostgres.NewPersonRepository(db)
 		orgRepo = contactspostgres.NewOrganizationRepository(db)
+		identityOrgRepo = identitypostgres.NewOrganizationRepository(db)
 		projectRepo = projectspostgres.NewProjectRepository(db)
 		metadataTypeRepo = classificationpostgres.NewMetadataTypeRepository(db)
 		metadataCategoryRepo = classificationpostgres.NewMetadataCategoryRepository(db)
@@ -162,6 +171,7 @@ func Run() error {
 		taskRepo = projectssqlite.NewTaskRepository(db)
 		personRepo = contactssqlite.NewPersonRepository(db)
 		orgRepo = contactssqlite.NewOrganizationRepository(db)
+		identityOrgRepo = identitysqlite.NewOrganizationRepository(db)
 		projectRepo = projectssqlite.NewProjectRepository(db)
 		metadataTypeRepo = classificationsqlite.NewMetadataTypeRepository(db)
 		metadataCategoryRepo = classificationsqlite.NewMetadataCategoryRepository(db)
@@ -195,6 +205,7 @@ func Run() error {
 	taskService := projectsapp.NewTaskService(taskRepo)
 	personService := contactsapp.NewPersonService(personRepo)
 	orgService := contactsapp.NewOrganizationService(orgRepo)
+	identityOrgService := identityapp.NewOrganizationService(identityOrgRepo)
 	projectService := projectsapp.NewProjectService(projectRepo)
 	metadataTypeService := classificationapp.NewMetadataTypeService(metadataTypeRepo)
 	metadataCategoryService := classificationapp.NewMetadataCategoryService(metadataCategoryRepo)
@@ -271,6 +282,7 @@ func Run() error {
 		taskService,
 		personService,
 		orgService,
+		identityOrgService,
 		projectService,
 		metadataTypeService,
 		metadataCategoryService,
@@ -325,6 +337,7 @@ func buildMux(
 	taskService *projectsapp.TaskService,
 	personService *contactsapp.PersonService,
 	orgService *contactsapp.OrganizationService,
+	identityOrgService *identityapp.OrganizationService,
 	projectService *projectsapp.ProjectService,
 	metadataTypeService *classificationapp.MetadataTypeService,
 	metadataCategoryService *classificationapp.MetadataCategoryService,
@@ -341,7 +354,8 @@ func buildMux(
 ) http.Handler {
 	agendaHandler := agendaweb.NewHandler(taskService, personService, projectService, timeBlockService, renderer)
 	projectsHandler := projectsweb.NewHandler(taskService, projectService, metadataTypeService, metadataCategoryService, metadataTagService, renderer)
-	contactsHandler := contactsweb.NewHandler(personService, orgService, renderer)
+	contactsHandler := contactsweb.NewHandler(personService, identityOrgService, renderer)
+	identityOrgHandler := identityweb.NewOrganizationHandler(identityOrgService, renderer)
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
 	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, audioService, renderer)
 	revisionHandler := knowledgeweb.NewRevisionHandler(revisionService, renderer)
@@ -376,13 +390,24 @@ func buildMux(
 	mux.HandleFunc("POST /persons/{id}/update", contactsHandler.UpdatePerson)
 	mux.HandleFunc("PUT /persons/{id}", contactsHandler.UpdatePerson)
 	mux.HandleFunc("DELETE /persons/{id}", contactsHandler.DeletePerson)
-	mux.HandleFunc("GET /organizations", contactsHandler.OrganizationsPage)
-	mux.HandleFunc("GET /organizations/new", contactsHandler.OrganizationNewPage)
-	mux.HandleFunc("GET /organizations/{id}/edit", contactsHandler.OrganizationEditPage)
-	mux.HandleFunc("POST /organizations", contactsHandler.CreateOrganization)
-	mux.HandleFunc("POST /organizations/{id}/update", contactsHandler.UpdateOrganization)
-	mux.HandleFunc("PUT /organizations/{id}", contactsHandler.UpdateOrganization)
-	mux.HandleFunc("DELETE /organizations/{id}", contactsHandler.DeleteOrganization)
+
+	// Identity / Organizations (hiérarchie & typage)
+	mux.HandleFunc("GET /identity/organizations", identityOrgHandler.OrganizationsPage)
+	mux.HandleFunc("GET /identity/organizations/new", identityOrgHandler.OrganizationNewPage)
+	mux.HandleFunc("GET /identity/organizations/{id}/edit", identityOrgHandler.OrganizationEditPage)
+	mux.HandleFunc("POST /identity/organizations", identityOrgHandler.CreateOrganization)
+	mux.HandleFunc("POST /identity/organizations/{id}/update", identityOrgHandler.UpdateOrganization)
+	mux.HandleFunc("PUT /identity/organizations/{id}", identityOrgHandler.UpdateOrganization)
+	mux.HandleFunc("DELETE /identity/organizations/{id}", identityOrgHandler.DeleteOrganization)
+
+	// Aliases rétrocompatibles pour /organizations
+	mux.HandleFunc("GET /organizations", identityOrgHandler.OrganizationsPage)
+	mux.HandleFunc("GET /organizations/new", identityOrgHandler.OrganizationNewPage)
+	mux.HandleFunc("GET /organizations/{id}/edit", identityOrgHandler.OrganizationEditPage)
+	mux.HandleFunc("POST /organizations", identityOrgHandler.CreateOrganization)
+	mux.HandleFunc("POST /organizations/{id}/update", identityOrgHandler.UpdateOrganization)
+	mux.HandleFunc("PUT /organizations/{id}", identityOrgHandler.UpdateOrganization)
+	mux.HandleFunc("DELETE /organizations/{id}", identityOrgHandler.DeleteOrganization)
 	mux.HandleFunc("GET /projects", projectsHandler.ProjectsPage)
 	mux.HandleFunc("GET /projects/new", projectsHandler.ProjectNewPage)
 	mux.HandleFunc("GET /projects/{id}/edit", projectsHandler.ProjectEditPage)
@@ -589,6 +614,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := authpostgres.EnsureAuthSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := identitypostgres.EnsureOrganizationSchema(ctx, db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -636,6 +664,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := authsqlite.EnsureAuthSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := identitysqlite.EnsureOrganizationSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil

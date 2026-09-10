@@ -19,7 +19,7 @@ type mockPersonRepo struct {
 func (m *mockPersonRepo) List(ctx context.Context) ([]domain.Person, error) {
 	return m.persons, nil
 }
-func (m *mockPersonRepo) ListByOrganization(ctx context.Context, id int64) ([]domain.Person, error) {
+func (m *mockPersonRepo) ListByOrganization(ctx context.Context, id string) ([]domain.Person, error) {
 	return nil, nil
 }
 func (m *mockPersonRepo) Create(ctx context.Context, p domain.Person) (domain.Person, error) {

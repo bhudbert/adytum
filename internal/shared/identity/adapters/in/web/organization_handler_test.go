@@ -1,0 +1,258 @@
+package web_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	identityweb "adytum/internal/shared/identity/adapters/in/web"
+	"adytum/internal/shared/identity/application"
+	"adytum/internal/shared/identity/domain"
+	"adytum/internal/view"
+)
+
+type memOrgRepo struct {
+	orgs map[string]domain.Organization
+}
+
+func newMemOrgRepo() *memOrgRepo {
+	return &memOrgRepo{orgs: make(map[string]domain.Organization)}
+}
+
+func (r *memOrgRepo) List(ctx context.Context) ([]domain.Organization, error) {
+	var result []domain.Organization
+	for _, o := range r.orgs {
+		if o.DeletedAt == nil {
+			result = append(result, o)
+		}
+	}
+	return result, nil
+}
+
+func (r *memOrgRepo) ListParentsEligible(ctx context.Context, currentOrgID string) ([]domain.Organization, error) {
+	var result []domain.Organization
+	for _, o := range r.orgs {
+		if o.DeletedAt == nil && o.ID != currentOrgID {
+			result = append(result, o)
+		}
+	}
+	return result, nil
+}
+
+func (r *memOrgRepo) Create(ctx context.Context, org domain.Organization) (domain.Organization, error) {
+	org.CreatedAt = time.Now()
+	org.UpdatedAt = time.Now()
+	r.orgs[org.ID] = org
+	return org, nil
+}
+
+func (r *memOrgRepo) FindByID(ctx context.Context, id string) (domain.Organization, error) {
+	o, ok := r.orgs[id]
+	if !ok || o.DeletedAt != nil {
+		return domain.Organization{}, domain.ErrOrganizationNotFound
+	}
+	return o, nil
+}
+
+func (r *memOrgRepo) Update(ctx context.Context, org domain.Organization) (domain.Organization, error) {
+	existing, ok := r.orgs[org.ID]
+	if !ok || existing.DeletedAt != nil {
+		return domain.Organization{}, domain.ErrOrganizationNotFound
+	}
+	org.CreatedAt = existing.CreatedAt
+	org.UpdatedAt = time.Now()
+	r.orgs[org.ID] = org
+	return org, nil
+}
+
+func (r *memOrgRepo) Delete(ctx context.Context, id string) error {
+	o, ok := r.orgs[id]
+	if !ok || o.DeletedAt != nil {
+		return domain.ErrOrganizationNotFound
+	}
+	now := time.Now()
+	o.DeletedAt = &now
+	r.orgs[id] = o
+	return nil
+}
+
+func setupTestHandler(t *testing.T) (*identityweb.OrganizationHandler, *memOrgRepo) {
+	t.Helper()
+	renderer, err := view.NewRenderer()
+	if err != nil {
+		t.Fatalf("failed to create renderer: %v", err)
+	}
+
+	repo := newMemOrgRepo()
+	service := application.NewOrganizationService(repo)
+	handler := identityweb.NewOrganizationHandler(service, renderer)
+
+	return handler, repo
+}
+
+func TestOrganizationHandler_Pages(t *testing.T) {
+	handler, repo := setupTestHandler(t)
+	ctx := context.Background()
+
+	parent, _ := repo.Create(ctx, domain.Organization{
+		ID:   "org-1",
+		Name: "Parent Enterprise",
+		Type: domain.OrgTypeCompany,
+	})
+
+	t.Run("OrganizationsPage_HTML", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations", nil)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationsPage(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Errorf("expected 200, got %d", rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "Parent Enterprise") {
+			t.Errorf("expected response to contain 'Parent Enterprise'")
+		}
+	})
+
+	t.Run("OrganizationsPage_JSON", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations", nil)
+		req.Header.Set("Accept", "application/json")
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationsPage(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Errorf("expected 200, got %d", rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), `"name":"Parent Enterprise"`) {
+			t.Errorf("expected JSON to contain organization name")
+		}
+	})
+
+	t.Run("OrganizationNewPage", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/new", nil)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationNewPage(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Errorf("expected 200, got %d", rec.Code)
+		}
+	})
+
+	t.Run("OrganizationEditPage", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/"+parent.ID+"/edit", nil)
+		req.SetPathValue("id", parent.ID)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationEditPage(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Errorf("expected 200, got %d", rec.Code)
+		}
+	})
+
+	t.Run("OrganizationEditPage_NotFound", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/unknown/edit", nil)
+		req.SetPathValue("id", "unknown")
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationEditPage(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("expected 404, got %d", rec.Code)
+		}
+	})
+}
+
+func TestOrganizationHandler_Mutations(t *testing.T) {
+	handler, repo := setupTestHandler(t)
+	ctx := context.Background()
+
+	parent, _ := repo.Create(ctx, domain.Organization{
+		ID:   "org-parent",
+		Name: "Root Enterprise",
+		Type: domain.OrgTypeCompany,
+	})
+
+	t.Run("CreateOrganization_Success", func(t *testing.T) {
+		form := url.Values{
+			"name":        {"Cyber Security Squad"},
+			"type":        {"TEAM"},
+			"parent_id":   {parent.ID},
+			"description": {"Security Operations Center"},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/identity/organizations", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+
+		handler.CreateOrganization(rec, req)
+
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("expected redirect 303, got %d", rec.Code)
+		}
+		if loc := rec.Header().Get("Location"); loc != "/identity/organizations" {
+			t.Errorf("expected location /identity/organizations, got %s", loc)
+		}
+
+		all, _ := repo.List(ctx)
+		if len(all) != 2 {
+			t.Fatalf("expected 2 orgs in repo, got %d", len(all))
+		}
+	})
+
+	t.Run("CreateOrganization_ValidationFailure", func(t *testing.T) {
+		form := url.Values{
+			"name": {"   "},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/identity/organizations", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+
+		handler.CreateOrganization(rec, req)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("expected 422 on empty name, got %d", rec.Code)
+		}
+	})
+
+	t.Run("UpdateOrganization_Success", func(t *testing.T) {
+		form := url.Values{
+			"name":        {"Root Enterprise Global"},
+			"type":        {"COMPANY"},
+			"description": {"Updated description"},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/identity/organizations/"+parent.ID+"/update", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.SetPathValue("id", parent.ID)
+		rec := httptest.NewRecorder()
+
+		handler.UpdateOrganization(rec, req)
+
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("expected redirect 303, got %d", rec.Code)
+		}
+
+		updated, _ := repo.FindByID(ctx, parent.ID)
+		if updated.Name != "Root Enterprise Global" {
+			t.Errorf("expected updated name, got %s", updated.Name)
+		}
+	})
+
+	t.Run("DeleteOrganization_HTMX", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodDelete, "/identity/organizations/"+parent.ID, nil)
+		req.Header.Set("HX-Request", "true")
+		req.SetPathValue("id", parent.ID)
+		rec := httptest.NewRecorder()
+
+		handler.DeleteOrganization(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for HTMX delete, got %d", rec.Code)
+		}
+	})
+}

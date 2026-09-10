@@ -26,7 +26,7 @@ func EnsurePersonSchema(ctx context.Context, db *sql.DB) error {
 	const schema = `
 CREATE TABLE IF NOT EXISTS persons (
     id BIGSERIAL PRIMARY KEY,
-    organization_id BIGINT REFERENCES organizations(id) ON DELETE SET NULL,
+    organization_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
     first_name TEXT NOT NULL,
     last_name TEXT NOT NULL,
     nickname TEXT,
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS persons (
 	// 3. Migrations idempotentes pour bases existantes
 	const migrate = `
 ALTER TABLE persons
-    ADD COLUMN IF NOT EXISTS organization_id BIGINT REFERENCES organizations(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS organization_id TEXT,
     ADD COLUMN IF NOT EXISTS first_name TEXT,
     ADD COLUMN IF NOT EXISTS last_name TEXT,
     ADD COLUMN IF NOT EXISTS nickname TEXT,
@@ -62,6 +62,18 @@ ALTER TABLE persons
     ADD COLUMN IF NOT EXISTS country TEXT,
     ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns 
+        WHERE table_name = 'persons' AND column_name = 'organization_id' AND data_type IN ('bigint', 'integer')
+    ) THEN
+        ALTER TABLE persons DROP CONSTRAINT IF EXISTS persons_organization_id_fkey;
+        ALTER TABLE persons ALTER COLUMN organization_id TYPE TEXT;
+        ALTER TABLE persons ADD CONSTRAINT persons_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE SET NULL;
+    END IF;
+END $$;
 
 ALTER TABLE persons ALTER COLUMN password DROP NOT NULL;
 ALTER TABLE persons ALTER COLUMN nickname DROP NOT NULL;
@@ -85,7 +97,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_persons_email_unique ON persons(email) WHE
 
 func (r *PersonRepository) List(ctx context.Context) ([]domain.Person, error) {
 	const query = `
-SELECT p.id, COALESCE(p.organization_id, 0), COALESCE(o.name, ''),
+SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), p.birth_date, COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
@@ -136,9 +148,9 @@ ORDER BY p.created_at DESC, p.id DESC;
 	return items, nil
 }
 
-func (r *PersonRepository) ListByOrganization(ctx context.Context, orgID int64) ([]domain.Person, error) {
+func (r *PersonRepository) ListByOrganization(ctx context.Context, orgID string) ([]domain.Person, error) {
 	const query = `
-SELECT p.id, COALESCE(p.organization_id, 0), COALESCE(o.name, ''),
+SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), p.birth_date, COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
@@ -209,8 +221,8 @@ INSERT INTO persons (
     organization_id, first_name, last_name, nickname, birth_date, email, tel,
     adress_first_line, adress_second_line, zip_code, city, country
 )
-VALUES (NULLIF($1, 0), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-RETURNING id, COALESCE(organization_id, 0), first_name, last_name, COALESCE(nickname, ''), birth_date, COALESCE(email, ''), COALESCE(tel, ''),
+VALUES (NULLIF($1, ''), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, COALESCE(organization_id, ''), first_name, last_name, COALESCE(nickname, ''), birth_date, COALESCE(email, ''), COALESCE(tel, ''),
           COALESCE(adress_first_line, ''), COALESCE(adress_second_line, ''), COALESCE(zip_code, ''), COALESCE(city, ''), COALESCE(country, ''),
           created_at, updated_at;
 `
@@ -259,7 +271,7 @@ RETURNING id, COALESCE(organization_id, 0), first_name, last_name, COALESCE(nick
 
 func (r *PersonRepository) FindByID(ctx context.Context, id int64) (domain.Person, error) {
 	const query = `
-SELECT p.id, COALESCE(p.organization_id, 0), COALESCE(o.name, ''),
+SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), p.birth_date, COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
@@ -315,7 +327,7 @@ func (r *PersonRepository) Update(ctx context.Context, input domain.Person) (dom
 
 	const query = `
 UPDATE persons
-SET organization_id = NULLIF($1, 0),
+SET organization_id = NULLIF($1, ''),
     first_name = $2,
     last_name = $3,
     nickname = $4,
@@ -329,7 +341,7 @@ SET organization_id = NULLIF($1, 0),
     country = $12,
     updated_at = NOW()
 WHERE id = $13
-RETURNING id, COALESCE(organization_id, 0), first_name, last_name, COALESCE(nickname, ''), birth_date, COALESCE(email, ''), COALESCE(tel, ''),
+RETURNING id, COALESCE(organization_id, ''), first_name, last_name, COALESCE(nickname, ''), birth_date, COALESCE(email, ''), COALESCE(tel, ''),
           COALESCE(adress_first_line, ''), COALESCE(adress_second_line, ''), COALESCE(zip_code, ''), COALESCE(city, ''), COALESCE(country, ''),
           created_at, updated_at;
 `

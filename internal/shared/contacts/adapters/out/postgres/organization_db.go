@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 
 	"adytum/internal/shared/contacts/domain"
 )
@@ -61,12 +62,16 @@ ORDER BY name ASC, id ASC;
 	var orgs []domain.Organization
 	for rows.Next() {
 		var o domain.Organization
+		var idStr string
 		if err := rows.Scan(
-			&o.ID, &o.Name, &o.Kind, &o.Email, &o.Phone, &o.Website,
+			&idStr, &o.Name, &o.Kind, &o.Email, &o.Phone, &o.Website,
 			&o.AddressFirstLine, &o.AddressSecondLine, &o.ZipCode, &o.City, &o.Country,
 			&o.Description, &o.CreatedAt, &o.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan organization postgres: %w", err)
+		}
+		if parsed, err := strconv.ParseInt(idStr, 10, 64); err == nil {
+			o.ID = parsed
 		}
 		orgs = append(orgs, o)
 	}
@@ -88,13 +93,17 @@ INSERT INTO organizations (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
 RETURNING id, created_at, updated_at;
 `
+	var idStr string
 	err := r.db.QueryRowContext(ctx, query,
 		o.Name, o.Kind, o.Email, o.Phone, o.Website,
 		o.AddressFirstLine, o.AddressSecondLine, o.ZipCode, o.City, o.Country,
 		o.Description,
-	).Scan(&o.ID, &o.CreatedAt, &o.UpdatedAt)
+	).Scan(&idStr, &o.CreatedAt, &o.UpdatedAt)
 	if err != nil {
 		return domain.Organization{}, fmt.Errorf("create organization postgres: %w", err)
+	}
+	if parsed, err := strconv.ParseInt(idStr, 10, 64); err == nil {
+		o.ID = parsed
 	}
 	return o, nil
 }
@@ -108,13 +117,17 @@ FROM organizations
 WHERE id = $1;
 `
 	var o domain.Organization
+	var idStr string
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&o.ID, &o.Name, &o.Kind, &o.Email, &o.Phone, &o.Website,
+		&idStr, &o.Name, &o.Kind, &o.Email, &o.Phone, &o.Website,
 		&o.AddressFirstLine, &o.AddressSecondLine, &o.ZipCode, &o.City, &o.Country,
 		&o.Description, &o.CreatedAt, &o.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Organization{}, fmt.Errorf("find organization by id postgres: %w", err)
+	}
+	if parsed, err := strconv.ParseInt(idStr, 10, 64); err == nil {
+		o.ID = parsed
 	}
 	return o, nil
 }

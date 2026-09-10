@@ -17,7 +17,7 @@ func TestPersonRepository(t *testing.T) {
 	birth := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	validPerson := domain.Person{
-		OrganizationID:   2,
+		OrganizationID:   "2",
 		FirstName:        "John",
 		LastName:         "Doe",
 		NickName:         "johnd",
@@ -54,7 +54,7 @@ func TestPersonRepository(t *testing.T) {
 		repo := contactspostgres.NewPersonRepository(db)
 
 		rows := sqlmock.NewRows(personCols).AddRow(
-			1, 2, "Acme Corp", "John", "Doe", "johnd", birth, "john@example.com", "0102030405",
+			1, "2", "Acme Corp", "John", "Doe", "johnd", birth, "john@example.com", "0102030405",
 			"123 Street", "Apt 4", "75000", "Paris", "France", now, now,
 		)
 
@@ -84,12 +84,12 @@ func TestPersonRepository(t *testing.T) {
 			"created_at", "updated_at",
 		}
 		rows := sqlmock.NewRows(createCols).AddRow(
-			1, 2, "John", "Doe", "johnd", birth, "john@example.com", "0102030405",
+			1, "2", "John", "Doe", "johnd", birth, "john@example.com", "0102030405",
 			"123 Street", "Apt 4", "75000", "Paris", "France", now, now,
 		)
 
 		mock.ExpectQuery("INSERT INTO persons").
-			WithArgs(int64(2), "John", "Doe", "johnd", birth, "john@example.com", "0102030405", "123 Street", "Apt 4", "75000", "Paris", "France").
+			WithArgs("2", "John", "Doe", "johnd", birth, "john@example.com", "0102030405", "123 Street", "Apt 4", "75000", "Paris", "France").
 			WillReturnRows(rows)
 
 		created, err := repo.Create(context.Background(), validPerson)
@@ -103,11 +103,11 @@ func TestPersonRepository(t *testing.T) {
 			LastName:  "Dylan",
 		}
 		rowsMin := sqlmock.NewRows(createCols).AddRow(
-			2, 0, "Bob", "Dylan", "", nil, "", "",
+			2, "", "Bob", "Dylan", "", nil, "", "",
 			"", "", "", "", "", now, now,
 		)
 		mock.ExpectQuery("INSERT INTO persons").
-			WithArgs(int64(0), "Bob", "Dylan", "", nil, nil, "", "", "", "", "", "").
+			WithArgs("", "Bob", "Dylan", "", nil, nil, "", "", "", "", "", "").
 			WillReturnRows(rowsMin)
 
 		createdMin, err := repo.Create(context.Background(), minimalPerson)
@@ -122,7 +122,7 @@ func TestPersonRepository(t *testing.T) {
 		repo := contactspostgres.NewPersonRepository(db)
 
 		rows := sqlmock.NewRows(personCols).AddRow(
-			1, 2, "Acme Corp", "John", "Doe", "johnd", birth, "john@example.com", "0102030405",
+			1, "2", "Acme Corp", "John", "Doe", "johnd", birth, "john@example.com", "0102030405",
 			"123 Street", "Apt 4", "75000", "Paris", "France", now, now,
 		)
 
@@ -158,12 +158,12 @@ func TestPersonRepository(t *testing.T) {
 			"created_at", "updated_at",
 		}
 		rows := sqlmock.NewRows(updateCols).AddRow(
-			1, 2, "Jane", "Doe", "johnd", birth, "john@example.com", "0102030405",
+			1, "2", "Jane", "Doe", "johnd", birth, "john@example.com", "0102030405",
 			"123 Street", "Apt 4", "75000", "Paris", "France", now, now,
 		)
 
 		mock.ExpectQuery("UPDATE persons").
-			WithArgs(int64(2), "Jane", "Doe", "johnd", birth, "john@example.com", "0102030405", "123 Street", "Apt 4", "75000", "Paris", "France", int64(1)).
+			WithArgs("2", "Jane", "Doe", "johnd", birth, "john@example.com", "0102030405", "123 Street", "Apt 4", "75000", "Paris", "France", int64(1)).
 			WillReturnRows(rows)
 
 		updated, err := repo.Update(context.Background(), personToUpdate)

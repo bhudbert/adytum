@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -35,7 +36,7 @@ func TestPersonRepository_SQLite(t *testing.T) {
 
 	// Create
 	person := domain.Person{
-		OrganizationID:  org.ID,
+		OrganizationID:  fmt.Sprintf("%d", org.ID),
 		FirstName:       "John",
 		LastName:        "Connor",
 		NickName:        "JC",
@@ -96,7 +97,7 @@ func TestPersonRepository_SQLite(t *testing.T) {
 	}
 
 	// ListByOrganization
-	byOrg, err := repo.ListByOrganization(ctx, org.ID)
+	byOrg, err := repo.ListByOrganization(ctx, fmt.Sprintf("%d", org.ID))
 	if err != nil {
 		t.Fatalf("failed to list by org: %v", err)
 	}
