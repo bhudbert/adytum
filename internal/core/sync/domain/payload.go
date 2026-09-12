@@ -6,6 +6,7 @@ import (
 	agendadomain "adytum/internal/core/agenda/domain"
 	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
+	notesdomain "adytum/internal/core/notes/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	classificationdomain "adytum/internal/shared/classification/domain"
@@ -24,6 +25,12 @@ type TimeBlockPersonSync struct {
 	PersonID    int64 `json:"person_id"`
 }
 
+type KnowledgeEntryTagSync struct {
+	EntryID   string    `json:"entry_id"`
+	TagID     int64     `json:"tag_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type SyncPayload struct {
 	Timestamp             time.Time                               `json:"timestamp"`
 	ClientID              string                                  `json:"client_id,omitempty"`
@@ -38,10 +45,12 @@ type SyncPayload struct {
 	Tasks                 []projectsdomain.Task                   `json:"tasks,omitempty"`
 	TimeBlocks            []agendadomain.TimeBlock                `json:"time_blocks,omitempty"`
 	TimeBlockPersons      []TimeBlockPersonSync                   `json:"time_block_persons,omitempty"`
+	Notes                 []notesdomain.KnowledgeEntry            `json:"notes,omitempty"`
+	NotePropertyValues    []notesdomain.EntryPropertyValue        `json:"note_property_values,omitempty"`
+	NoteLinks             []notesdomain.KnowledgeLink             `json:"note_links,omitempty"`
 	KnowledgeEntries      []knowledgedomain.KnowledgeEntry        `json:"knowledge_entries,omitempty"`
-	EntryPropertyValues   []knowledgedomain.EntryPropertyValue    `json:"entry_property_values,omitempty"`
-	KnowledgeLinks        []knowledgedomain.KnowledgeLink         `json:"knowledge_links,omitempty"`
-	CourseChapters        []knowledgedomain.CourseChapter         `json:"course_chapters,omitempty"`
+	KnowledgeHierarchies  []knowledgedomain.KnowledgeHierarchy    `json:"knowledge_hierarchies,omitempty"`
+	KnowledgeEntryTags    []KnowledgeEntryTagSync                 `json:"knowledge_entry_tags,omitempty"`
 	ShoppingItems         []practicaldomain.ShoppingItem          `json:"shopping_items,omitempty"`
 	ShoppingRuns          []practicaldomain.ShoppingRun           `json:"shopping_runs,omitempty"`
 	ShoppingRunItems      []practicaldomain.ShoppingRunItem       `json:"shopping_run_items,omitempty"`
@@ -68,10 +77,12 @@ func (p *SyncPayload) TotalItemsCount() int {
 		len(p.Tasks) +
 		len(p.TimeBlocks) +
 		len(p.TimeBlockPersons) +
+		len(p.Notes) +
+		len(p.NotePropertyValues) +
+		len(p.NoteLinks) +
 		len(p.KnowledgeEntries) +
-		len(p.EntryPropertyValues) +
-		len(p.KnowledgeLinks) +
-		len(p.CourseChapters) +
+		len(p.KnowledgeHierarchies) +
+		len(p.KnowledgeEntryTags) +
 		len(p.ShoppingItems) +
 		len(p.ShoppingRuns) +
 		len(p.ShoppingRunItems) +

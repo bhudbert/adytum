@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 | **014** | `014_optional_person_fields.sql` | Données personnelles optionnelles | Assouplissement des contraintes NOT NULL sur `persons` |
 | **015** | `015_auth_and_devices.sql` | Sécurité, Appareils & Sessions | `user_accounts`, `authorized_devices`, `user_sessions` |
 | **016** | `016_organization_hierarchy.sql` | Hiérarchie des Organisations | `id TEXT PRIMARY KEY`, `type`, `parent_id REFERENCES organizations(id)`, `deleted_at` |
+| **017** | `017_split_notes_and_knowledge.sql` | Scission Notes et Connaissances structurées | `notes`, `note_property_values`, `note_links`, `parent_id` dans `metadata_categories`, `knowledge_entries` (UUID), `knowledge_hierarchies` |
+| **018** | `018_knowledge_classification_and_status.sql` | Classification multidimensionnelle & maturité documentaire | `type_id`, `status` dans `knowledge_entries`, table de jointure `knowledge_entry_tags` |
+| **019** | `019_classification_hierarchy.sql` | Hiérarchie infinie Classification | `parent_id` dans `metadata_types` et `metadata_categories` (`ON DELETE CASCADE`), index associés |
 
 ---
 

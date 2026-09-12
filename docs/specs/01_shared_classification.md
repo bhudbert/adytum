@@ -6,7 +6,7 @@ Fiche de référence du module partagé de classification et métadonnées (`int
 
 ## 1. Objectif Métier et Responsabilités
 
-Le module **Classification** fournit une infrastructure générique et transversale d'organisation, de catégorisation et de qualification de l'ensemble des entités du système Adytum (`tasks`, `projects`, `persons`, `knowledge_entries`, `documents`, `image_galleries`).
+Le module **Classification** fournit une infrastructure générique et transversale d'organisation, de catégorisation et de qualification de l'ensemble des entités du système Adytum (`tasks`, `projects`, `persons`, `organizations`, `knowledge`, `notes`, `documents`, `agenda`).
 
 ### Responsabilités principales :
 - **Typage générique (`metadata_types`)** : Qualification conceptuelle ou fonctionnelle orthogonale (ex. *Bug*, *Feature*, *Documentation*, *Projet Interne*).
@@ -26,11 +26,13 @@ CREATE TABLE IF NOT EXISTS metadata_types (
     id BIGSERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     description TEXT,
+    parent_id BIGINT REFERENCES metadata_types(id) ON DELETE CASCADE,
     applicable_entity_types TEXT NOT NULL, -- CSV: "tasks,projects,persons,knowledge_entries"
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_metadata_types_parent ON metadata_types(parent_id);
 CREATE INDEX IF NOT EXISTS idx_metadata_types_name ON metadata_types(name);
 ```
 
@@ -41,7 +43,7 @@ CREATE TABLE IF NOT EXISTS metadata_categories (
     id BIGSERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
     description TEXT,
-    parent_id BIGINT REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    parent_id BIGINT REFERENCES metadata_categories(id) ON DELETE CASCADE,
     applicable_entity_types TEXT NOT NULL, -- CSV: "tasks,projects,persons,knowledge_entries,documents"
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -136,6 +138,7 @@ type MetadataType struct {
     ID                    int64     `json:"id"`
     Name                  string    `json:"name"`
     Description           string    `json:"description"`
+    ParentID              *string   `json:"parent_id,omitempty"`
     ApplicableEntityTypes string    `json:"applicable_entity_types"`
     CreatedAt             time.Time `json:"created_at"`
     UpdatedAt             time.Time `json:"updated_at"`
@@ -145,7 +148,7 @@ type MetadataCategory struct {
     ID                    int64     `json:"id"`
     Name                  string    `json:"name"`
     Description           string    `json:"description"`
-    ParentID              *int64    `json:"parent_id,omitempty"`
+    ParentID              *string   `json:"parent_id,omitempty"`
     ApplicableEntityTypes string    `json:"applicable_entity_types"`
     CreatedAt             time.Time `json:"created_at"`
     UpdatedAt             time.Time `json:"updated_at"`
@@ -183,6 +186,8 @@ type FieldDefinitionRepository interface {
 type MetadataCategoryRepository interface {
     List(ctx context.Context) ([]MetadataCategory, error)
     ListForEntity(ctx context.Context, entityType string) ([]MetadataCategory, error)
+    ListByParent(ctx context.Context, parentID int64) ([]MetadataCategory, error)
+    ListChildren(ctx context.Context, parentID *string, entityType string) ([]MetadataCategory, error)
     Create(ctx context.Context, category MetadataCategory) (MetadataCategory, error)
     FindByID(ctx context.Context, id int64) (MetadataCategory, error)
     Update(ctx context.Context, category MetadataCategory) (MetadataCategory, error)
@@ -192,6 +197,7 @@ type MetadataCategoryRepository interface {
 type MetadataTypeRepository interface {
     List(ctx context.Context) ([]MetadataType, error)
     ListForEntity(ctx context.Context, entityType string) ([]MetadataType, error)
+    ListChildren(ctx context.Context, parentID *string, entityType string) ([]MetadataType, error)
     Create(ctx context.Context, t MetadataType) (MetadataType, error)
     FindByID(ctx context.Context, id int64) (MetadataType, error)
     Update(ctx context.Context, t MetadataType) (MetadataType, error)
@@ -224,12 +230,19 @@ type MetadataTagRepository interface {
 | `POST` | `/metadata/categories` | Redirect `303` | Création de la catégorie | Action formulaire modal |
 | `POST` | `/metadata/categories/{id}/update` | Redirect `303` | Mise à jour de la catégorie | Action formulaire modal |
 | `DELETE` | `/metadata/categories/{id}` | Fragment `metadata-category-list` | Suppression (si sans dépendances) | `d` avec confirmation |
+| `GET` | `/classification/categories/chain` | Fragment `classification-chain-select` | Composant déroulant en cascade (niveaux parents/enfants) | N/A (Web UI) |
+| `GET` | `/metadata/categories/eligible-parents` | Fragment `category-parent-select` | Sélection dynamique HTMX des catégories parentes éligibles selon types d'entités | N/A (Web UI) |
 | `GET` | `/metadata/categories/{id}/fields` | Fragment `category-fields-admin` | Panneau HTMX de gestion des champs dynamiques | `f` sur catégorie |
 | `POST` | `/metadata/categories/{id}/fields` | Fragment `category-fields-admin` | Ajout d'une définition d'attribut au gabarit | `a` dans vue champs |
 | `DELETE` | `/metadata/categories/{id}/fields/{fieldID}` | Fragment `category-fields-admin` | Suppression d'un attribut dynamique | `d` sur champ |
 | `POST` | `/metadata/categories/{id}/fields/reorder` | Fragment `category-fields-admin` | Réordonnancement interactif des attributs | `K` / `J` (monter/descendre) |
 | `GET` | `/metadata/types` | Page `home` (`metadata-types`) | Liste des types de classification | `[F4] -> Types` |
+| `GET` | `/metadata/types/new` | Page `home` (`metadata-types-new`) | Formulaire de création de type avec choix parent | `n` dans liste types |
+| `GET` | `/metadata/types/{id}/edit` | Page `home` (`metadata-types-edit`) | Formulaire d'édition de type avec choix parent | `e` dans liste types |
 | `POST` | `/metadata/types` | Redirect `303` | Création d'un type | `n` dans liste types |
+| `POST` | `/metadata/types/{id}/update` | Redirect `303` | Mise à jour d'un type | Action formulaire modal |
+| `GET` | `/metadata/types/eligible-parents` | Fragment `type-parent-select` | Sélection dynamique HTMX des types parents éligibles selon types d'entités | N/A (Web UI) |
+| `GET` | `/classification/types/chain` | Fragment `classification-chain-select` | Composant déroulant en cascade pour types | N/A (Web UI) |
 | `GET` | `/metadata/tags` | Page `home` (`metadata-tags`) | Référentiel des tags transversaux | `[F4] -> Tags` |
 | `POST` | `/metadata/tags` | Redirect `303` | Création d'un tag | `n` dans liste tags |
 
@@ -250,6 +263,18 @@ type MetadataTagRepository interface {
    - La suppression d'une catégorie parente place le `parent_id` des sous-catégories à `NULL` (`ON DELETE SET NULL`), empêchant les orphelins sans perte de données.
    - La suppression d'une catégorie entraîne la purge en cascade de ses définitions d'attributs (`ON DELETE CASCADE` sur `category_field_definitions`).
 
-4. **Filtrage par type d'entité** :
-   - Les champs `applicable_entity_types` doivent contenir une liste séparée par virgules parmi les valeurs autorisées (`task`, `project`, `person`, `knowledge_entry`, `document`).
-   - Le sélecteur d'interface n'affiche que les types, catégories et tags compatibles avec l'entité en cours d'édition.
+4. **Filtrage et cloisonnement par type d'entité** :
+   - Les formulaires d'administration des métadonnées (Types, Catégories, Tags) proposent 8 cases à cocher standardisées correspondant aux modules applicatifs : `tasks` (Tâches), `projects` (Projets), `persons` (Personnes), `organizations` (Organisations), `knowledge` (Connaissances), `notes` (Notes), `documents` (Documents), `agenda` (Agenda).
+   - Les valeurs cochées sont enregistrées sous forme de chaîne CSV dans `applicable_entity_types` (ex: `"tasks,knowledge,documents"`).
+   - Les requêtes `ListForEntity(ctx, entityType)` dans les repositories SQL (PostgreSQL et SQLite) appliquent un filtre `LIKE` avec normalisation des formes singulier / pluriel (`tasks`/`task`, `projects`/`project`, `persons`/`person`, `organizations`/`organization`/`org`, `knowledge`, `notes`/`note`, `documents`/`document`/`doc`, `agenda`), garantissant une rétrocompatibilité bidirectionnelle totale.
+   - Les modules consommateurs (ex: `knowledge`, `organization`, etc.) exploitent `ListForEntity(ctx, ...)` pour cloisonner l'arborescence des catégories, les types de document et les tags disponibles.
+
+5. **Compatibilité stricte des types d'entités pour les parents et prévention des cycles ($E_{enfant} \subseteq E_{parent}$)** :
+   - **Règle d'inclusion stricte** : Une entité parente (Catégorie ou Type) doit obligatoirement supporter au minimum l'intégralité des types d'entités applicables à l'élément enfant. Par exemple, une Catégorie ou un Type lié à `projects` ne peut avoir pour parent une entité liée uniquement à `knowledge`.
+   - **Normalisation singulier / pluriel** : La vérification s'appuie sur `AreEntityTypesCompatible(childTypes, parentTypes)` qui résout les alias (`task`/`tasks`, `project`/`projects`, `person`/`persons`, `organization`/`organizations`, `note`/`notes`, `document`/`documents`, `agenda`/`timeblock`).
+   - **Détection des cycles** : L'élément courant ainsi que tous ses descendants dans l'arborescence sont strictement exclus de la liste des parents éligibles via `ListEligibleParents(ctx, currentID, childEntityTypes)`.
+   - **Validation au niveau des mutations (Création & Modification)** : Les handlers backend `CreateMetadataCategory`, `UpdateMetadataCategory`, `CreateMetadataType`, `UpdateMetadataType` valident formellement l'éligibilité du `parent_id` soumis. Toute tentative d'associer un parent incompatible ou cyclique est rejetée avec une réponse HTTP `422 Unprocessable Entity`.
+   - **Interactivité dynamique HTMX** :
+     - Les formulaires d'ajout et d'édition intègrent un sélecteur `<select name="parent_id">`.
+     - Lorsque l'utilisateur coche ou décoche une case parmi les `applicable_entity_types`, un trigger HTMX déclenche immédiatement un appel `GET /metadata/categories/eligible-parents` (ou `/metadata/types/eligible-parents`) avec `hx-include="closest form"` et `hx-target="#parent-category-select-container"` (ou `#parent-type-select-container`) pour actualiser en direct les options de parents éligibles sans rechargement de page.
+   - **Rendu visuel dans les listes** : Les vues tabulaires (`/metadata/categories` et `/metadata/types`) affichent pour chaque élément possédant un parent un badge visuel distinctif : `↳ {ParentName}`.

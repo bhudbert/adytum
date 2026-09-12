@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"adytum/internal/core/knowledge/domain"
@@ -20,49 +21,61 @@ func NewKnowledgeEntryRepository(db *sql.DB) *KnowledgeEntryRepository {
 
 func (r *KnowledgeEntryRepository) Create(ctx context.Context, entry *domain.KnowledgeEntry) error {
 	if err := entry.Validate(); err != nil {
-		return fmt.Errorf("repo knowledge create: validation: %w", err)
+		return fmt.Errorf("knowledge entry validate: %w", err)
 	}
 
-	query := `
-		INSERT INTO knowledge_entries (title, category_id, type_id, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at)
-		VALUES ($1, NULLIF($2, 0), NULLIF($3, 0), NULLIF($4, ''), $5, $6, $7, $8, NOW(), NOW())
-		RETURNING id, created_at, updated_at
+	const query = `
+	INSERT INTO knowledge_entries (
+		id, category_id, type_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at
+	) VALUES (
+		$1, NULLIF($2, 0), $3, $4, $5, NULLIF($6, ''), $7, $8, $9, $10, NOW(), NOW()
+	)
+	RETURNING created_at, updated_at;
 	`
 	err := r.db.QueryRowContext(ctx, query,
-		entry.Title,
+		entry.ID,
 		entry.CategoryID,
 		entry.TypeID,
+		string(entry.Status),
+		entry.Title,
 		entry.Slug,
 		entry.Summary,
 		entry.ContentMarkdown,
 		string(entry.EntryType),
 		entry.IsPublished,
-	).Scan(&entry.ID, &entry.CreatedAt, &entry.UpdatedAt)
+	).Scan(&entry.CreatedAt, &entry.UpdatedAt)
 
 	if err != nil {
-		return fmt.Errorf("repo knowledge create: %w", err)
+		return fmt.Errorf("knowledge entry create postgres: %w", err)
 	}
+
+	if len(entry.TagIDs) > 0 {
+		if err := r.SetEntryTags(ctx, entry.ID, entry.TagIDs); err != nil {
+			return fmt.Errorf("knowledge entry set tags on create postgres: %w", err)
+		}
+	}
+
 	return nil
 }
 
-func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id int64) (*domain.KnowledgeEntry, error) {
-	query := `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, false), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.id = $1
+func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id string) (*domain.KnowledgeEntry, error) {
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.id = $1 AND e.deleted_at IS NULL;
 	`
 	entry := &domain.KnowledgeEntry{}
-	var entryType string
+	var entryType, statusStr string
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&entry.ID,
-		&entry.Title,
 		&entry.CategoryID,
 		&entry.TypeID,
+		&statusStr,
+		&entry.Title,
 		&entry.Slug,
 		&entry.Summary,
 		&entry.ContentMarkdown,
@@ -70,37 +83,46 @@ func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id int64) (*doma
 		&entry.IsPublished,
 		&entry.CreatedAt,
 		&entry.UpdatedAt,
+		&entry.DeletedAt,
 		&entry.CategoryName,
 		&entry.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("repo knowledge get: not found: %w", sql.ErrNoRows)
+			return nil, domain.ErrNotFound
 		}
-		return nil, fmt.Errorf("repo knowledge get: %w", err)
+		return nil, fmt.Errorf("knowledge entry get by id postgres: %w", err)
 	}
 	entry.EntryType = domain.EntryType(entryType)
+	entry.Status = domain.EntryStatus(statusStr)
+
+	tagIDs, tagNames, err := r.GetEntryTags(ctx, entry.ID)
+	if err == nil {
+		entry.TagIDs = tagIDs
+		entry.TagNames = tagNames
+	}
+
 	return entry, nil
 }
 
 func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (*domain.KnowledgeEntry, error) {
-	query := `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, false), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.slug = $1
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.slug = $1 AND e.deleted_at IS NULL;
 	`
 	entry := &domain.KnowledgeEntry{}
-	var entryType string
-	err := r.db.QueryRowContext(ctx, query, strings.TrimSpace(slug)).Scan(
+	var entryType, statusStr string
+	err := r.db.QueryRowContext(ctx, query, slug).Scan(
 		&entry.ID,
-		&entry.Title,
 		&entry.CategoryID,
 		&entry.TypeID,
+		&statusStr,
+		&entry.Title,
 		&entry.Slug,
 		&entry.Summary,
 		&entry.ContentMarkdown,
@@ -108,132 +130,53 @@ func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (
 		&entry.IsPublished,
 		&entry.CreatedAt,
 		&entry.UpdatedAt,
+		&entry.DeletedAt,
 		&entry.CategoryName,
 		&entry.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("repo knowledge get by slug: not found: %w", sql.ErrNoRows)
+			return nil, domain.ErrNotFound
 		}
-		return nil, fmt.Errorf("repo knowledge get by slug: %w", err)
+		return nil, fmt.Errorf("knowledge entry get by slug postgres: %w", err)
 	}
 	entry.EntryType = domain.EntryType(entryType)
+	entry.Status = domain.EntryStatus(statusStr)
+
+	tagIDs, tagNames, err := r.GetEntryTags(ctx, entry.ID)
+	if err == nil {
+		entry.TagIDs = tagIDs
+		entry.TagNames = tagNames
+	}
+
 	return entry, nil
-}
-
-func (r *KnowledgeEntryRepository) List(ctx context.Context) ([]domain.KnowledgeEntry, error) {
-	query := `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, false), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		ORDER BY e.updated_at DESC, e.id DESC
-	`
-	return r.queryList(ctx, query)
-}
-
-func (r *KnowledgeEntryRepository) ListByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
-	query := `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, false), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.category_id = $1
-		ORDER BY e.updated_at DESC, e.id DESC
-	`
-	return r.queryList(ctx, query, categoryID)
-}
-
-func (r *KnowledgeEntryRepository) ListByType(ctx context.Context, entryType domain.EntryType) ([]domain.KnowledgeEntry, error) {
-	query := `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, false), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.entry_type = $1
-		ORDER BY e.updated_at DESC, e.id DESC
-	`
-	return r.queryList(ctx, query, string(entryType))
-}
-
-func (r *KnowledgeEntryRepository) ListPublished(ctx context.Context) ([]domain.KnowledgeEntry, error) {
-	query := `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, false), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.is_published = TRUE
-		ORDER BY e.updated_at DESC, e.id DESC
-	`
-	return r.queryList(ctx, query)
-}
-
-func (r *KnowledgeEntryRepository) queryList(ctx context.Context, query string, args ...any) ([]domain.KnowledgeEntry, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("repo knowledge query list: %w", err)
-	}
-	defer rows.Close()
-
-	var entries []domain.KnowledgeEntry
-	for rows.Next() {
-		var entry domain.KnowledgeEntry
-		var entryType string
-		if err := rows.Scan(
-			&entry.ID,
-			&entry.Title,
-			&entry.CategoryID,
-			&entry.TypeID,
-			&entry.Slug,
-			&entry.Summary,
-			&entry.ContentMarkdown,
-			&entryType,
-			&entry.IsPublished,
-			&entry.CreatedAt,
-			&entry.UpdatedAt,
-			&entry.CategoryName,
-			&entry.TypeName,
-		); err != nil {
-			return nil, fmt.Errorf("repo knowledge list scan: %w", err)
-		}
-		entry.EntryType = domain.EntryType(entryType)
-		entries = append(entries, entry)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("repo knowledge list rows: %w", err)
-	}
-	return entries, nil
 }
 
 func (r *KnowledgeEntryRepository) Update(ctx context.Context, entry *domain.KnowledgeEntry) error {
 	if err := entry.Validate(); err != nil {
-		return fmt.Errorf("repo knowledge update: validation: %w", err)
+		return fmt.Errorf("knowledge entry validate: %w", err)
 	}
 
-	query := `
-		UPDATE knowledge_entries
-		SET title = $1, category_id = NULLIF($2, 0), type_id = NULLIF($3, 0), slug = NULLIF($4, ''),
-		    summary = $5, content_markdown = $6, entry_type = $7, is_published = $8,
-		    updated_at = NOW()
-		WHERE id = $9
-		RETURNING updated_at
+	const query = `
+	UPDATE knowledge_entries
+	SET category_id = NULLIF($1, 0),
+	    type_id = $2,
+	    status = $3,
+	    title = $4,
+	    slug = NULLIF($5, ''),
+	    summary = $6,
+	    content_markdown = $7,
+	    entry_type = $8,
+	    is_published = $9,
+	    updated_at = NOW()
+	WHERE id = $10 AND deleted_at IS NULL
+	RETURNING updated_at;
 	`
 	err := r.db.QueryRowContext(ctx, query,
-		entry.Title,
 		entry.CategoryID,
 		entry.TypeID,
+		string(entry.Status),
+		entry.Title,
 		entry.Slug,
 		entry.Summary,
 		entry.ContentMarkdown,
@@ -244,25 +187,243 @@ func (r *KnowledgeEntryRepository) Update(ctx context.Context, entry *domain.Kno
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("repo knowledge update: not found: %w", sql.ErrNoRows)
+			return domain.ErrNotFound
 		}
-		return fmt.Errorf("repo knowledge update: %w", err)
+		return fmt.Errorf("knowledge entry update postgres: %w", err)
+	}
+
+	if entry.TagIDs != nil {
+		if err := r.SetEntryTags(ctx, entry.ID, entry.TagIDs); err != nil {
+			return fmt.Errorf("knowledge entry set tags on update postgres: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (r *KnowledgeEntryRepository) Delete(ctx context.Context, id string) error {
+	const query = `
+	UPDATE knowledge_entries
+	SET deleted_at = NOW(), updated_at = NOW()
+	WHERE id = $1 AND deleted_at IS NULL;
+	`
+	res, err := r.db.ExecContext(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("knowledge entry delete postgres: %w", err)
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("knowledge entry delete rows affected: %w", err)
+	}
+	if rows == 0 {
+		return domain.ErrNotFound
 	}
 	return nil
 }
 
-func (r *KnowledgeEntryRepository) Delete(ctx context.Context, id int64) error {
-	query := `DELETE FROM knowledge_entries WHERE id = $1`
-	res, err := r.db.ExecContext(ctx, query, id)
+func (r *KnowledgeEntryRepository) ListBooksByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.category_id = $1 AND e.entry_type = 'BOOK' AND e.deleted_at IS NULL
+	ORDER BY e.title ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query, categoryID)
 	if err != nil {
-		return fmt.Errorf("repo knowledge delete: %w", err)
+		return nil, fmt.Errorf("knowledge entry list books by category postgres: %w", err)
 	}
-	rows, err := res.RowsAffected()
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) ListAllBooks(ctx context.Context) ([]domain.KnowledgeEntry, error) {
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.entry_type = 'BOOK' AND e.deleted_at IS NULL
+	ORDER BY COALESCE(c.name, ''), e.title ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query)
 	if err != nil {
-		return fmt.Errorf("repo knowledge delete rows: %w", err)
+		return nil, fmt.Errorf("knowledge entry list all books postgres: %w", err)
 	}
-	if rows == 0 {
-		return fmt.Errorf("repo knowledge delete: not found: %w", sql.ErrNoRows)
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) ListAll(ctx context.Context) ([]domain.KnowledgeEntry, error) {
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.deleted_at IS NULL
+	ORDER BY e.title ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge entry list all postgres: %w", err)
 	}
-	return nil
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) ListFiltered(ctx context.Context, filter domain.EntryFilter) ([]domain.KnowledgeEntry, error) {
+	var conditions []string
+	var args []any
+	argIdx := 1
+
+	conditions = append(conditions, "e.deleted_at IS NULL")
+
+	if filter.CategoryID != nil && *filter.CategoryID > 0 {
+		conditions = append(conditions, "e.category_id = $"+strconv.Itoa(argIdx))
+		args = append(args, *filter.CategoryID)
+		argIdx++
+	}
+
+	if filter.TypeID != nil && *filter.TypeID > 0 {
+		conditions = append(conditions, "e.type_id = $"+strconv.Itoa(argIdx))
+		args = append(args, *filter.TypeID)
+		argIdx++
+	}
+
+	if filter.Status != nil && *filter.Status != "" {
+		conditions = append(conditions, "e.status = $"+strconv.Itoa(argIdx))
+		args = append(args, string(*filter.Status))
+		argIdx++
+	}
+
+	if filter.EntryType != nil && *filter.EntryType != "" {
+		conditions = append(conditions, "e.entry_type = $"+strconv.Itoa(argIdx))
+		args = append(args, string(*filter.EntryType))
+		argIdx++
+	}
+
+	if filter.TagID != nil && *filter.TagID > 0 {
+		conditions = append(conditions, "EXISTS (SELECT 1 FROM knowledge_entry_tags ket WHERE ket.entry_id = e.id AND ket.tag_id = $"+strconv.Itoa(argIdx)+")")
+		args = append(args, *filter.TagID)
+		argIdx++
+	}
+
+	query := `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE ` + strings.Join(conditions, " AND ") + `
+	ORDER BY e.title ASC;
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge entry list filtered postgres: %w", err)
+	}
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) GetEntryTags(ctx context.Context, entryID string) ([]int64, []string, error) {
+	const query = `
+	SELECT t.id, t.name
+	FROM knowledge_entry_tags ket
+	INNER JOIN metadata_tags t ON t.id = ket.tag_id
+	WHERE ket.entry_id = $1
+	ORDER BY t.name ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query, entryID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("get entry tags postgres: %w", err)
+	}
+	defer rows.Close()
+
+	var tagIDs []int64
+	var tagNames []string
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, nil, err
+		}
+		tagIDs = append(tagIDs, id)
+		tagNames = append(tagNames, name)
+	}
+	return tagIDs, tagNames, rows.Err()
+}
+
+func (r *KnowledgeEntryRepository) SetEntryTags(ctx context.Context, entryID string, tagIDs []int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("set entry tags begin tx postgres: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM knowledge_entry_tags WHERE entry_id = $1`, entryID); err != nil {
+		return fmt.Errorf("delete old entry tags postgres: %w", err)
+	}
+
+	if len(tagIDs) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT INTO knowledge_entry_tags (entry_id, tag_id, created_at) VALUES ($1, $2, NOW()) ON CONFLICT DO NOTHING`)
+		if err != nil {
+			return fmt.Errorf("prepare insert entry tags postgres: %w", err)
+		}
+		defer stmt.Close()
+
+		for _, tagID := range tagIDs {
+			if tagID <= 0 {
+				continue
+			}
+			if _, err := stmt.ExecContext(ctx, entryID, tagID); err != nil {
+				return fmt.Errorf("insert entry tag postgres (entry %s, tag %d): %w", entryID, tagID, err)
+			}
+		}
+	}
+
+	return tx.Commit()
+}
+
+func (r *KnowledgeEntryRepository) scanEntries(rows *sql.Rows) ([]domain.KnowledgeEntry, error) {
+	items := make([]domain.KnowledgeEntry, 0)
+	for rows.Next() {
+		var entry domain.KnowledgeEntry
+		var entryType, statusStr string
+		if err := rows.Scan(
+			&entry.ID,
+			&entry.CategoryID,
+			&entry.TypeID,
+			&statusStr,
+			&entry.Title,
+			&entry.Slug,
+			&entry.Summary,
+			&entry.ContentMarkdown,
+			&entryType,
+			&entry.IsPublished,
+			&entry.CreatedAt,
+			&entry.UpdatedAt,
+			&entry.DeletedAt,
+			&entry.CategoryName,
+			&entry.TypeName,
+		); err != nil {
+			return nil, fmt.Errorf("scan knowledge entry postgres: %w", err)
+		}
+		entry.EntryType = domain.EntryType(entryType)
+		entry.Status = domain.EntryStatus(statusStr)
+		items = append(items, entry)
+	}
+	return items, rows.Err()
 }

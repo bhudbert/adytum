@@ -24,6 +24,11 @@ import (
 	documentssqlite "adytum/internal/core/documents/adapters/out/sqlite"
 	documentsapp "adytum/internal/core/documents/application"
 	documentsdomain "adytum/internal/core/documents/domain"
+	notesweb "adytum/internal/core/notes/adapters/in/web"
+	notespostgres "adytum/internal/core/notes/adapters/out/postgres"
+	notessqlite "adytum/internal/core/notes/adapters/out/sqlite"
+	notesapp "adytum/internal/core/notes/application"
+	notesdomain "adytum/internal/core/notes/domain"
 	knowledgeweb "adytum/internal/core/knowledge/adapters/in/web"
 	knowledgepostgres "adytum/internal/core/knowledge/adapters/out/postgres"
 	knowledgesqlite "adytum/internal/core/knowledge/adapters/out/sqlite"
@@ -94,13 +99,15 @@ func Run() error {
 	var metadataTagRepo classificationdomain.MetadataTagRepository
 	var categoryFieldRepo classificationdomain.FieldDefinitionRepository
 	var timeBlockRepo agendadomain.TimeBlockRepository
+	var noteEntryRepo notesdomain.KnowledgeEntryRepository
+	var noteFieldDefRepo notesdomain.CategoryFieldDefinitionRepository
+	var notePropertyRepo notesdomain.EntryPropertyValueRepository
+	var noteLinkRepo notesdomain.KnowledgeLinkRepository
+	var noteCourseRepo notesdomain.CourseRepository
+	var revisionSubjectRepo notesdomain.RevisionSubjectRepository
+	var revisionCardRepo notesdomain.RevisionCardRepository
 	var knowledgeEntryRepo knowledgedomain.KnowledgeEntryRepository
-	var knowledgeFieldDefRepo knowledgedomain.CategoryFieldDefinitionRepository
-	var knowledgePropertyRepo knowledgedomain.EntryPropertyValueRepository
-	var knowledgeLinkRepo knowledgedomain.KnowledgeLinkRepository
-	var knowledgeCourseRepo knowledgedomain.CourseRepository
-	var revisionSubjectRepo knowledgedomain.RevisionSubjectRepository
-	var revisionCardRepo knowledgedomain.RevisionCardRepository
+	var knowledgeHierarchyRepo knowledgedomain.KnowledgeHierarchyRepository
 	var shoppingRepo practicaldomain.ShoppingRepository
 	var documentRepo documentsdomain.DocumentRepository
 	var audioRepo documentsdomain.AudioRepository
@@ -135,13 +142,15 @@ func Run() error {
 		metadataTagRepo = classificationpostgres.NewMetadataTagRepository(db)
 		categoryFieldRepo = classificationpostgres.NewCategoryFieldRepository(db)
 		timeBlockRepo = agendapostgres.NewTimeBlockRepository(db)
+		noteEntryRepo = notespostgres.NewKnowledgeEntryRepository(db)
+		noteFieldDefRepo = notespostgres.NewCategoryFieldDefinitionRepository(db)
+		notePropertyRepo = notespostgres.NewEntryPropertyValueRepository(db)
+		noteLinkRepo = notespostgres.NewKnowledgeLinkRepository(db)
+		noteCourseRepo = notespostgres.NewCourseRepository(db)
+		revisionSubjectRepo = notespostgres.NewRevisionSubjectRepository(db)
+		revisionCardRepo = notespostgres.NewRevisionCardRepository(db)
 		knowledgeEntryRepo = knowledgepostgres.NewKnowledgeEntryRepository(db)
-		knowledgeFieldDefRepo = knowledgepostgres.NewCategoryFieldDefinitionRepository(db)
-		knowledgePropertyRepo = knowledgepostgres.NewEntryPropertyValueRepository(db)
-		knowledgeLinkRepo = knowledgepostgres.NewKnowledgeLinkRepository(db)
-		knowledgeCourseRepo = knowledgepostgres.NewCourseRepository(db)
-		revisionSubjectRepo = knowledgepostgres.NewRevisionSubjectRepository(db)
-		revisionCardRepo = knowledgepostgres.NewRevisionCardRepository(db)
+		knowledgeHierarchyRepo = knowledgepostgres.NewKnowledgeHierarchyRepository(db)
 		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
 		documentRepo = documentspostgres.NewDocumentRepository(db)
 		audioRepo = documentspostgres.NewAudioRepository(db)
@@ -178,13 +187,15 @@ func Run() error {
 		metadataTagRepo = classificationsqlite.NewMetadataTagRepository(db)
 		categoryFieldRepo = classificationsqlite.NewCategoryFieldRepository(db)
 		timeBlockRepo = agendasqlite.NewTimeBlockRepository(db)
+		noteEntryRepo = notessqlite.NewKnowledgeEntryRepository(db)
+		noteFieldDefRepo = notessqlite.NewCategoryFieldDefinitionRepository(db)
+		notePropertyRepo = notessqlite.NewEntryPropertyValueRepository(db)
+		noteLinkRepo = notessqlite.NewKnowledgeLinkRepository(db)
+		noteCourseRepo = notessqlite.NewCourseRepository(db)
+		revisionSubjectRepo = notessqlite.NewRevisionSubjectRepository(db)
+		revisionCardRepo = notessqlite.NewRevisionCardRepository(db)
 		knowledgeEntryRepo = knowledgesqlite.NewKnowledgeEntryRepository(db)
-		knowledgeFieldDefRepo = knowledgesqlite.NewCategoryFieldDefinitionRepository(db)
-		knowledgePropertyRepo = knowledgesqlite.NewEntryPropertyValueRepository(db)
-		knowledgeLinkRepo = knowledgesqlite.NewKnowledgeLinkRepository(db)
-		knowledgeCourseRepo = knowledgesqlite.NewCourseRepository(db)
-		revisionSubjectRepo = knowledgesqlite.NewRevisionSubjectRepository(db)
-		revisionCardRepo = knowledgesqlite.NewRevisionCardRepository(db)
+		knowledgeHierarchyRepo = knowledgesqlite.NewKnowledgeHierarchyRepository(db)
 		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
 		documentRepo = documentssqlite.NewDocumentRepository(db)
 		audioRepo = documentssqlite.NewAudioRepository(db)
@@ -212,8 +223,9 @@ func Run() error {
 	metadataTagService := classificationapp.NewMetadataTagService(metadataTagRepo)
 	categoryFieldService := classificationapp.NewCategoryFieldService(categoryFieldRepo)
 	timeBlockService := agendaapp.NewTimeBlockService(timeBlockRepo)
-	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeFieldDefRepo, knowledgePropertyRepo, knowledgeLinkRepo, knowledgeCourseRepo)
-	revisionService := knowledgeapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
+	notesService := notesapp.NewKnowledgeService(noteEntryRepo, noteFieldDefRepo, notePropertyRepo, noteLinkRepo, noteCourseRepo)
+	revisionService := notesapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
+	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeHierarchyRepo)
 	shoppingService := practicalapp.NewShoppingService(shoppingRepo)
 	documentResizer := documentsdomain.NewDefaultImageResizer()
 	documentService := documentsapp.NewDocumentService(documentRepo, documentResizer, "./data/uploads")
@@ -289,8 +301,9 @@ func Run() error {
 		metadataTagService,
 		categoryFieldService,
 		timeBlockService,
-		knowledgeService,
+		notesService,
 		revisionService,
+		knowledgeService,
 		shoppingService,
 		syncService,
 		documentService,
@@ -344,8 +357,9 @@ func buildMux(
 	metadataTagService *classificationapp.MetadataTagService,
 	categoryFieldService *classificationapp.CategoryFieldService,
 	timeBlockService *agendaapp.TimeBlockService,
+	notesService *notesapp.KnowledgeService,
+	revisionService *notesapp.RevisionService,
 	knowledgeService *knowledgeapp.KnowledgeService,
-	revisionService *knowledgeapp.RevisionService,
 	shoppingService *practicalapp.ShoppingService,
 	syncService *syncapp.SyncService,
 	documentService *documentsapp.DocumentService,
@@ -357,13 +371,14 @@ func buildMux(
 	contactsHandler := contactsweb.NewHandler(personService, identityOrgService, renderer)
 	identityOrgHandler := identityweb.NewOrganizationHandler(identityOrgService, renderer)
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
-	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, audioService, renderer)
-	revisionHandler := knowledgeweb.NewRevisionHandler(revisionService, renderer)
+	notesHandler := notesweb.NewHandler(notesService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, audioService, renderer)
+	revisionHandler := notesweb.NewRevisionHandler(revisionService, renderer)
+	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataCategoryService, metadataTypeService, metadataTagService, renderer)
 	shoppingHandler := practicalweb.NewShoppingHandler(shoppingService, renderer)
 	documentHandler := documentsweb.NewDocumentHandler(documentService, audioService, metadataCategoryService, personService, renderer)
 	syncAPIHandler := syncapi.NewAPIHandler(syncService)
 	syncWebHandler := syncweb.NewHandler(syncService, renderer)
-	musicDemoHandler := knowledgeweb.NewMusicDemoHandler(renderer)
+	musicDemoHandler := notesweb.NewMusicDemoHandler(renderer)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", agendaHandler.DashboardPage)
@@ -418,15 +433,54 @@ func buildMux(
 	mux.HandleFunc("DELETE /projects/{id}", projectsHandler.DeleteProject)
 	mux.HandleFunc("GET /projects/{id}", projectsHandler.ProjectDetailPage)
 	mux.HandleFunc("GET /projects/{id}/tasks", projectsHandler.ProjectTasksPage)
-	mux.HandleFunc("GET /knowledge", knowledgeHandler.KnowledgePage)
-	mux.HandleFunc("GET /knowledge/new", knowledgeHandler.KnowledgeNewPage)
-	mux.HandleFunc("GET /knowledge/fields-template", knowledgeHandler.FieldsTemplate)
-	mux.HandleFunc("POST /knowledge/preview-markdown", knowledgeHandler.PreviewMarkdown)
-	mux.HandleFunc("GET /knowledge/courses/{id}/toc", knowledgeHandler.CourseTOCPage)
-	mux.HandleFunc("POST /knowledge/courses/{id}/chapters", knowledgeHandler.AddCourseChapter)
-	mux.HandleFunc("DELETE /knowledge/courses/{id}/chapters/{chapterID}", knowledgeHandler.RemoveCourseChapter)
-	mux.HandleFunc("GET /knowledge/courses/{id}/read", knowledgeHandler.CourseReaderPage)
-	mux.HandleFunc("GET /knowledge/courses/{id}/read/{chapterID}", knowledgeHandler.CourseReaderPage)
+	// Routes Notes (fiches simples, formulaires dynamiques, parcours pédagogiques)
+	mux.HandleFunc("GET /notes", notesHandler.KnowledgePage)
+	mux.HandleFunc("GET /notes/new", notesHandler.KnowledgeNewPage)
+	mux.HandleFunc("GET /notes/fields-template", notesHandler.FieldsTemplate)
+	mux.HandleFunc("POST /notes/preview-markdown", notesHandler.PreviewMarkdown)
+	mux.HandleFunc("GET /notes/courses/{id}/toc", notesHandler.CourseTOCPage)
+	mux.HandleFunc("POST /notes/courses/{id}/chapters", notesHandler.AddCourseChapter)
+	mux.HandleFunc("DELETE /notes/courses/{id}/chapters/{chapterID}", notesHandler.RemoveCourseChapter)
+	mux.HandleFunc("GET /notes/courses/{id}/read", notesHandler.CourseReaderPage)
+	mux.HandleFunc("GET /notes/courses/{id}/read/{chapterID}", notesHandler.CourseReaderPage)
+	mux.HandleFunc("GET /notes/revisions", revisionHandler.Hub)
+	mux.HandleFunc("GET /notes/revisions/subjects/new", revisionHandler.NewSubjectForm)
+	mux.HandleFunc("POST /notes/revisions/subjects", revisionHandler.CreateSubject)
+	mux.HandleFunc("GET /notes/revisions/subjects/{id}/edit", revisionHandler.EditSubjectForm)
+	mux.HandleFunc("POST /notes/revisions/subjects/{id}/update", revisionHandler.UpdateSubject)
+	mux.HandleFunc("DELETE /notes/revisions/subjects/{id}", revisionHandler.DeleteSubject)
+	mux.HandleFunc("GET /notes/revisions/subjects/{id}/cards", revisionHandler.ManageCards)
+	mux.HandleFunc("POST /notes/revisions/subjects/{id}/cards", revisionHandler.CreateCard)
+	mux.HandleFunc("GET /notes/revisions/cards/{id}/edit", revisionHandler.EditCardForm)
+	mux.HandleFunc("POST /notes/revisions/cards/{id}/update", revisionHandler.UpdateCard)
+	mux.HandleFunc("DELETE /notes/revisions/cards/{id}", revisionHandler.DeleteCard)
+	mux.HandleFunc("GET /notes/revisions/play", revisionHandler.Play)
+	mux.HandleFunc("GET /notes/revisions/step", revisionHandler.Step)
+	mux.HandleFunc("GET /notes/{id}", notesHandler.KnowledgeDetailPage)
+	mux.HandleFunc("GET /notes/{id}/edit", notesHandler.KnowledgeEditPage)
+	mux.HandleFunc("POST /notes", notesHandler.CreateKnowledgeEntry)
+	mux.HandleFunc("POST /notes/{id}/update", notesHandler.UpdateKnowledgeEntry)
+	mux.HandleFunc("PUT /notes/{id}", notesHandler.UpdateKnowledgeEntry)
+	mux.HandleFunc("DELETE /notes/{id}", notesHandler.DeleteKnowledgeEntry)
+	mux.HandleFunc("POST /notes/{id}/delete", notesHandler.DeleteKnowledgeEntry)
+	mux.HandleFunc("POST /notes/{id}/properties", notesHandler.AddProperty)
+	mux.HandleFunc("DELETE /notes/{id}/properties/{propID}", notesHandler.DeleteProperty)
+	mux.HandleFunc("POST /notes/{id}/links", notesHandler.AddLink)
+	mux.HandleFunc("DELETE /notes/{id}/links/{linkID}", notesHandler.DeleteLink)
+	mux.HandleFunc("POST /notes/{id}/audio", documentHandler.AttachAudioToKnowledge)
+	mux.HandleFunc("DELETE /notes/{id}/audio/{attachment_id}", documentHandler.DeleteKnowledgeAudioAttachment)
+	mux.HandleFunc("POST /notes/{id}/audio/{attachment_id}/delete", documentHandler.DeleteKnowledgeAudioAttachment)
+
+	// Aliases rétrocompatibles pour /knowledge
+	mux.HandleFunc("GET /knowledge", notesHandler.KnowledgePage)
+	mux.HandleFunc("GET /knowledge/new", notesHandler.KnowledgeNewPage)
+	mux.HandleFunc("GET /knowledge/fields-template", notesHandler.FieldsTemplate)
+	mux.HandleFunc("POST /knowledge/preview-markdown", notesHandler.PreviewMarkdown)
+	mux.HandleFunc("GET /knowledge/courses/{id}/toc", notesHandler.CourseTOCPage)
+	mux.HandleFunc("POST /knowledge/courses/{id}/chapters", notesHandler.AddCourseChapter)
+	mux.HandleFunc("DELETE /knowledge/courses/{id}/chapters/{chapterID}", notesHandler.RemoveCourseChapter)
+	mux.HandleFunc("GET /knowledge/courses/{id}/read", notesHandler.CourseReaderPage)
+	mux.HandleFunc("GET /knowledge/courses/{id}/read/{chapterID}", notesHandler.CourseReaderPage)
 	mux.HandleFunc("GET /knowledge/revisions", revisionHandler.Hub)
 	mux.HandleFunc("GET /knowledge/revisions/subjects/new", revisionHandler.NewSubjectForm)
 	mux.HandleFunc("POST /knowledge/revisions/subjects", revisionHandler.CreateSubject)
@@ -440,18 +494,33 @@ func buildMux(
 	mux.HandleFunc("DELETE /knowledge/revisions/cards/{id}", revisionHandler.DeleteCard)
 	mux.HandleFunc("GET /knowledge/revisions/play", revisionHandler.Play)
 	mux.HandleFunc("GET /knowledge/revisions/step", revisionHandler.Step)
-	mux.HandleFunc("GET /knowledge/{id}", knowledgeHandler.KnowledgeDetailPage)
-	mux.HandleFunc("GET /knowledge/{id}/edit", knowledgeHandler.KnowledgeEditPage)
-	mux.HandleFunc("POST /knowledge", knowledgeHandler.CreateKnowledgeEntry)
-	mux.HandleFunc("POST /knowledge/{id}/update", knowledgeHandler.UpdateKnowledgeEntry)
-	mux.HandleFunc("PUT /knowledge/{id}", knowledgeHandler.UpdateKnowledgeEntry)
-	mux.HandleFunc("DELETE /knowledge/{id}", knowledgeHandler.DeleteKnowledgeEntry)
-	mux.HandleFunc("POST /knowledge/{id}/properties", knowledgeHandler.AddProperty)
-	mux.HandleFunc("DELETE /knowledge/{id}/properties/{propID}", knowledgeHandler.DeleteProperty)
-	mux.HandleFunc("POST /knowledge/{id}/links", knowledgeHandler.AddLink)
-	mux.HandleFunc("DELETE /knowledge/{id}/links/{linkID}", knowledgeHandler.DeleteLink)
-	mux.HandleFunc("POST /metadata/categories/{id}/fields", knowledgeHandler.CreateCategoryField)
-	mux.HandleFunc("DELETE /metadata/categories/{id}/fields/{fieldID}", knowledgeHandler.DeleteCategoryField)
+	mux.HandleFunc("GET /knowledge/{id}", notesHandler.KnowledgeDetailPage)
+	mux.HandleFunc("GET /knowledge/{id}/edit", notesHandler.KnowledgeEditPage)
+	mux.HandleFunc("POST /knowledge", notesHandler.CreateKnowledgeEntry)
+	mux.HandleFunc("POST /knowledge/{id}/update", notesHandler.UpdateKnowledgeEntry)
+	mux.HandleFunc("PUT /knowledge/{id}", notesHandler.UpdateKnowledgeEntry)
+	mux.HandleFunc("DELETE /knowledge/{id}", notesHandler.DeleteKnowledgeEntry)
+	mux.HandleFunc("POST /knowledge/{id}/delete", notesHandler.DeleteKnowledgeEntry)
+	mux.HandleFunc("POST /knowledge/{id}/properties", notesHandler.AddProperty)
+	mux.HandleFunc("DELETE /knowledge/{id}/properties/{propID}", notesHandler.DeleteProperty)
+	mux.HandleFunc("POST /knowledge/{id}/links", notesHandler.AddLink)
+	mux.HandleFunc("DELETE /knowledge/{id}/links/{linkID}", notesHandler.DeleteLink)
+
+	// Nouveau module Connaissances Structurées (Manuels, chapitres et pages hiérarchiques)
+	mux.HandleFunc("GET /knowledge/sidebar", knowledgeHandler.Sidebar)
+	mux.HandleFunc("GET /knowledge/books/{bookID}/read", knowledgeHandler.ReaderPage)
+	mux.HandleFunc("GET /knowledge/books/{bookID}/read/{pageID}", knowledgeHandler.ReaderPage)
+	mux.HandleFunc("GET /knowledge/books/{bookID}/toc", knowledgeHandler.TOCPage)
+	mux.HandleFunc("POST /knowledge/books/{bookID}/reorder", knowledgeHandler.Reorder)
+	mux.HandleFunc("POST /knowledge/books", knowledgeHandler.CreateBook)
+	mux.HandleFunc("POST /knowledge/books/{bookID}/chapters", knowledgeHandler.CreateChapter)
+	mux.HandleFunc("POST /knowledge/chapters/{parentID}/pages", knowledgeHandler.CreatePage)
+	mux.HandleFunc("GET /knowledge/pages/{id}/edit", knowledgeHandler.EditPageForm)
+	mux.HandleFunc("POST /knowledge/pages/{id}/update", knowledgeHandler.UpdatePage)
+	mux.HandleFunc("DELETE /knowledge/entries/{id}", knowledgeHandler.DeleteEntry)
+	mux.HandleFunc("POST /knowledge/entries/{id}/delete", knowledgeHandler.DeleteEntry)
+	mux.HandleFunc("POST /metadata/categories/{id}/fields", notesHandler.CreateCategoryField)
+	mux.HandleFunc("DELETE /metadata/categories/{id}/fields/{fieldID}", notesHandler.DeleteCategoryField)
 	mux.HandleFunc("GET /metadata/types", classificationHandler.MetadataTypesPage)
 	mux.HandleFunc("GET /metadata/types/new", classificationHandler.MetadataTypeNewPage)
 	mux.HandleFunc("GET /metadata/types/{id}/edit", classificationHandler.MetadataTypeEditPage)
@@ -479,6 +548,12 @@ func buildMux(
 	mux.HandleFunc("POST /metadata/tags/{id}/update", classificationHandler.UpdateMetadataTag)
 	mux.HandleFunc("PUT /metadata/tags/{id}", classificationHandler.UpdateMetadataTag)
 	mux.HandleFunc("DELETE /metadata/tags/{id}", classificationHandler.DeleteMetadataTag)
+	mux.HandleFunc("GET /classification/categories/chain", classificationHandler.CategoryChain)
+	mux.HandleFunc("GET /classification/types/chain", classificationHandler.TypeChain)
+	mux.HandleFunc("GET /metadata/categories/chain", classificationHandler.CategoryChain)
+	mux.HandleFunc("GET /metadata/types/chain", classificationHandler.TypeChain)
+	mux.HandleFunc("GET /metadata/categories/eligible-parents", classificationHandler.CategoryEligibleParents)
+	mux.HandleFunc("GET /metadata/types/eligible-parents", classificationHandler.TypeEligibleParents)
 
 	// Routes Synchronisation Hub & Spoke
 	mux.HandleFunc("POST /api/v1/sync", syncAPIHandler.SyncEndpoint)
@@ -599,6 +674,9 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := contactspostgres.EnsurePersonSchema(ctx, db); err != nil {
 		return err
 	}
+	if err := notespostgres.EnsureNotesSchema(ctx, db); err != nil {
+		return err
+	}
 	if err := knowledgepostgres.EnsureKnowledgeSchema(ctx, db); err != nil {
 		return err
 	}
@@ -649,6 +727,9 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if err := contactssqlite.EnsurePersonSchema(ctx, db); err != nil {
+		return err
+	}
+	if err := notessqlite.EnsureNotesSchema(ctx, db); err != nil {
 		return err
 	}
 	if err := knowledgesqlite.EnsureKnowledgeSchema(ctx, db); err != nil {

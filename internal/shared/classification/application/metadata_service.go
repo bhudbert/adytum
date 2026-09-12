@@ -32,6 +32,51 @@ func (s *MetadataTypeService) ListForEntity(ctx context.Context, entityType stri
 	return types, nil
 }
 
+func (s *MetadataTypeService) ListChildren(ctx context.Context, parentID *string, entityType string) ([]classificationdomain.MetadataType, error) {
+	types, err := s.repo.ListChildren(ctx, parentID, entityType)
+	if err != nil {
+		return nil, fmt.Errorf("metadata type service list children: %w", err)
+	}
+	return types, nil
+}
+
+func (s *MetadataTypeService) ListEligibleParents(ctx context.Context, currentID int64, childEntityTypes string) ([]classificationdomain.MetadataType, error) {
+	all, err := s.repo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("metadata type service list eligible parents: %w", err)
+	}
+
+	excluded := make(map[int64]bool)
+	if currentID > 0 {
+		excluded[currentID] = true
+		changed := true
+		for changed {
+			changed = false
+			for _, item := range all {
+				if item.ParentID != nil && !excluded[item.ID] {
+					pID := item.ParentIDInt64()
+					if excluded[pID] {
+						excluded[item.ID] = true
+						changed = true
+					}
+				}
+			}
+		}
+	}
+
+	var eligible []classificationdomain.MetadataType
+	for _, item := range all {
+		if excluded[item.ID] {
+			continue
+		}
+		if childEntityTypes != "" && !classificationdomain.AreEntityTypesCompatible(item.ApplicableEntityTypes, childEntityTypes) {
+			continue
+		}
+		eligible = append(eligible, item)
+	}
+	return eligible, nil
+}
+
 func (s *MetadataTypeService) Create(ctx context.Context, mt classificationdomain.MetadataType) (classificationdomain.MetadataType, error) {
 	mtype, err := s.repo.Create(ctx, mt)
 	if err != nil {
@@ -88,6 +133,22 @@ func (s *MetadataCategoryService) ListForEntity(ctx context.Context, entityType 
 	return categories, nil
 }
 
+func (s *MetadataCategoryService) ListByParent(ctx context.Context, parentID int64) ([]classificationdomain.MetadataCategory, error) {
+	categories, err := s.repo.ListByParent(ctx, parentID)
+	if err != nil {
+		return nil, fmt.Errorf("metadata category service list by parent: %w", err)
+	}
+	return categories, nil
+}
+
+func (s *MetadataCategoryService) ListChildren(ctx context.Context, parentID *string, entityType string) ([]classificationdomain.MetadataCategory, error) {
+	categories, err := s.repo.ListChildren(ctx, parentID, entityType)
+	if err != nil {
+		return nil, fmt.Errorf("metadata category service list children: %w", err)
+	}
+	return categories, nil
+}
+
 func (s *MetadataCategoryService) Create(ctx context.Context, mc classificationdomain.MetadataCategory) (classificationdomain.MetadataCategory, error) {
 	cat, err := s.repo.Create(ctx, mc)
 	if err != nil {
@@ -117,6 +178,43 @@ func (s *MetadataCategoryService) Delete(ctx context.Context, id int64) error {
 		return fmt.Errorf("metadata category service delete: %w", err)
 	}
 	return nil
+}
+
+func (s *MetadataCategoryService) ListEligibleParents(ctx context.Context, currentID int64, childEntityTypes string) ([]classificationdomain.MetadataCategory, error) {
+	all, err := s.repo.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("metadata category service list eligible parents: %w", err)
+	}
+
+	excluded := make(map[int64]bool)
+	if currentID > 0 {
+		excluded[currentID] = true
+		changed := true
+		for changed {
+			changed = false
+			for _, item := range all {
+				if item.ParentID != nil && !excluded[item.ID] {
+					pID := item.ParentIDInt64()
+					if excluded[pID] {
+						excluded[item.ID] = true
+						changed = true
+					}
+				}
+			}
+		}
+	}
+
+	var eligible []classificationdomain.MetadataCategory
+	for _, item := range all {
+		if excluded[item.ID] {
+			continue
+		}
+		if childEntityTypes != "" && !classificationdomain.AreEntityTypesCompatible(item.ApplicableEntityTypes, childEntityTypes) {
+			continue
+		}
+		eligible = append(eligible, item)
+	}
+	return eligible, nil
 }
 
 // MetadataTagService orchestre la logique métier pour les tags génériques.

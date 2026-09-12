@@ -25,6 +25,9 @@ type pageData struct {
 	MetadataTag              classificationdomain.MetadataTag
 	CategoryFieldDefinitions []classificationdomain.FieldDefinition
 	CategoryFieldDefinition  classificationdomain.FieldDefinition
+	EligibleParentCategories []classificationdomain.MetadataCategory
+	EligibleParentTypes      []classificationdomain.MetadataType
+	SelectedParentID         int64
 }
 
 type Handler struct {
@@ -60,6 +63,7 @@ func (h *Handler) MetadataTypesPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unable to load metadata types", http.StatusInternalServerError)
 		return
 	}
+	populateTypeParentNames(types)
 	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-types", MetadataTypes: types}); err != nil {
 		slog.ErrorContext(r.Context(), "metadataTypesPage: render", "error", err)
 		http.Error(w, "unable to render metadata types page", http.StatusInternalServerError)
@@ -67,7 +71,15 @@ func (h *Handler) MetadataTypesPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) MetadataTypeNewPage(w http.ResponseWriter, r *http.Request) {
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-types-new"}); err != nil {
+	parents, err := h.metadataTypes.ListEligibleParents(r.Context(), 0, "tasks,projects")
+	if err != nil {
+		slog.ErrorContext(r.Context(), "metadataTypeNewPage: list eligible parents", "error", err)
+	}
+	if err := h.renderer.Render(w, "home", pageData{
+		Title:               "Adytum",
+		Page:                "metadata-types-new",
+		EligibleParentTypes: parents,
+	}); err != nil {
 		slog.ErrorContext(r.Context(), "metadataTypeNewPage: render", "error", err)
 		http.Error(w, "unable to render metadata type form", http.StatusInternalServerError)
 	}
@@ -88,7 +100,17 @@ func (h *Handler) MetadataTypeEditPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unable to load metadata type", http.StatusInternalServerError)
 		return
 	}
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-types-edit", MetadataType: item}); err != nil {
+	parents, err := h.metadataTypes.ListEligibleParents(r.Context(), item.ID, item.ApplicableEntityTypes)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "metadataTypeEditPage: list eligible parents", "error", err)
+	}
+	if err := h.renderer.Render(w, "home", pageData{
+		Title:               "Adytum",
+		Page:                "metadata-types-edit",
+		MetadataType:        item,
+		EligibleParentTypes: parents,
+		SelectedParentID:    item.ParentIDInt64(),
+	}); err != nil {
 		slog.ErrorContext(r.Context(), "metadataTypeEditPage: render", "error", err)
 		http.Error(w, "unable to render metadata type form", http.StatusInternalServerError)
 	}
@@ -101,10 +123,37 @@ func (h *Handler) CreateMetadataType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	entityTypes := parseApplicableEntityTypes(r)
+	var parentID *string
+	if val := strings.TrimSpace(r.FormValue("parent_id")); val != "" && val != "0" {
+		pID, err := strconv.ParseInt(val, 10, 64)
+		if err != nil || pID <= 0 {
+			http.Error(w, "identifiant du parent invalide", http.StatusBadRequest)
+			return
+		}
+		eligible, err := h.metadataTypes.ListEligibleParents(r.Context(), 0, entityTypes)
+		if err != nil {
+			http.Error(w, "erreur lors de la validation du type parent", http.StatusInternalServerError)
+			return
+		}
+		isEligible := false
+		for _, el := range eligible {
+			if el.ID == pID {
+				isEligible = true
+				break
+			}
+		}
+		if !isEligible {
+			http.Error(w, "le type parent sélectionné n'est pas compatible avec les entités de cet élément", http.StatusUnprocessableEntity)
+			return
+		}
+		parentID = &val
+	}
 	_, err := h.metadataTypes.Create(r.Context(), classificationdomain.MetadataType{
 		Name:                  r.FormValue("name"),
 		Description:           r.FormValue("description"),
-		ApplicableEntityTypes: parseApplicableEntityTypes(r),
+		ApplicableEntityTypes: entityTypes,
+		ParentID:              parentID,
 	})
 	if err != nil {
 		slog.WarnContext(r.Context(), "createMetadataType: create", "error", err)
@@ -136,6 +185,35 @@ func (h *Handler) UpdateMetadataType(w http.ResponseWriter, r *http.Request) {
 		req.Name = r.FormValue("name")
 		req.Description = r.FormValue("description")
 		req.ApplicableEntityTypes = parseApplicableEntityTypes(r)
+		if val := strings.TrimSpace(r.FormValue("parent_id")); val != "" && val != "0" {
+			req.ParentID = &val
+		} else if r.Form.Has("parent_id") {
+			req.ParentID = nil
+		}
+	}
+
+	if req.ParentID != nil && *req.ParentID != "" {
+		pID, err := strconv.ParseInt(*req.ParentID, 10, 64)
+		if err != nil || pID <= 0 {
+			http.Error(w, "identifiant du parent invalide", http.StatusBadRequest)
+			return
+		}
+		eligible, err := h.metadataTypes.ListEligibleParents(r.Context(), id, req.ApplicableEntityTypes)
+		if err != nil {
+			http.Error(w, "erreur lors de la validation du type parent", http.StatusInternalServerError)
+			return
+		}
+		isEligible := false
+		for _, el := range eligible {
+			if el.ID == pID {
+				isEligible = true
+				break
+			}
+		}
+		if !isEligible {
+			http.Error(w, "le type parent sélectionné n'est pas éligible (incompatible ou boucle cyclique)", http.StatusUnprocessableEntity)
+			return
+		}
 	}
 
 	req.ID = id
@@ -187,6 +265,7 @@ func (h *Handler) MetadataCategoriesPage(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "unable to load metadata categories", http.StatusInternalServerError)
 		return
 	}
+	populateCategoryParentNames(categories)
 	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-categories", MetadataCategories: categories}); err != nil {
 		slog.ErrorContext(r.Context(), "metadataCategoriesPage: render", "error", err)
 		http.Error(w, "unable to render metadata categories page", http.StatusInternalServerError)
@@ -194,7 +273,15 @@ func (h *Handler) MetadataCategoriesPage(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handler) MetadataCategoryNewPage(w http.ResponseWriter, r *http.Request) {
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "metadata-categories-new"}); err != nil {
+	parents, err := h.metadataCategories.ListEligibleParents(r.Context(), 0, "tasks,projects")
+	if err != nil {
+		slog.ErrorContext(r.Context(), "metadataCategoryNewPage: list eligible parents", "error", err)
+	}
+	if err := h.renderer.Render(w, "home", pageData{
+		Title:                    "Adytum",
+		Page:                     "metadata-categories-new",
+		EligibleParentCategories: parents,
+	}); err != nil {
 		slog.ErrorContext(r.Context(), "metadataCategoryNewPage: render", "error", err)
 		http.Error(w, "unable to render metadata category form", http.StatusInternalServerError)
 	}
@@ -221,11 +308,18 @@ func (h *Handler) MetadataCategoryEditPage(w http.ResponseWriter, r *http.Reques
 		fieldDefs, _ = h.categoryFields.ListFieldsByCategory(r.Context(), id)
 	}
 
+	parents, err := h.metadataCategories.ListEligibleParents(r.Context(), item.ID, item.ApplicableEntityTypes)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "metadataCategoryEditPage: list eligible parents", "error", err)
+	}
+
 	if err := h.renderer.Render(w, "home", pageData{
 		Title:                    "Adytum",
 		Page:                     "metadata-categories-edit",
 		MetadataCategory:         item,
 		CategoryFieldDefinitions: fieldDefs,
+		EligibleParentCategories: parents,
+		SelectedParentID:         item.ParentIDInt64(),
 	}); err != nil {
 		slog.ErrorContext(r.Context(), "metadataCategoryEditPage: render", "error", err)
 		http.Error(w, "unable to render metadata category form", http.StatusInternalServerError)
@@ -239,10 +333,37 @@ func (h *Handler) CreateMetadataCategory(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	entityTypes := parseApplicableEntityTypes(r)
+	var parentID *string
+	if val := strings.TrimSpace(r.FormValue("parent_id")); val != "" && val != "0" {
+		pID, err := strconv.ParseInt(val, 10, 64)
+		if err != nil || pID <= 0 {
+			http.Error(w, "identifiant du parent invalide", http.StatusBadRequest)
+			return
+		}
+		eligible, err := h.metadataCategories.ListEligibleParents(r.Context(), 0, entityTypes)
+		if err != nil {
+			http.Error(w, "erreur lors de la validation de la catégorie parente", http.StatusInternalServerError)
+			return
+		}
+		isEligible := false
+		for _, el := range eligible {
+			if el.ID == pID {
+				isEligible = true
+				break
+			}
+		}
+		if !isEligible {
+			http.Error(w, "la catégorie parente sélectionnée n'est pas compatible avec les entités de cet élément", http.StatusUnprocessableEntity)
+			return
+		}
+		parentID = &val
+	}
 	_, err := h.metadataCategories.Create(r.Context(), classificationdomain.MetadataCategory{
 		Name:                  r.FormValue("name"),
 		Description:           r.FormValue("description"),
-		ApplicableEntityTypes: parseApplicableEntityTypes(r),
+		ApplicableEntityTypes: entityTypes,
+		ParentID:              parentID,
 	})
 	if err != nil {
 		slog.WarnContext(r.Context(), "createMetadataCategory: create", "error", err)
@@ -274,6 +395,35 @@ func (h *Handler) UpdateMetadataCategory(w http.ResponseWriter, r *http.Request)
 		req.Name = r.FormValue("name")
 		req.Description = r.FormValue("description")
 		req.ApplicableEntityTypes = parseApplicableEntityTypes(r)
+		if val := strings.TrimSpace(r.FormValue("parent_id")); val != "" && val != "0" {
+			req.ParentID = &val
+		} else if r.Form.Has("parent_id") {
+			req.ParentID = nil
+		}
+	}
+
+	if req.ParentID != nil && *req.ParentID != "" {
+		pID, err := strconv.ParseInt(*req.ParentID, 10, 64)
+		if err != nil || pID <= 0 {
+			http.Error(w, "identifiant du parent invalide", http.StatusBadRequest)
+			return
+		}
+		eligible, err := h.metadataCategories.ListEligibleParents(r.Context(), id, req.ApplicableEntityTypes)
+		if err != nil {
+			http.Error(w, "erreur lors de la validation de la catégorie parente", http.StatusInternalServerError)
+			return
+		}
+		isEligible := false
+		for _, el := range eligible {
+			if el.ID == pID {
+				isEligible = true
+				break
+			}
+		}
+		if !isEligible {
+			http.Error(w, "la catégorie parente sélectionnée n'est pas éligible (incompatible ou boucle cyclique)", http.StatusUnprocessableEntity)
+			return
+		}
 	}
 
 	req.ID = id
@@ -671,6 +821,7 @@ func (h *Handler) renderMetadataTypeList(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "unable to load metadata types", http.StatusInternalServerError)
 		return
 	}
+	populateTypeParentNames(types)
 
 	if isHTMXRequest(r) {
 		if err := h.renderer.Render(w, "metadata-type-list", pageData{Title: "Adytum", Page: "metadata-types", MetadataTypes: types}); err != nil {
@@ -690,6 +841,7 @@ func (h *Handler) renderMetadataCategoryList(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "unable to load metadata categories", http.StatusInternalServerError)
 		return
 	}
+	populateCategoryParentNames(categories)
 
 	if isHTMXRequest(r) {
 		if err := h.renderer.Render(w, "metadata-category-list", pageData{Title: "Adytum", Page: "metadata-categories", MetadataCategories: categories}); err != nil {
@@ -759,4 +911,419 @@ func parseApplicableEntityTypes(r *http.Request) string {
 	}
 	return strings.Join(cleaned, ",")
 }
+
+// --- Cascading Dropdowns (Chain Select) ---
+
+type ChainOption struct {
+	ID       string
+	Name     string
+	Selected bool
+}
+
+type ChainLevel struct {
+	Index       int
+	Placeholder string
+	ParentValue string
+	Options     []ChainOption
+}
+
+type ChainSelectData struct {
+	ContainerID string
+	InputName   string
+	Endpoint    string
+	EntityType  string
+	SelectedID  string
+	Levels      []ChainLevel
+}
+
+func (h *Handler) CategoryChain(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		slog.WarnContext(r.Context(), "CategoryChain: parse form", "error", err)
+	}
+
+	inputName := strings.TrimSpace(r.FormValue("name"))
+	if inputName == "" {
+		inputName = "category_id"
+	}
+
+	selectedID := strings.TrimSpace(r.FormValue("selected_id"))
+	if selectedID == "" {
+		selectedID = strings.TrimSpace(r.FormValue("chain_selected_id"))
+	}
+	if selectedID == "" {
+		selectedID = strings.TrimSpace(r.FormValue(inputName))
+	}
+	if selectedID == "" {
+		selectedID = strings.TrimSpace(r.FormValue("parent_id"))
+	}
+
+	entityType := strings.TrimSpace(r.FormValue("entity_type"))
+	containerID := strings.TrimSpace(r.FormValue("container_id"))
+	if containerID == "" {
+		containerID = inputName + "-chain-container"
+	}
+
+	var chain []classificationdomain.MetadataCategory
+	if selectedID != "" {
+		if id, err := strconv.ParseInt(selectedID, 10, 64); err == nil && id > 0 {
+			if node, err := h.metadataCategories.FindByID(r.Context(), id); err == nil {
+				chain = append(chain, node)
+				visited := map[int64]bool{node.ID: true}
+				current := node
+				for current.ParentID != nil && *current.ParentID != "" {
+					pID, err := strconv.ParseInt(*current.ParentID, 10, 64)
+					if err != nil || pID <= 0 || visited[pID] {
+						break
+					}
+					parent, err := h.metadataCategories.FindByID(r.Context(), pID)
+					if err != nil {
+						break
+					}
+					visited[pID] = true
+					chain = append([]classificationdomain.MetadataCategory{parent}, chain...)
+					current = parent
+				}
+			}
+		}
+	}
+
+	var levels []ChainLevel
+	if len(chain) == 0 {
+		roots, err := h.metadataCategories.ListChildren(r.Context(), nil, entityType)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "CategoryChain: list roots", "error", err)
+		}
+		opts := make([]ChainOption, len(roots))
+		for i, c := range roots {
+			opts[i] = ChainOption{
+				ID:       strconv.FormatInt(c.ID, 10),
+				Name:     c.Name,
+				Selected: false,
+			}
+		}
+		levels = append(levels, ChainLevel{
+			Index:       0,
+			Placeholder: "-- Sélectionner une catégorie --",
+			ParentValue: "",
+			Options:     opts,
+		})
+		selectedID = ""
+	} else {
+		for idx, item := range chain {
+			var parentIDArg *string
+			parentVal := ""
+			placeholder := "-- Sélectionner une catégorie --"
+			if idx > 0 {
+				pIDStr := strconv.FormatInt(chain[idx-1].ID, 10)
+				parentIDArg = &pIDStr
+				parentVal = pIDStr
+				placeholder = "-- Sélectionner une sous-catégorie --"
+			}
+			siblings, err := h.metadataCategories.ListChildren(r.Context(), parentIDArg, entityType)
+			if err != nil {
+				slog.ErrorContext(r.Context(), "CategoryChain: list siblings", "error", err)
+			}
+			opts := make([]ChainOption, len(siblings))
+			for i, s := range siblings {
+				opts[i] = ChainOption{
+					ID:       strconv.FormatInt(s.ID, 10),
+					Name:     s.Name,
+					Selected: s.ID == item.ID,
+				}
+			}
+			levels = append(levels, ChainLevel{
+				Index:       idx,
+				Placeholder: placeholder,
+				ParentValue: parentVal,
+				Options:     opts,
+			})
+		}
+
+		leaf := chain[len(chain)-1]
+		leafIDStr := strconv.FormatInt(leaf.ID, 10)
+		children, err := h.metadataCategories.ListChildren(r.Context(), &leafIDStr, entityType)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "CategoryChain: list leaf children", "error", err)
+		}
+		if len(children) > 0 {
+			opts := make([]ChainOption, len(children))
+			for i, ch := range children {
+				opts[i] = ChainOption{
+					ID:       strconv.FormatInt(ch.ID, 10),
+					Name:     ch.Name,
+					Selected: false,
+				}
+			}
+			levels = append(levels, ChainLevel{
+				Index:       len(levels),
+				Placeholder: "-- Sélectionner une sous-catégorie --",
+				ParentValue: leafIDStr,
+				Options:     opts,
+			})
+		}
+		selectedID = leafIDStr
+	}
+
+	data := ChainSelectData{
+		ContainerID: containerID,
+		InputName:   inputName,
+		Endpoint:    "/classification/categories/chain",
+		EntityType:  entityType,
+		SelectedID:  selectedID,
+		Levels:      levels,
+	}
+
+	if err := h.renderer.Render(w, "classification-chain-select", data); err != nil {
+		slog.ErrorContext(r.Context(), "CategoryChain: render template", "error", err)
+		http.Error(w, "unable to render category chain", http.StatusInternalServerError)
+	}
+}
+
+func (h *Handler) TypeChain(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		slog.WarnContext(r.Context(), "TypeChain: parse form", "error", err)
+	}
+
+	inputName := strings.TrimSpace(r.FormValue("name"))
+	if inputName == "" {
+		inputName = "type_id"
+	}
+
+	selectedID := strings.TrimSpace(r.FormValue("selected_id"))
+	if selectedID == "" {
+		selectedID = strings.TrimSpace(r.FormValue("chain_selected_id"))
+	}
+	if selectedID == "" {
+		selectedID = strings.TrimSpace(r.FormValue(inputName))
+	}
+	if selectedID == "" {
+		selectedID = strings.TrimSpace(r.FormValue("parent_id"))
+	}
+
+	entityType := strings.TrimSpace(r.FormValue("entity_type"))
+	containerID := strings.TrimSpace(r.FormValue("container_id"))
+	if containerID == "" {
+		containerID = inputName + "-chain-container"
+	}
+
+	var chain []classificationdomain.MetadataType
+	if selectedID != "" {
+		if id, err := strconv.ParseInt(selectedID, 10, 64); err == nil && id > 0 {
+			if node, err := h.metadataTypes.FindByID(r.Context(), id); err == nil {
+				chain = append(chain, node)
+				visited := map[int64]bool{node.ID: true}
+				current := node
+				for current.ParentID != nil && *current.ParentID != "" {
+					pID, err := strconv.ParseInt(*current.ParentID, 10, 64)
+					if err != nil || pID <= 0 || visited[pID] {
+						break
+					}
+					parent, err := h.metadataTypes.FindByID(r.Context(), pID)
+					if err != nil {
+						break
+					}
+					visited[pID] = true
+					chain = append([]classificationdomain.MetadataType{parent}, chain...)
+					current = parent
+				}
+			}
+		}
+	}
+
+	var levels []ChainLevel
+	if len(chain) == 0 {
+		roots, err := h.metadataTypes.ListChildren(r.Context(), nil, entityType)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "TypeChain: list roots", "error", err)
+		}
+		opts := make([]ChainOption, len(roots))
+		for i, c := range roots {
+			opts[i] = ChainOption{
+				ID:       strconv.FormatInt(c.ID, 10),
+				Name:     c.Name,
+				Selected: false,
+			}
+		}
+		levels = append(levels, ChainLevel{
+			Index:       0,
+			Placeholder: "-- Sélectionner un type --",
+			ParentValue: "",
+			Options:     opts,
+		})
+		selectedID = ""
+	} else {
+		for idx, item := range chain {
+			var parentIDArg *string
+			parentVal := ""
+			placeholder := "-- Sélectionner un type --"
+			if idx > 0 {
+				pIDStr := strconv.FormatInt(chain[idx-1].ID, 10)
+				parentIDArg = &pIDStr
+				parentVal = pIDStr
+				placeholder = "-- Sélectionner un sous-type --"
+			}
+			siblings, err := h.metadataTypes.ListChildren(r.Context(), parentIDArg, entityType)
+			if err != nil {
+				slog.ErrorContext(r.Context(), "TypeChain: list siblings", "error", err)
+			}
+			opts := make([]ChainOption, len(siblings))
+			for i, s := range siblings {
+				opts[i] = ChainOption{
+					ID:       strconv.FormatInt(s.ID, 10),
+					Name:     s.Name,
+					Selected: s.ID == item.ID,
+				}
+			}
+			levels = append(levels, ChainLevel{
+				Index:       idx,
+				Placeholder: placeholder,
+				ParentValue: parentVal,
+				Options:     opts,
+			})
+		}
+
+		leaf := chain[len(chain)-1]
+		leafIDStr := strconv.FormatInt(leaf.ID, 10)
+		children, err := h.metadataTypes.ListChildren(r.Context(), &leafIDStr, entityType)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "TypeChain: list leaf children", "error", err)
+		}
+		if len(children) > 0 {
+			opts := make([]ChainOption, len(children))
+			for i, ch := range children {
+				opts[i] = ChainOption{
+					ID:       strconv.FormatInt(ch.ID, 10),
+					Name:     ch.Name,
+					Selected: false,
+				}
+			}
+			levels = append(levels, ChainLevel{
+				Index:       len(levels),
+				Placeholder: "-- Sélectionner un sous-type --",
+				ParentValue: leafIDStr,
+				Options:     opts,
+			})
+		}
+		selectedID = leafIDStr
+	}
+
+	data := ChainSelectData{
+		ContainerID: containerID,
+		InputName:   inputName,
+		Endpoint:    "/classification/types/chain",
+		EntityType:  entityType,
+		SelectedID:  selectedID,
+		Levels:      levels,
+	}
+
+	if err := h.renderer.Render(w, "classification-chain-select", data); err != nil {
+		slog.ErrorContext(r.Context(), "TypeChain: render template", "error", err)
+		http.Error(w, "unable to render type chain", http.StatusInternalServerError)
+	}
+}
+
+func populateTypeParentNames(types []classificationdomain.MetadataType) {
+	typeMap := make(map[int64]string, len(types))
+	for _, t := range types {
+		typeMap[t.ID] = t.Name
+	}
+	for i := range types {
+		if types[i].ParentID != nil {
+			types[i].ParentName = typeMap[types[i].ParentIDInt64()]
+		}
+	}
+}
+
+func populateCategoryParentNames(categories []classificationdomain.MetadataCategory) {
+	catMap := make(map[int64]string, len(categories))
+	for _, c := range categories {
+		catMap[c.ID] = c.Name
+	}
+	for i := range categories {
+		if categories[i].ParentID != nil {
+			categories[i].ParentName = catMap[categories[i].ParentIDInt64()]
+		}
+	}
+}
+
+func (h *Handler) CategoryEligibleParents(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		slog.WarnContext(r.Context(), "CategoryEligibleParents: parse form", "error", err)
+	}
+	var currentID int64
+	if cidStr := strings.TrimSpace(r.FormValue("current_id")); cidStr != "" {
+		currentID, _ = strconv.ParseInt(cidStr, 10, 64)
+	}
+	entityTypes := parseApplicableEntityTypes(r)
+	parents, err := h.metadataCategories.ListEligibleParents(r.Context(), currentID, entityTypes)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "CategoryEligibleParents: list eligible parents", "error", err)
+		http.Error(w, "unable to load eligible parent categories", http.StatusInternalServerError)
+		return
+	}
+	var selectedParentID int64
+	if pidStr := strings.TrimSpace(r.FormValue("parent_id")); pidStr != "" {
+		selectedParentID, _ = strconv.ParseInt(pidStr, 10, 64)
+	}
+	hasSelected := false
+	for _, p := range parents {
+		if p.ID == selectedParentID {
+			hasSelected = true
+			break
+		}
+	}
+	if !hasSelected {
+		selectedParentID = 0
+	}
+
+	data := pageData{
+		EligibleParentCategories: parents,
+		SelectedParentID:         selectedParentID,
+	}
+	if err := h.renderer.Render(w, "category-parent-select", data); err != nil {
+		slog.ErrorContext(r.Context(), "CategoryEligibleParents: render", "error", err)
+		http.Error(w, "unable to render category parent select", http.StatusInternalServerError)
+	}
+}
+
+func (h *Handler) TypeEligibleParents(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		slog.WarnContext(r.Context(), "TypeEligibleParents: parse form", "error", err)
+	}
+	var currentID int64
+	if cidStr := strings.TrimSpace(r.FormValue("current_id")); cidStr != "" {
+		currentID, _ = strconv.ParseInt(cidStr, 10, 64)
+	}
+	entityTypes := parseApplicableEntityTypes(r)
+	parents, err := h.metadataTypes.ListEligibleParents(r.Context(), currentID, entityTypes)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "TypeEligibleParents: list eligible parents", "error", err)
+		http.Error(w, "unable to load eligible parent types", http.StatusInternalServerError)
+		return
+	}
+	var selectedParentID int64
+	if pidStr := strings.TrimSpace(r.FormValue("parent_id")); pidStr != "" {
+		selectedParentID, _ = strconv.ParseInt(pidStr, 10, 64)
+	}
+	hasSelected := false
+	for _, p := range parents {
+		if p.ID == selectedParentID {
+			hasSelected = true
+			break
+		}
+	}
+	if !hasSelected {
+		selectedParentID = 0
+	}
+
+	data := pageData{
+		EligibleParentTypes: parents,
+		SelectedParentID:    selectedParentID,
+	}
+	if err := h.renderer.Render(w, "type-parent-select", data); err != nil {
+		slog.ErrorContext(r.Context(), "TypeEligibleParents: render", "error", err)
+		http.Error(w, "unable to render type parent select", http.StatusInternalServerError)
+	}
+}
+
 

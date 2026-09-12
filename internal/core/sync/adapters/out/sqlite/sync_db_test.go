@@ -8,6 +8,7 @@ import (
 	agendadomain "adytum/internal/core/agenda/domain"
 	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
+	notesdomain "adytum/internal/core/notes/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	syncsqlite "adytum/internal/core/sync/adapters/out/sqlite"
@@ -576,7 +577,7 @@ func TestSyncRepository_SQLite_Audio_LWW(t *testing.T) {
 	// 1. Initial insert of document + audio track + knowledge entry
 	initialPayload := &domain.SyncPayload{
 		Timestamp: t1,
-		KnowledgeEntries: []knowledgedomain.KnowledgeEntry{
+		Notes: []notesdomain.KnowledgeEntry{
 			{
 				ID:        1,
 				Title:     "Test Knowledge Note",
@@ -710,4 +711,161 @@ func TestSyncRepository_SQLite_Audio_LWW(t *testing.T) {
 		t.Errorf("expected 'Updated Title', got '%s'", exported.AudioTracks[0].Title)
 	}
 }
+
+func TestSyncRepository_SQLite_StructuredKnowledge(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("failed to open in-memory sqlite: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure all schemas: %v", err)
+	}
+
+	repo := syncsqlite.NewSyncRepository(db)
+
+	t0 := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	t1 := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	t3 := time.Date(2026, 1, 3, 10, 0, 0, 0, time.UTC)
+
+	// Seed metadata_types and metadata_tags for foreign keys at t0
+	if _, err := db.ExecContext(ctx, `INSERT INTO metadata_types (id, name, applicable_entity_types, created_at, updated_at) VALUES (1, 'Doc', 'knowledge', ?, ?)`, t0.Format(time.RFC3339), t0.Format(time.RFC3339)); err != nil {
+		t.Fatalf("seed metadata_types: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO metadata_tags (id, name, applicable_entity_types, created_at, updated_at) VALUES (1, 'Go', 'knowledge', ?, ?)`, t0.Format(time.RFC3339), t0.Format(time.RFC3339)); err != nil {
+		t.Fatalf("seed metadata_tags: %v", err)
+	}
+
+	typeID := int64(1)
+
+	// 1. Initial insert of KnowledgeEntries (Book + Chapter), KnowledgeHierarchy, and KnowledgeEntryTag
+	initialPayload := &domain.SyncPayload{
+		Timestamp: t1,
+		KnowledgeEntries: []knowledgedomain.KnowledgeEntry{
+			{
+				ID:              "book-uuid-1",
+				TypeID:          &typeID,
+				Status:          knowledgedomain.StatusReview,
+				Title:           "Guide Go",
+				Slug:            "guide-go",
+				ContentMarkdown: "# Guide Go",
+				EntryType:       knowledgedomain.EntryTypeBook,
+				IsPublished:     true,
+				CreatedAt:       t1,
+				UpdatedAt:       t1,
+			},
+			{
+				ID:              "chap-uuid-1",
+				Status:          knowledgedomain.StatusDraft,
+				Title:           "Introduction",
+				Slug:            "intro",
+				ContentMarkdown: "## Bienvenue",
+				EntryType:       knowledgedomain.EntryTypeChapter,
+				IsPublished:     true,
+				CreatedAt:       t1,
+				UpdatedAt:       t1,
+			},
+		},
+		KnowledgeHierarchies: []knowledgedomain.KnowledgeHierarchy{
+			{
+				ID:            1,
+				ParentEntryID: "book-uuid-1",
+				ChildEntryID:  "chap-uuid-1",
+				DisplayOrder:  1,
+				CreatedAt:     t1,
+			},
+		},
+		KnowledgeEntryTags: []domain.KnowledgeEntryTagSync{
+			{
+				EntryID:   "book-uuid-1",
+				TagID:     1,
+				CreatedAt: t1,
+			},
+		},
+	}
+
+	applied, err := repo.ApplyIncomingChanges(ctx, initialPayload)
+	if err != nil {
+		t.Fatalf("initial knowledge apply failed: %v", err)
+	}
+	if applied != 4 {
+		t.Errorf("expected 4 applied items (2 entries + 1 hierarchy + 1 tag), got %d", applied)
+	}
+
+	// 2. Newer update (t3 > t1)
+	newerPayload := &domain.SyncPayload{
+		Timestamp: t3,
+		KnowledgeEntries: []knowledgedomain.KnowledgeEntry{
+			{
+				ID:              "book-uuid-1",
+				TypeID:          &typeID,
+				Status:          knowledgedomain.StatusCompleted,
+				Title:           "Guide Go Avancé",
+				Slug:            "guide-go-avance",
+				ContentMarkdown: "# Guide Go Avancé",
+				EntryType:       knowledgedomain.EntryTypeBook,
+				IsPublished:     true,
+				CreatedAt:       t1,
+				UpdatedAt:       t3,
+			},
+		},
+	}
+	appliedNewer, err := repo.ApplyIncomingChanges(ctx, newerPayload)
+	if err != nil {
+		t.Fatalf("newer knowledge apply failed: %v", err)
+	}
+	if appliedNewer != 1 {
+		t.Errorf("expected 1 applied entry, got %d", appliedNewer)
+	}
+
+	// 3. Stale update (t2 < t3)
+	stalePayload := &domain.SyncPayload{
+		Timestamp: t2,
+		KnowledgeEntries: []knowledgedomain.KnowledgeEntry{
+			{
+				ID:              "book-uuid-1",
+				Status:          knowledgedomain.StatusDraft,
+				Title:           "Guide Go Obsolète",
+				EntryType:       knowledgedomain.EntryTypeBook,
+				CreatedAt:       t1,
+				UpdatedAt:       t2,
+			},
+		},
+	}
+	appliedStale, err := repo.ApplyIncomingChanges(ctx, stalePayload)
+	if err != nil {
+		t.Fatalf("stale knowledge apply failed: %v", err)
+	}
+	if appliedStale != 0 {
+		t.Errorf("expected 0 applied entry for stale LWW, got %d", appliedStale)
+	}
+
+	// 4. Export changes since t2
+	exported, err := repo.ExportChangesSince(ctx, t2)
+	if err != nil {
+		t.Fatalf("export knowledge failed: %v", err)
+	}
+	if len(exported.KnowledgeEntries) != 1 {
+		t.Fatalf("expected 1 exported knowledge entry, got %d", len(exported.KnowledgeEntries))
+	}
+	if exported.KnowledgeEntries[0].Title != "Guide Go Avancé" {
+		t.Errorf("expected 'Guide Go Avancé', got '%s'", exported.KnowledgeEntries[0].Title)
+	}
+	if exported.KnowledgeEntries[0].Status != knowledgedomain.StatusCompleted {
+		t.Errorf("expected status 'COMPLETED', got '%s'", exported.KnowledgeEntries[0].Status)
+	}
+
+	// Export tags since t0
+	exportedAll, err := repo.ExportChangesSince(ctx, t0)
+	if err != nil {
+		t.Fatalf("export all failed: %v", err)
+	}
+	if len(exportedAll.KnowledgeEntryTags) != 1 {
+		t.Fatalf("expected 1 exported knowledge tag, got %d", len(exportedAll.KnowledgeEntryTags))
+	}
+}
+
 

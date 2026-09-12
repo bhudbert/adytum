@@ -36,7 +36,8 @@ package "Cœur Métier (Application & Domaine)" {
     component "AuthService" as AuthService
     component "Task & ProjectService" as ProjectService
     component "AgendaService" as AgendaService
-    component "KnowledgeService" as KnowledgeService
+    component "NotesService (Fiches & Notes)" as NotesService
+    component "KnowledgeService (Manuels & TOC)" as KnowledgeService
     component "RevisionService" as RevisionService
     component "DocumentService & AudioService" as DocumentService
     component "ShoppingService" as ShoppingService
@@ -45,7 +46,7 @@ package "Cœur Métier (Application & Domaine)" {
   }
 
   package "Couche Domaine (Entités Pures & Règles Invariables)" {
-    component "Domain Entities\n(Task, Project, KnowledgeEntry,\nRevisionCard, ShoppingRun,\nUserSession, Device...)" as DomainEntities
+    component "Domain Entities\n(Task, Project, Note, KnowledgeEntry,\nRevisionCard, ShoppingRun,\nUserSession, Device...)" as DomainEntities
     component "Business Invariants &\nFormat Validators" as Validators
     interface "Secondary Ports\n(Repository & Service Interfaces)" as DomainPorts
   }
@@ -90,6 +91,7 @@ WebHandlers --> ViewRenderer : Rendu HTML
 WebHandlers --> AuthService
 WebHandlers --> ProjectService
 WebHandlers --> AgendaService
+WebHandlers --> NotesService
 WebHandlers --> KnowledgeService
 WebHandlers --> RevisionService
 WebHandlers --> DocumentService
@@ -102,6 +104,7 @@ TUIRouter --> TUIViews : Événements Update/View
 TUIViews --> TUIStyles : Stylisation ANSI
 TUIViews --> ProjectService
 TUIViews --> AgendaService
+TUIViews --> NotesService
 TUIViews --> KnowledgeService
 TUIViews --> RevisionService
 TUIViews --> ShoppingService
@@ -112,6 +115,7 @@ TUIViews --> SyncService
 AuthService --> DomainEntities
 ProjectService --> DomainEntities
 AgendaService --> DomainEntities
+NotesService --> DomainEntities
 KnowledgeService --> DomainEntities
 RevisionService --> DomainEntities
 DocumentService --> DomainEntities
@@ -125,6 +129,7 @@ DomainEntities --> Validators : Valide règles
 AuthService ..> DomainPorts
 ProjectService ..> DomainPorts
 AgendaService ..> DomainPorts
+NotesService ..> DomainPorts
 KnowledgeService ..> DomainPorts
 RevisionService ..> DomainPorts
 DocumentService ..> DomainPorts

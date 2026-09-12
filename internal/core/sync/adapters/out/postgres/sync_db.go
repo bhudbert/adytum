@@ -12,6 +12,7 @@ import (
 	agendadomain "adytum/internal/core/agenda/domain"
 	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
+	notesdomain "adytum/internal/core/notes/domain"
 	practicaldomain "adytum/internal/core/practical/domain"
 	projectsdomain "adytum/internal/core/projects/domain"
 	"adytum/internal/core/sync/domain"
@@ -327,57 +328,88 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 		}
 	}
 
-	// 9. Knowledge Entries
+	// 9. Notes
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), COALESCE(type_id, 0), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at FROM knowledge_entries WHERE updated_at > $1`, since)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), COALESCE(type_id, 0), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at FROM notes WHERE updated_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item notesdomain.KnowledgeEntry
+				if err := rows.Scan(&item.ID, &item.CategoryID, &item.TypeID, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &item.EntryType, &item.IsPublished, &item.CreatedAt, &item.UpdatedAt); err == nil {
+					payload.Notes = append(payload.Notes, item)
+				}
+			}
+		}
+	}
+
+	// 10. Note Property Values
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, note_id, COALESCE(field_definition_id, 0), key, value, created_at, updated_at FROM note_property_values WHERE updated_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item notesdomain.EntryPropertyValue
+				if err := rows.Scan(&item.ID, &item.EntryID, &item.FieldDefinitionID, &item.Key, &item.Value, &item.CreatedAt, &item.UpdatedAt); err == nil {
+					payload.NotePropertyValues = append(payload.NotePropertyValues, item)
+				}
+			}
+		}
+	}
+
+	// 11. Note Links
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, source_id, target_type, target_id, relation_type, notes, created_at FROM note_links WHERE created_at > $1`, since)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item notesdomain.KnowledgeLink
+				if err := rows.Scan(&item.ID, &item.SourceID, &item.TargetType, &item.TargetID, &item.RelationType, &item.Notes, &item.CreatedAt); err == nil {
+					payload.NoteLinks = append(payload.NoteLinks, item)
+				}
+			}
+		}
+	}
+
+	// 12. Knowledge Entries (UUID-based structured knowledge)
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), type_id, COALESCE(status, 'DRAFT'), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at, deleted_at FROM knowledge_entries WHERE updated_at > $1`, since)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var item knowledgedomain.KnowledgeEntry
-				if err := rows.Scan(&item.ID, &item.CategoryID, &item.TypeID, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &item.EntryType, &item.IsPublished, &item.CreatedAt, &item.UpdatedAt); err == nil {
+				var statusStr, entryTypeStr string
+				if err := rows.Scan(&item.ID, &item.CategoryID, &item.TypeID, &statusStr, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &entryTypeStr, &item.IsPublished, &item.CreatedAt, &item.UpdatedAt, &item.DeletedAt); err == nil {
+					item.EntryType = knowledgedomain.EntryType(entryTypeStr)
+					item.Status = knowledgedomain.EntryStatus(statusStr)
 					payload.KnowledgeEntries = append(payload.KnowledgeEntries, item)
 				}
 			}
 		}
 	}
 
-	// 10. Entry Property Values
+	// 12b. Knowledge Hierarchies
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, entry_id, COALESCE(field_definition_id, 0), key, value, created_at, updated_at FROM entry_property_values WHERE updated_at > $1`, since)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, parent_entry_id, child_entry_id, display_order, created_at FROM knowledge_hierarchies WHERE created_at > $1`, since)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var item knowledgedomain.EntryPropertyValue
-				if err := rows.Scan(&item.ID, &item.EntryID, &item.FieldDefinitionID, &item.Key, &item.Value, &item.CreatedAt, &item.UpdatedAt); err == nil {
-					payload.EntryPropertyValues = append(payload.EntryPropertyValues, item)
+				var item knowledgedomain.KnowledgeHierarchy
+				if err := rows.Scan(&item.ID, &item.ParentEntryID, &item.ChildEntryID, &item.DisplayOrder, &item.CreatedAt); err == nil {
+					payload.KnowledgeHierarchies = append(payload.KnowledgeHierarchies, item)
 				}
 			}
 		}
 	}
 
-	// 11. Knowledge Links
+	// 12c. Knowledge Entry Tags
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, source_id, target_type, target_id, relation_type, notes, created_at FROM knowledge_links WHERE created_at > $1`, since)
+		rows, err := r.db.QueryContext(ctx, `SELECT entry_id, tag_id, created_at FROM knowledge_entry_tags WHERE created_at > $1`, since)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var item knowledgedomain.KnowledgeLink
-				if err := rows.Scan(&item.ID, &item.SourceID, &item.TargetType, &item.TargetID, &item.RelationType, &item.Notes, &item.CreatedAt); err == nil {
-					payload.KnowledgeLinks = append(payload.KnowledgeLinks, item)
-				}
-			}
-		}
-	}
-
-	// 12. Course Chapters
-	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, course_id, chapter_entry_id, section_title, chapter_order, created_at, updated_at FROM course_structures WHERE updated_at > $1`, since)
-		if err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var item knowledgedomain.CourseChapter
-				if err := rows.Scan(&item.ID, &item.CourseID, &item.ChapterEntryID, &item.SectionTitle, &item.ChapterOrder, &item.CreatedAt, &item.UpdatedAt); err == nil {
-					payload.CourseChapters = append(payload.CourseChapters, item)
+				var item domain.KnowledgeEntryTagSync
+				if err := rows.Scan(&item.EntryID, &item.TagID, &item.CreatedAt); err == nil {
+					payload.KnowledgeEntryTags = append(payload.KnowledgeEntryTags, item)
 				}
 			}
 		}
@@ -758,9 +790,9 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 	}
 
-	// 9. Knowledge Entries
-	for _, item := range payload.KnowledgeEntries {
-		apply, exists, err := shouldApply("knowledge_entries", item.ID, item.UpdatedAt)
+	// 9. Notes
+	for _, item := range payload.Notes {
+		apply, exists, err := shouldApply("notes", item.ID, item.UpdatedAt)
 		if err != nil || !apply {
 			continue
 		}
@@ -773,10 +805,10 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 			typeID = &item.TypeID
 		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=$1, type_id=$2, title=$3, slug=$4, summary=$5, content_markdown=$6, entry_type=$7, is_published=$8, updated_at=$9 WHERE id=$10`,
+			_, err = tx.ExecContext(ctx, `UPDATE notes SET category_id=$1, type_id=$2, title=$3, slug=$4, summary=$5, content_markdown=$6, entry_type=$7, is_published=$8, updated_at=$9 WHERE id=$10`,
 				catID, typeID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.UpdatedAt, item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, type_id, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			_, err = tx.ExecContext(ctx, `INSERT INTO notes (id, category_id, type_id, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 				item.ID, catID, typeID, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.CreatedAt, item.UpdatedAt)
 		}
 		if err == nil {
@@ -784,9 +816,9 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 	}
 
-	// 10. Entry Property Values
-	for _, item := range payload.EntryPropertyValues {
-		apply, exists, err := shouldApply("entry_property_values", item.ID, item.UpdatedAt)
+	// 10. Note Property Values
+	for _, item := range payload.NotePropertyValues {
+		apply, exists, err := shouldApply("note_property_values", item.ID, item.UpdatedAt)
 		if err != nil || !apply {
 			continue
 		}
@@ -795,10 +827,10 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 			fieldDefID = &item.FieldDefinitionID
 		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE entry_property_values SET entry_id=$1, field_definition_id=$2, key=$3, value=$4, updated_at=$5 WHERE id=$6`,
+			_, err = tx.ExecContext(ctx, `UPDATE note_property_values SET note_id=$1, field_definition_id=$2, key=$3, value=$4, updated_at=$5 WHERE id=$6`,
 				item.EntryID, fieldDefID, item.Key, item.Value, item.UpdatedAt, item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO entry_property_values (id, entry_id, field_definition_id, key, value, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			_, err = tx.ExecContext(ctx, `INSERT INTO note_property_values (id, note_id, field_definition_id, key, value, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 				item.ID, item.EntryID, fieldDefID, item.Key, item.Value, item.CreatedAt, item.UpdatedAt)
 		}
 		if err == nil {
@@ -806,12 +838,12 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 	}
 
-	// 11. Knowledge Links
-	for _, item := range payload.KnowledgeLinks {
+	// 11. Note Links
+	for _, item := range payload.NoteLinks {
 		var existsID int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM knowledge_links WHERE id = $1`, item.ID).Scan(&existsID)
+		err := tx.QueryRowContext(ctx, `SELECT id FROM note_links WHERE id = $1`, item.ID).Scan(&existsID)
 		if errors.Is(err, sql.ErrNoRows) {
-			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_links (id, source_id, target_type, target_id, relation_type, notes, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			_, err = tx.ExecContext(ctx, `INSERT INTO note_links (id, source_id, target_type, target_id, relation_type, notes, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 				item.ID, item.SourceID, item.TargetType, item.TargetID, item.RelationType, item.Notes, item.CreatedAt)
 			if err == nil {
 				appliedCount++
@@ -819,19 +851,58 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 	}
 
-	// 12. Course Chapters
-	for _, item := range payload.CourseChapters {
-		apply, exists, err := shouldApply("course_structures", item.ID, item.UpdatedAt)
+	// 12. Knowledge Entries (UUID string)
+	for _, item := range payload.KnowledgeEntries {
+		apply, exists, err := shouldApplyString("knowledge_entries", item.ID, item.UpdatedAt)
 		if err != nil || !apply {
 			continue
 		}
-		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE course_structures SET course_id=$1, chapter_entry_id=$2, section_title=$3, chapter_order=$4, updated_at=$5 WHERE id=$6`,
-				item.CourseID, item.ChapterEntryID, item.SectionTitle, item.ChapterOrder, item.UpdatedAt, item.ID)
-		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO course_structures (id, course_id, chapter_entry_id, section_title, chapter_order, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-				item.ID, item.CourseID, item.ChapterEntryID, item.SectionTitle, item.ChapterOrder, item.CreatedAt, item.UpdatedAt)
+		var catID *int64
+		if item.CategoryID > 0 {
+			catID = &item.CategoryID
 		}
+		status := string(item.Status)
+		if status == "" {
+			status = "DRAFT"
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=$1, type_id=$2, status=$3, title=$4, slug=$5, summary=$6, content_markdown=$7, entry_type=$8, is_published=$9, updated_at=$10, deleted_at=$11 WHERE id=$12`,
+				catID, item.TypeID, status, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.UpdatedAt, item.DeletedAt, item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, type_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at, deleted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+				item.ID, catID, item.TypeID, status, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), item.IsPublished, item.CreatedAt, item.UpdatedAt, item.DeletedAt)
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
+	// 12b. Knowledge Hierarchies
+	for _, item := range payload.KnowledgeHierarchies {
+		var existsID int64
+		err := tx.QueryRowContext(ctx, `SELECT id FROM knowledge_hierarchies WHERE parent_entry_id = $1 AND child_entry_id = $2`, item.ParentEntryID, item.ChildEntryID).Scan(&existsID)
+		if errors.Is(err, sql.ErrNoRows) {
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_hierarchies (id, parent_entry_id, child_entry_id, display_order, created_at) VALUES ($1, $2, $3, $4, $5)`,
+				item.ID, item.ParentEntryID, item.ChildEntryID, item.DisplayOrder, item.CreatedAt)
+			if err == nil {
+				appliedCount++
+			}
+		} else if err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_hierarchies SET display_order = $1 WHERE id = $2`, item.DisplayOrder, existsID)
+			if err == nil {
+				appliedCount++
+			}
+		}
+	}
+
+	// 12c. Knowledge Entry Tags
+	for _, item := range payload.KnowledgeEntryTags {
+		createdAt := item.CreatedAt
+		if createdAt.IsZero() {
+			createdAt = time.Now()
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO knowledge_entry_tags (entry_id, tag_id, created_at) VALUES ($1, $2, $3) ON CONFLICT (entry_id, tag_id) DO NOTHING`,
+			item.EntryID, item.TagID, createdAt)
 		if err == nil {
 			appliedCount++
 		}

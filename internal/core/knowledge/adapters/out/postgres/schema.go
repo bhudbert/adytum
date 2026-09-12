@@ -8,141 +8,114 @@ import (
 
 func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	query := `
+	-- Nettoyage de l'ancienne table legacy si présente
+	DO $$
+	DECLARE
+		has_legacy boolean;
+		has_type boolean;
+		has_content boolean;
+		has_slug boolean;
+	BEGIN
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns 
+			WHERE table_name = 'knowledge_entries' AND column_name = 'id' AND data_type IN ('bigint', 'integer')
+		) INTO has_legacy;
+
+		IF has_legacy THEN
+			IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'notes') THEN
+				SELECT EXISTS (
+					SELECT 1 FROM information_schema.columns 
+					WHERE table_name = 'knowledge_entries' AND column_name = 'type_id'
+				) INTO has_type;
+
+				SELECT EXISTS (
+					SELECT 1 FROM information_schema.columns 
+					WHERE table_name = 'knowledge_entries' AND column_name = 'content_markdown'
+				) INTO has_content;
+
+				SELECT EXISTS (
+					SELECT 1 FROM information_schema.columns 
+					WHERE table_name = 'knowledge_entries' AND column_name = 'slug'
+				) INTO has_slug;
+
+				EXECUTE format('
+					INSERT INTO notes (id, title, category_id, type_id, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at)
+					SELECT id, title, category_id, %s, %s, summary, %s, ''SPEC_SHEET'', FALSE, created_at, updated_at
+					FROM knowledge_entries
+					ON CONFLICT (id) DO NOTHING',
+					CASE WHEN has_type THEN 'type_id' ELSE 'NULL::bigint' END,
+					CASE WHEN has_slug THEN 'slug' ELSE 'NULL::varchar' END,
+					CASE WHEN has_content THEN 'content_markdown' ELSE '''''' END
+				);
+			END IF;
+
+			EXECUTE 'DROP TABLE IF EXISTS course_structures CASCADE';
+			EXECUTE 'DROP TABLE IF EXISTS knowledge_links CASCADE';
+			EXECUTE 'DROP TABLE IF EXISTS entry_property_values CASCADE';
+			EXECUTE 'DROP TABLE IF EXISTS knowledge_entries CASCADE';
+		END IF;
+
+		IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'knowledge_entries')
+		   AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_entries' AND column_name = 'deleted_at') THEN
+			ALTER TABLE knowledge_entries ADD COLUMN deleted_at TIMESTAMPTZ;
+		END IF;
+
+		IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'knowledge_entries') THEN
+			IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_entries' AND column_name = 'type_id') THEN
+				ALTER TABLE knowledge_entries ADD COLUMN type_id BIGINT REFERENCES metadata_types(id) ON DELETE SET NULL;
+			END IF;
+			IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_entries' AND column_name = 'status') THEN
+				ALTER TABLE knowledge_entries ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'DRAFT';
+			END IF;
+		END IF;
+	END $$;
+
 	CREATE TABLE IF NOT EXISTS knowledge_entries (
-		id BIGSERIAL PRIMARY KEY,
-		title TEXT NOT NULL,
+		id TEXT PRIMARY KEY,
 		category_id BIGINT REFERENCES metadata_categories(id) ON DELETE SET NULL,
 		type_id BIGINT REFERENCES metadata_types(id) ON DELETE SET NULL,
+		status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
+		title TEXT NOT NULL,
 		slug VARCHAR(255),
 		summary TEXT NOT NULL DEFAULT '',
 		content_markdown TEXT NOT NULL DEFAULT '',
-		entry_type VARCHAR(50) NOT NULL DEFAULT 'SPEC_SHEET',
+		entry_type VARCHAR(32) NOT NULL DEFAULT 'PAGE',
 		is_published BOOLEAN NOT NULL DEFAULT FALSE,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-	);
-
-	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS type_id BIGINT REFERENCES metadata_types(id) ON DELETE SET NULL;
-	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS slug VARCHAR(255);
-	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS content_markdown TEXT NOT NULL DEFAULT '';
-	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS entry_type VARCHAR(50) NOT NULL DEFAULT 'SPEC_SHEET';
-	ALTER TABLE knowledge_entries ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT FALSE;
-
-	CREATE UNIQUE INDEX IF NOT EXISTS idx_knowledge_entries_slug ON knowledge_entries(slug) WHERE slug IS NOT NULL AND slug != '';
-	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type_id ON knowledge_entries(type_id);
-	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type ON knowledge_entries(entry_type);
-	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_published ON knowledge_entries(is_published);
-	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_category ON knowledge_entries(category_id);
-	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_created_at ON knowledge_entries(created_at DESC);
-
-	CREATE TABLE IF NOT EXISTS course_structures (
-		id BIGSERIAL PRIMARY KEY,
-		course_id BIGINT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
-		chapter_entry_id BIGINT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
-		section_title VARCHAR(150) NOT NULL DEFAULT '',
-		chapter_order INT NOT NULL DEFAULT 0,
-		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		CONSTRAINT uq_course_chapter UNIQUE (course_id, chapter_entry_id)
+		deleted_at TIMESTAMPTZ
 	);
 
-	CREATE INDEX IF NOT EXISTS idx_course_chapter_order ON course_structures(course_id, chapter_order);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_category ON knowledge_entries(category_id);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type ON knowledge_entries(entry_type);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_type_id ON knowledge_entries(type_id);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_status ON knowledge_entries(status);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_slug ON knowledge_entries(slug);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entries_deleted_at ON knowledge_entries(deleted_at);
 
-	CREATE TABLE IF NOT EXISTS category_field_definitions (
+	CREATE TABLE IF NOT EXISTS knowledge_entry_tags (
+		entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+		tag_id BIGINT NOT NULL REFERENCES metadata_tags(id) ON DELETE CASCADE,
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		PRIMARY KEY (entry_id, tag_id)
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_knowledge_entry_tags_tag_id ON knowledge_entry_tags(tag_id);
+
+	CREATE TABLE IF NOT EXISTS knowledge_hierarchies (
 		id BIGSERIAL PRIMARY KEY,
-		category_id BIGINT NOT NULL REFERENCES metadata_categories(id) ON DELETE CASCADE,
-		key TEXT NOT NULL,
-		label TEXT NOT NULL,
-		data_type VARCHAR(32) NOT NULL DEFAULT 'STRING',
-		enum_options TEXT NOT NULL DEFAULT '',
-		required BOOLEAN NOT NULL DEFAULT FALSE,
+		parent_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+		child_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
 		display_order INT NOT NULL DEFAULT 0,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		CONSTRAINT uq_category_field_def_category_key UNIQUE (category_id, key)
+		CONSTRAINT uq_knowledge_hierarchy UNIQUE (parent_entry_id, child_entry_id)
 	);
 
-	CREATE INDEX IF NOT EXISTS idx_category_field_definitions_category ON category_field_definitions(category_id, display_order);
-
-	CREATE TABLE IF NOT EXISTS entry_property_values (
-		id BIGSERIAL PRIMARY KEY,
-		entry_id BIGINT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
-		field_definition_id BIGINT REFERENCES category_field_definitions(id) ON DELETE SET NULL,
-		key TEXT NOT NULL,
-		value TEXT NOT NULL DEFAULT '',
-		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		CONSTRAINT uq_entry_property_values_entry_key UNIQUE (entry_id, key)
-	);
-
-	CREATE INDEX IF NOT EXISTS idx_entry_property_values_entry ON entry_property_values(entry_id);
-
-	CREATE TABLE IF NOT EXISTS knowledge_links (
-		id BIGSERIAL PRIMARY KEY,
-		source_id BIGINT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
-		target_type VARCHAR(64) NOT NULL DEFAULT 'knowledge_entry',
-		target_id BIGINT NOT NULL,
-		relation_type VARCHAR(64) NOT NULL,
-		notes TEXT NOT NULL DEFAULT '',
-		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-	);
-
-	CREATE INDEX IF NOT EXISTS idx_knowledge_links_source ON knowledge_links(source_id);
-	CREATE INDEX IF NOT EXISTS idx_knowledge_links_target ON knowledge_links(target_type, target_id);
-
-	CREATE TABLE IF NOT EXISTS revision_subjects (
-		id BIGSERIAL PRIMARY KEY,
-		title TEXT NOT NULL,
-		description TEXT NOT NULL DEFAULT '',
-		color VARCHAR(32) NOT NULL DEFAULT '#4f46e5',
-		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		deleted_at TIMESTAMPTZ NULL
-	);
-
-	CREATE INDEX IF NOT EXISTS idx_revision_subjects_deleted_at ON revision_subjects(deleted_at);
-	CREATE INDEX IF NOT EXISTS idx_revision_subjects_created_at ON revision_subjects(created_at DESC);
-
-	CREATE TABLE IF NOT EXISTS revision_cards (
-		id BIGSERIAL PRIMARY KEY,
-		subject_id BIGINT NOT NULL REFERENCES revision_subjects(id) ON DELETE CASCADE,
-		title TEXT NOT NULL,
-		format VARCHAR(20) NOT NULL DEFAULT 'TWO_STEPS',
-		step1_content TEXT NOT NULL DEFAULT '',
-		step2_content TEXT NOT NULL DEFAULT '',
-		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-		deleted_at TIMESTAMPTZ NULL
-	);
-
-	CREATE INDEX IF NOT EXISTS idx_revision_cards_subject_id ON revision_cards(subject_id);
-	CREATE INDEX IF NOT EXISTS idx_revision_cards_deleted_at ON revision_cards(deleted_at);
-	CREATE INDEX IF NOT EXISTS idx_revision_cards_created_at ON revision_cards(created_at DESC);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_parent_order ON knowledge_hierarchies(parent_entry_id, display_order);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_child ON knowledge_hierarchies(child_entry_id);
 	`
-	// Migration défensive si revision_cards préexistait sans subject_id
-	defensiveMigration := `
-	DO $$
-	BEGIN
-		IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'revision_cards')
-		   AND NOT EXISTS (
-			SELECT 1 FROM information_schema.columns 
-			WHERE table_name = 'revision_cards' AND column_name = 'subject_id'
-		) THEN
-			INSERT INTO revision_subjects (title, description, color, created_at, updated_at)
-			SELECT 'Général', 'Sujet par défaut', '#4f46e5', NOW(), NOW()
-			WHERE NOT EXISTS (SELECT 1 FROM revision_subjects);
-
-			ALTER TABLE revision_cards ADD COLUMN subject_id BIGINT REFERENCES revision_subjects(id) ON DELETE CASCADE;
-			UPDATE revision_cards SET subject_id = (SELECT id FROM revision_subjects ORDER BY id ASC LIMIT 1) WHERE subject_id IS NULL;
-			ALTER TABLE revision_cards ALTER COLUMN subject_id SET NOT NULL;
-		END IF;
-	END $$;
-	`
-	_, _ = db.ExecContext(ctx, defensiveMigration)
-
-	_, err := db.ExecContext(ctx, query)
-	if err != nil {
-		return fmt.Errorf("create knowledge schema: %w", err)
+	if _, err := db.ExecContext(ctx, query); err != nil {
+		return fmt.Errorf("ensure knowledge schema postgres: %w", err)
 	}
 	return nil
 }

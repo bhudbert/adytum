@@ -13,7 +13,13 @@
             <tbody class="divide-y divide-slate-100 bg-white">
                 {{range .MetadataTypes}}
                 <tr class="transition hover:bg-slate-50">
-                    <td class="px-5 py-4"><strong class="font-medium text-slate-900">{{.Name}}</strong><p class="text-xs text-slate-500">{{if .Description}}{{.Description}}{{else}}-{{end}}</p></td>
+                    <td class="px-5 py-4">
+                        <strong class="font-medium text-slate-900">{{.Name}}</strong>
+                        {{if .ParentName}}
+                        <span class="ml-2 inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600 font-normal">↳ {{.ParentName}}</span>
+                        {{end}}
+                        <p class="text-xs text-slate-500">{{if .Description}}{{.Description}}{{else}}-{{end}}</p>
+                    </td>
                     <td class="px-5 py-4 text-slate-600">{{.ApplicableEntityTypes}}</td>
                     <td class="px-5 py-4 text-right"><a href="/metadata/types/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50">Modifier</a><button class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50" hx-delete="/metadata/types/{{.ID}}" hx-target="#metadata-type-list" hx-swap="outerHTML" hx-confirm="Supprimer ce type ?">Supprimer</button></td>
                 </tr>

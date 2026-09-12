@@ -1,0 +1,12 @@
+{{define "type-parent-select"}}
+<div id="type-parent-select-container" class="space-y-2">
+    <label for="parent_id" class="text-sm font-medium text-slate-700">Type parent (optionnel)</label>
+    <select id="parent_id" name="parent_id" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+        <option value="">-- Aucun (Type racine) --</option>
+        {{range .EligibleParentTypes}}
+        <option value="{{.ID}}" {{if eq .ID $.SelectedParentID}}selected{{end}}>{{.Name}} ({{.ApplicableEntityTypes}})</option>
+        {{end}}
+    </select>
+    <p class="text-xs text-slate-500">Seuls les types compatibles avec les entités sélectionnées sont proposés.</p>
+</div>
+{{end}}

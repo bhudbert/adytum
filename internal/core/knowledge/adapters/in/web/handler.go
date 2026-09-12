@@ -2,1062 +2,595 @@ package web
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"html/template"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
-	documentsapp "adytum/internal/core/documents/application"
-	documentsdomain "adytum/internal/core/documents/domain"
 	knowledgeapp "adytum/internal/core/knowledge/application"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
-	projectsapp "adytum/internal/core/projects/application"
-	projectsdomain "adytum/internal/core/projects/domain"
 	classificationapp "adytum/internal/shared/classification/application"
 	classificationdomain "adytum/internal/shared/classification/domain"
-	contactsapp "adytum/internal/shared/contacts/application"
-	contactsdomain "adytum/internal/shared/contacts/domain"
 	"adytum/internal/view"
 )
 
-type FieldWithValue struct {
-	Definition knowledgedomain.CategoryFieldDefinition
-	Value      string
+type CategoryFlatOption struct {
+	ID   int64
+	Name string
 }
 
-type pageData struct {
-	Title                    string
-	Page                     string
-	KnowledgeEntries         []knowledgedomain.KnowledgeEntry
-	KnowledgeEntry           knowledgedomain.KnowledgeEntry
-	KnowledgeProperties      []knowledgedomain.EntryPropertyValue
-	KnowledgeLinks           []knowledgedomain.KnowledgeLink
-	CategoryFieldDefinitions []knowledgedomain.CategoryFieldDefinition
-	FieldsWithValues         []FieldWithValue
-	CourseHierarchy          *knowledgedomain.CourseHierarchy
-	CourseNavigation         knowledgedomain.CourseNavigation
-	MarkdownHTML             template.HTML
-	MetadataTypes            []classificationdomain.MetadataType
-	MetadataCategories       []classificationdomain.MetadataCategory
-	MetadataCategory         classificationdomain.MetadataCategory
-	Persons                  []contactsdomain.Person
-	Projects                 []projectsdomain.Project
-	Tasks                    []projectsdomain.Task
-	SelectedCategoryID       int64
-	AudioAttachments         []documentsdomain.EntryAudioAttachment
-	AvailableAudioTracks     []documentsdomain.AudioTrack
-	ErrorMessage             string
+type CategoryTree struct {
+	Category            classificationdomain.MetadataCategory
+	Subcategories       []CategoryTree
+	Books               []knowledgedomain.KnowledgeEntry
+	HasSubcategoryBooks bool
+	TotalBooksCount     int
+}
+
+func (c CategoryTree) HasBooks() bool {
+	return len(c.Books) > 0
+}
+
+func (c CategoryTree) HasAnyBooks() bool {
+	return len(c.Books) > 0 || c.HasSubcategoryBooks
+}
+
+func (c CategoryTree) FlattenOptions(prefix string) []CategoryFlatOption {
+	var opts []CategoryFlatOption
+	opts = append(opts, CategoryFlatOption{
+		ID:   c.Category.ID,
+		Name: prefix + c.Category.Name,
+	})
+	for _, sub := range c.Subcategories {
+		opts = append(opts, sub.FlattenOptions(prefix+"  ↳ ")...)
+	}
+	return opts
+}
+
+type SidebarData struct {
+	RootCategories []CategoryTree
+	ActiveBookID   string
+}
+
+type ReaderPageData struct {
+	Title        string
+	Page         string
+	Navigation   *knowledgedomain.PageNavigation
+	ContentHTML  template.HTML
+	Book         knowledgedomain.KnowledgeEntry
+	CurrentPage  knowledgedomain.KnowledgeEntry
+	TOC          knowledgedomain.TableOfContents
+	PrevPage     *knowledgedomain.KnowledgeEntry
+	NextPage     *knowledgedomain.KnowledgeEntry
+	ErrorMessage string
+}
+
+type TOCPageData struct {
+	Title        string
+	Page         string
+	Book         knowledgedomain.KnowledgeEntry
+	TOC          knowledgedomain.TableOfContents
+	ErrorMessage string
 }
 
 type Handler struct {
-	knowledge          *knowledgeapp.KnowledgeService
-	metadataTypes      *classificationapp.MetadataTypeService
-	metadataCategories *classificationapp.MetadataCategoryService
-	persons            *contactsapp.PersonService
-	projects           *projectsapp.ProjectService
-	tasks              *projectsapp.TaskService
-	audioService       *documentsapp.AudioService
-	renderer           *view.Renderer
+	knowledge  *knowledgeapp.KnowledgeService
+	categories *classificationapp.MetadataCategoryService
+	types      *classificationapp.MetadataTypeService
+	tags       *classificationapp.MetadataTagService
+	renderer   *view.Renderer
 }
 
 func NewHandler(
 	knowledge *knowledgeapp.KnowledgeService,
-	metadataTypes *classificationapp.MetadataTypeService,
-	metadataCategories *classificationapp.MetadataCategoryService,
-	persons *contactsapp.PersonService,
-	projects *projectsapp.ProjectService,
-	tasks *projectsapp.TaskService,
-	audioService *documentsapp.AudioService,
+	categories *classificationapp.MetadataCategoryService,
+	types *classificationapp.MetadataTypeService,
+	tags *classificationapp.MetadataTagService,
 	renderer *view.Renderer,
 ) *Handler {
 	return &Handler{
-		knowledge:          knowledge,
-		metadataTypes:      metadataTypes,
-		metadataCategories: metadataCategories,
-		persons:            persons,
-		projects:           projects,
-		tasks:              tasks,
-		audioService:       audioService,
-		renderer:           renderer,
+		knowledge:  knowledge,
+		categories: categories,
+		types:      types,
+		tags:       tags,
+		renderer:   renderer,
 	}
 }
 
-func (h *Handler) getKnowledgeTypes(ctx context.Context) []classificationdomain.MetadataType {
-	if h.metadataTypes == nil {
-		return nil
+// Sidebar renders the drawer navigation (Level 2 contextual menu)
+func (h *Handler) Sidebar(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	activeBookID := r.URL.Query().Get("book_id")
+
+	var allKnowledgeCats []classificationdomain.MetadataCategory
+	if h.categories != nil {
+		allKnowledgeCats, _ = h.categories.ListForEntity(ctx, "knowledge")
 	}
-	types, err := h.metadataTypes.ListForEntity(ctx, "knowledge")
-	if err == nil && len(types) > 0 {
-		return types
+
+	trees := h.buildKnowledgeCategoryTrees(ctx, allKnowledgeCats)
+
+	data := SidebarData{
+		RootCategories: trees,
+		ActiveBookID:   activeBookID,
 	}
-	allTypes, err := h.metadataTypes.List(ctx)
-	if err == nil {
-		return allTypes
+
+	if err := h.renderer.Render(w, "knowledge-sidebar", data); err != nil {
+		http.Error(w, "render sidebar error: "+err.Error(), http.StatusInternalServerError)
 	}
-	return nil
 }
 
-// PreviewMarkdown renders Markdown content in real-time for HTMX preview
-func (h *Handler) PreviewMarkdown(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) buildKnowledgeCategoryTrees(ctx context.Context, allCats []classificationdomain.MetadataCategory) []CategoryTree {
+	catMap := make(map[int64]classificationdomain.MetadataCategory, len(allCats))
+	childrenMap := make(map[int64][]classificationdomain.MetadataCategory)
+
+	for _, cat := range allCats {
+		catMap[cat.ID] = cat
+		pID := cat.ParentIDInt64()
+		childrenMap[pID] = append(childrenMap[pID], cat)
+	}
+
+	var buildTree func(cat classificationdomain.MetadataCategory) CategoryTree
+	buildTree = func(cat classificationdomain.MetadataCategory) CategoryTree {
+		books, _ := h.knowledge.ListBooksByCategory(ctx, cat.ID)
+		var subtrees []CategoryTree
+		hasSubBooks := false
+		totalBooks := len(books)
+		for _, child := range childrenMap[cat.ID] {
+			sub := buildTree(child)
+			if len(sub.Books) > 0 || sub.HasSubcategoryBooks {
+				hasSubBooks = true
+			}
+			totalBooks += sub.TotalBooksCount
+			subtrees = append(subtrees, sub)
+		}
+		return CategoryTree{
+			Category:            cat,
+			Subcategories:       subtrees,
+			Books:               books,
+			HasSubcategoryBooks: hasSubBooks,
+			TotalBooksCount:     totalBooks,
+		}
+	}
+
+	var rootTrees []CategoryTree
+	for _, cat := range allCats {
+		// A root category in this filtered set is one where ParentID is nil/0
+		// or where its ParentID does not exist in the filtered knowledge categories
+		pID := cat.ParentIDInt64()
+		if pID == 0 || catMap[pID].ID == 0 {
+			rootTrees = append(rootTrees, buildTree(cat))
+		}
+	}
+
+	return rootTrees
+}
+
+// ReaderPage displays a book page with Markdown rendered and Next/Prev navigation
+func (h *Handler) ReaderPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	bookID := r.PathValue("bookID")
+	pageID := r.PathValue("pageID")
+
+	if bookID == "" {
+		http.Redirect(w, r, "/knowledge/sidebar", http.StatusSeeOther)
+		return
+	}
+
+	nav, err := h.knowledge.GetPageNavigation(ctx, bookID, pageID)
+	if err != nil {
+		http.Error(w, "book not found: "+err.Error(), http.StatusNotFound)
+		return
+	}
+
+	// Make sure tags are populated on CurrentPage
+	if len(nav.CurrentPage.TagNames) == 0 && nav.CurrentPage.ID != "" {
+		tagIDs, tagNames, _ := h.knowledge.GetEntryTags(ctx, nav.CurrentPage.ID)
+		nav.CurrentPage.TagIDs = tagIDs
+		nav.CurrentPage.TagNames = tagNames
+	}
+
+	htmlContent, err := knowledgeapp.RenderMarkdown(nav.CurrentPage.ContentMarkdown)
+	if err != nil {
+		htmlContent = "<p class=\"text-rose-500\">Erreur de rendu Markdown: " + template.HTMLEscapeString(err.Error()) + "</p>"
+	}
+
+	data := ReaderPageData{
+		Title:       nav.CurrentPage.Title + " - " + nav.TOC.Book.Title,
+		Page:        "knowledge-reader",
+		Navigation:  nav,
+		ContentHTML: template.HTML(htmlContent),
+		Book:        nav.TOC.Book,
+		CurrentPage: nav.CurrentPage,
+		TOC:         nav.TOC,
+		PrevPage:    nav.PrevPage,
+		NextPage:    nav.NextPage,
+	}
+
+	if r.Header.Get("HX-Request") == "true" {
+		if err := h.renderer.Render(w, "knowledge-reader-content", data); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// TOCPage displays the table of contents and management view
+func (h *Handler) TOCPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	bookID := r.PathValue("bookID")
+
+	toc, err := h.knowledge.GetTableOfContents(ctx, bookID)
+	if err != nil {
+		http.Error(w, "book not found: "+err.Error(), http.StatusNotFound)
+		return
+	}
+
+	data := TOCPageData{
+		Title: "Sommaire - " + toc.Book.Title,
+		Page:  "knowledge-toc-manage",
+		Book:  toc.Book,
+		TOC:   toc,
+	}
+
+	if r.Header.Get("HX-Request") == "true" {
+		if err := h.renderer.Render(w, "knowledge-toc-manage-content", data); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// Reorder handles HTMX reordering of chapters/pages
+func (h *Handler) Reorder(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	bookID := r.PathValue("bookID")
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "invalid form data", http.StatusBadRequest)
+		http.Error(w, "invalid form", http.StatusBadRequest)
 		return
 	}
 
-	raw := r.FormValue("content_markdown")
-	htmlStr, err := knowledgeapp.RenderMarkdown(raw)
-	if err != nil {
-		htmlStr = "<p class=\"text-xs text-rose-500\">Erreur de parsing Markdown: " + err.Error() + "</p>"
+	parentID := r.FormValue("parent_id")
+	if parentID == "" {
+		parentID = bookID
 	}
 
-	data := pageData{
-		MarkdownHTML: template.HTML(htmlStr),
+	childIDs := r.Form["child_ids[]"]
+	if len(childIDs) == 0 {
+		childIDs = r.Form["child_id"]
 	}
 
-	if err := h.renderer.Render(w, "knowledge-markdown-preview", data); err != nil {
-		slog.ErrorContext(r.Context(), "previewMarkdown: render", "error", err)
-		http.Error(w, "unable to render preview", http.StatusInternalServerError)
-	}
-}
-
-// FieldsTemplate handles dynamic HTMX rendering of category fields
-func (h *Handler) FieldsTemplate(w http.ResponseWriter, r *http.Request) {
-	categoryIDStr := r.URL.Query().Get("category_id")
-	entryIDStr := r.URL.Query().Get("entry_id")
-
-	categoryID, _ := strconv.ParseInt(categoryIDStr, 10, 64)
-	entryID, _ := strconv.ParseInt(entryIDStr, 10, 64)
-
-	var fieldDefs []knowledgedomain.CategoryFieldDefinition
-	var propValues []knowledgedomain.EntryPropertyValue
-
-	if categoryID > 0 {
-		fieldDefs, _ = h.knowledge.ListFieldDefinitionsByCategory(r.Context(), categoryID)
-	}
-
-	if entryID > 0 {
-		if entry, err := h.knowledge.GetEntry(r.Context(), entryID, false); err == nil {
-			propValues = entry.PropertyValues
+	if len(childIDs) > 0 {
+		if err := h.knowledge.ReorderChildren(ctx, parentID, childIDs); err != nil {
+			http.Error(w, "reorder error: "+err.Error(), http.StatusInternalServerError)
+			return
 		}
 	}
 
-	var fieldsWithVals []FieldWithValue
-	valMap := make(map[string]string)
-	for _, p := range propValues {
-		valMap[p.Key] = p.Value
-	}
-	for _, def := range fieldDefs {
-		fieldsWithVals = append(fieldsWithVals, FieldWithValue{
-			Definition: def,
-			Value:      valMap[def.Key],
-		})
-	}
-
-	data := pageData{
-		CategoryFieldDefinitions: fieldDefs,
-		FieldsWithValues:         fieldsWithVals,
-		KnowledgeProperties:      propValues,
-		SelectedCategoryID:       categoryID,
-	}
-
-	if err := h.renderer.Render(w, "knowledge-fields-template", data); err != nil {
-		slog.ErrorContext(r.Context(), "fieldsTemplate: render", "error", err)
-		http.Error(w, "unable to render fields template", http.StatusInternalServerError)
-	}
-}
-
-func (h *Handler) KnowledgePage(w http.ResponseWriter, r *http.Request) {
-	categoryIDStr := r.URL.Query().Get("category_id")
-	var entries []knowledgedomain.KnowledgeEntry
-	var selectedCatID int64
-	var err error
-
-	if categoryIDStr != "" {
-		selectedCatID, _ = strconv.ParseInt(categoryIDStr, 10, 64)
-	}
-
-	if selectedCatID > 0 {
-		entries, err = h.knowledge.ListEntriesByCategory(r.Context(), selectedCatID)
-	} else {
-		entries, err = h.knowledge.ListEntries(r.Context())
-	}
-
+	toc, err := h.knowledge.GetTableOfContents(ctx, bookID)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "knowledgePage: list entries", "error", err)
-		http.Error(w, "unable to load knowledge entries", http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	categories, _ := h.metadataCategories.List(r.Context())
-	types := h.getKnowledgeTypes(r.Context())
-
-	data := pageData{
-		Title:              "Base de connaissances - Adytum",
-		Page:               "knowledge",
-		KnowledgeEntries:   entries,
-		MetadataTypes:      types,
-		MetadataCategories: categories,
-		SelectedCategoryID: selectedCatID,
+	data := TOCPageData{
+		Book: toc.Book,
+		TOC:  toc,
 	}
-
-	if isHTMXRequest(r) && r.Header.Get("HX-Target") == "knowledge-list" {
-		if err := h.renderer.Render(w, "knowledge-list", data); err != nil {
-			slog.ErrorContext(r.Context(), "knowledgePage: render list fragment", "error", err)
-			http.Error(w, "unable to render knowledge list", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	if err := h.renderer.Render(w, "home", data); err != nil {
-		slog.ErrorContext(r.Context(), "knowledgePage: render", "error", err)
-		http.Error(w, "unable to render knowledge page", http.StatusInternalServerError)
-	}
+	_ = h.renderer.Render(w, "knowledge-toc-tree", data)
 }
 
-func (h *Handler) KnowledgeNewPage(w http.ResponseWriter, r *http.Request) {
-	categories, _ := h.metadataCategories.List(r.Context())
-	types := h.getKnowledgeTypes(r.Context())
+// CreateBook creates a new book
+func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
 
-	categoryIDStr := r.URL.Query().Get("category_id")
-	var selectedCatID int64
-	var fieldDefs []knowledgedomain.CategoryFieldDefinition
-	var fieldsWithVals []FieldWithValue
+	title := strings.TrimSpace(r.FormValue("title"))
+	summary := strings.TrimSpace(r.FormValue("summary"))
+	catIDStr := r.FormValue("category_id")
+	catID, _ := strconv.ParseInt(catIDStr, 10, 64)
 
-	if categoryIDStr != "" {
-		selectedCatID, _ = strconv.ParseInt(categoryIDStr, 10, 64)
-		if selectedCatID > 0 {
-			fieldDefs, _ = h.knowledge.ListFieldDefinitionsByCategory(r.Context(), selectedCatID)
-			for _, def := range fieldDefs {
-				fieldsWithVals = append(fieldsWithVals, FieldWithValue{Definition: def})
+	if title == "" {
+		http.Error(w, "title is required", http.StatusBadRequest)
+		return
+	}
+
+	typeIDStr := r.FormValue("type_id")
+	var typeID *int64
+	if typeIDStr != "" && typeIDStr != "0" {
+		if tid, err := strconv.ParseInt(typeIDStr, 10, 64); err == nil && tid > 0 {
+			typeID = &tid
+		}
+	}
+
+	statusStr := strings.TrimSpace(r.FormValue("status"))
+	status := knowledgedomain.StatusDraft
+	if statusStr != "" {
+		status = knowledgedomain.EntryStatus(statusStr)
+	}
+
+	book, err := h.knowledge.CreateBookWithOptions(r.Context(), title, summary, catID, typeID, status, nil)
+	if err != nil {
+		http.Error(w, "create book error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	http.Redirect(w, r, "/knowledge/books/"+book.ID+"/read", http.StatusSeeOther)
+}
+
+// CreateChapter creates a chapter under a book
+func (h *Handler) CreateChapter(w http.ResponseWriter, r *http.Request) {
+	bookID := r.PathValue("bookID")
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+
+	title := strings.TrimSpace(r.FormValue("title"))
+	if title == "" {
+		http.Error(w, "title is required", http.StatusBadRequest)
+		return
+	}
+
+	parentID := r.FormValue("parent_id")
+	if parentID == "" {
+		parentID = bookID
+	}
+
+	_, err := h.knowledge.CreateChapter(r.Context(), parentID, title)
+	if err != nil {
+		http.Error(w, "create chapter error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if r.Header.Get("HX-Request") == "true" {
+		toc, _ := h.knowledge.GetTableOfContents(r.Context(), bookID)
+		_ = h.renderer.Render(w, "knowledge-toc-tree", TOCPageData{Book: toc.Book, TOC: toc})
+		return
+	}
+
+	http.Redirect(w, r, "/knowledge/books/"+bookID+"/toc", http.StatusSeeOther)
+}
+
+// CreatePage creates a page under a chapter
+func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
+	parentID := r.PathValue("parentID")
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+
+	title := strings.TrimSpace(r.FormValue("title"))
+	content := r.FormValue("content_markdown")
+	bookID := r.FormValue("book_id")
+
+	if title == "" {
+		http.Error(w, "title is required", http.StatusBadRequest)
+		return
+	}
+
+	typeIDStr := r.FormValue("type_id")
+	var typeID *int64
+	if typeIDStr != "" && typeIDStr != "0" {
+		if tid, err := strconv.ParseInt(typeIDStr, 10, 64); err == nil && tid > 0 {
+			typeID = &tid
+		}
+	}
+
+	statusStr := strings.TrimSpace(r.FormValue("status"))
+	status := knowledgedomain.StatusDraft
+	if statusStr != "" {
+		status = knowledgedomain.EntryStatus(statusStr)
+	}
+
+	tagIDStrs := r.Form["tag_ids[]"]
+	if len(tagIDStrs) == 0 {
+		tagIDStrs = r.Form["tag_ids"]
+	}
+	var tagIDs []int64
+	for _, tidStr := range tagIDStrs {
+		if tid, err := strconv.ParseInt(tidStr, 10, 64); err == nil && tid > 0 {
+			tagIDs = append(tagIDs, tid)
+		}
+	}
+
+	page, err := h.knowledge.CreatePageWithOptions(r.Context(), parentID, title, content, typeID, status, tagIDs)
+	if err != nil {
+		http.Error(w, "create page error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if bookID == "" {
+		bookID, _ = h.knowledge.GetBookIDForEntry(r.Context(), parentID)
+	}
+
+	if r.Header.Get("HX-Request") == "true" {
+		http.Redirect(w, r, "/knowledge/books/"+bookID+"/read/"+page.ID, http.StatusSeeOther)
+		return
+	}
+
+	http.Redirect(w, r, "/knowledge/books/"+bookID+"/read/"+page.ID, http.StatusSeeOther)
+}
+
+// EditPageForm displays the form to edit a page's markdown content and classification
+func (h *Handler) EditPageForm(w http.ResponseWriter, r *http.Request) {
+	pageID := r.PathValue("id")
+	entry, err := h.knowledge.GetEntry(r.Context(), pageID)
+	if err != nil {
+		http.Error(w, "entry not found", http.StatusNotFound)
+		return
+	}
+
+	bookID, _ := h.knowledge.GetBookIDForEntry(r.Context(), pageID)
+
+	var allTypes []classificationdomain.MetadataType
+	if h.types != nil {
+		allTypes, _ = h.types.ListForEntity(r.Context(), "knowledge")
+		if entry.TypeID != nil && *entry.TypeID > 0 {
+			var found bool
+			for _, t := range allTypes {
+				if t.ID == *entry.TypeID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				if existingType, err := h.types.FindByID(r.Context(), *entry.TypeID); err == nil {
+					allTypes = append(allTypes, existingType)
+				}
 			}
 		}
 	}
 
-	data := pageData{
-		Title:                    "Nouvelle fiche de connaissance - Adytum",
-		Page:                     "knowledge-new",
-		MetadataTypes:            types,
-		MetadataCategories:       categories,
-		SelectedCategoryID:       selectedCatID,
-		CategoryFieldDefinitions: fieldDefs,
-		FieldsWithValues:         fieldsWithVals,
+	var allTags []classificationdomain.MetadataTag
+	if h.tags != nil {
+		allTags, _ = h.tags.ListForEntity(r.Context(), "knowledge")
+		for _, tid := range entry.TagIDs {
+			var found bool
+			for _, t := range allTags {
+				if t.ID == tid {
+					found = true
+					break
+				}
+			}
+			if !found {
+				if existingTag, err := h.tags.FindByID(r.Context(), tid); err == nil {
+					allTags = append(allTags, existingTag)
+				}
+			}
+		}
+	}
+
+	hasTagMap := make(map[int64]bool)
+	for _, tid := range entry.TagIDs {
+		hasTagMap[tid] = true
+	}
+
+	var selectedTypeID int64
+	if entry.TypeID != nil {
+		selectedTypeID = *entry.TypeID
+	}
+
+	data := struct {
+		Title          string
+		Page           string
+		Entry          *knowledgedomain.KnowledgeEntry
+		BookID         string
+		Types          []classificationdomain.MetadataType
+		SelectedTypeID int64
+		AllTags        []classificationdomain.MetadataTag
+		HasTag         map[int64]bool
+		Statuses       []knowledgedomain.EntryStatus
+	}{
+		Title:          "Modifier la page - " + entry.Title,
+		Page:           "knowledge-page-edit",
+		Entry:          entry,
+		BookID:         bookID,
+		Types:          allTypes,
+		SelectedTypeID: selectedTypeID,
+		AllTags:        allTags,
+		HasTag:         hasTagMap,
+		Statuses:       []knowledgedomain.EntryStatus{knowledgedomain.StatusDraft, knowledgedomain.StatusReview, knowledgedomain.StatusCompleted},
+	}
+
+	if r.Header.Get("HX-Request") == "true" {
+		if err := h.renderer.Render(w, "knowledge-page-edit", data); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
 	}
 
 	if err := h.renderer.Render(w, "home", data); err != nil {
-		slog.ErrorContext(r.Context(), "knowledgeNewPage: render", "error", err)
-		http.Error(w, "unable to render knowledge new form", http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
 
-func (h *Handler) KnowledgeDetailPage(w http.ResponseWriter, r *http.Request) {
-	id, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
+// UpdatePage updates a page's content, type, status, and tags
+func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
+	pageID := r.PathValue("id")
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
 		return
 	}
 
-	entry, err := h.knowledge.GetEntry(r.Context(), id, true)
+	entry, err := h.knowledge.GetEntry(r.Context(), pageID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
-			http.NotFound(w, r)
-			return
-		}
-		slog.ErrorContext(r.Context(), "knowledgeDetailPage: get entry", "error", err)
-		http.Error(w, "unable to load knowledge entry", http.StatusInternalServerError)
+		http.Error(w, "entry not found", http.StatusNotFound)
 		return
 	}
 
-	otherEntries, _ := h.knowledge.ListEntries(r.Context())
-	persons, _ := h.persons.List(r.Context())
-	projects, _ := h.projects.List(r.Context())
-	tasks, _ := h.tasks.List(r.Context())
-	types := h.getKnowledgeTypes(r.Context())
+	entry.Title = strings.TrimSpace(r.FormValue("title"))
+	entry.ContentMarkdown = r.FormValue("content_markdown")
+	bookID := r.FormValue("book_id")
 
-	var audioAttachments []documentsdomain.EntryAudioAttachment
-	var availableTracks []documentsdomain.AudioTrack
-	if h.audioService != nil {
-		audioAttachments, _ = h.audioService.ListEntryAttachments(r.Context(), id)
-		availableTracks, _ = h.audioService.ListTracks(r.Context(), "")
-	}
-
-	data := pageData{
-		Title:                entry.Title + " - Connaissance - Adytum",
-		Page:                 "knowledge-detail",
-		KnowledgeEntry:       *entry,
-		KnowledgeProperties:  entry.PropertyValues,
-		KnowledgeLinks:       entry.Links,
-		KnowledgeEntries:     otherEntries,
-		MetadataTypes:        types,
-		Persons:              persons,
-		Projects:             projects,
-		Tasks:                tasks,
-		AudioAttachments:     audioAttachments,
-		AvailableAudioTracks: availableTracks,
-	}
-
-	if err := h.renderer.Render(w, "home", data); err != nil {
-		slog.ErrorContext(r.Context(), "knowledgeDetailPage: render", "error", err)
-		http.Error(w, "unable to render knowledge detail page", http.StatusInternalServerError)
-	}
-}
-
-func (h *Handler) KnowledgeEditPage(w http.ResponseWriter, r *http.Request) {
-	id, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
-		return
-	}
-
-	entry, err := h.knowledge.GetEntry(r.Context(), id, true)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
-			http.NotFound(w, r)
-			return
-		}
-		slog.ErrorContext(r.Context(), "knowledgeEditPage: get entry", "error", err)
-		http.Error(w, "unable to load knowledge entry", http.StatusInternalServerError)
-		return
-	}
-
-	categories, _ := h.metadataCategories.List(r.Context())
-	types := h.getKnowledgeTypes(r.Context())
-
-	var fieldsWithVals []FieldWithValue
-	if entry.CategoryID > 0 {
-		fieldDefs, _ := h.knowledge.ListFieldDefinitionsByCategory(r.Context(), entry.CategoryID)
-		valMap := make(map[string]string)
-		for _, p := range entry.PropertyValues {
-			valMap[p.Key] = p.Value
-		}
-		for _, def := range fieldDefs {
-			fieldsWithVals = append(fieldsWithVals, FieldWithValue{
-				Definition: def,
-				Value:      valMap[def.Key],
-			})
-		}
-	}
-
-	var audioAttachments []documentsdomain.EntryAudioAttachment
-	var availableTracks []documentsdomain.AudioTrack
-	if h.audioService != nil {
-		audioAttachments, _ = h.audioService.ListEntryAttachments(r.Context(), id)
-		availableTracks, _ = h.audioService.ListTracks(r.Context(), "")
-	}
-
-	data := pageData{
-		Title:                "Modifier fiche - Adytum",
-		Page:                 "knowledge-edit",
-		KnowledgeEntry:       *entry,
-		MetadataTypes:        types,
-		MetadataCategories:   categories,
-		FieldsWithValues:     fieldsWithVals,
-		KnowledgeProperties:  entry.PropertyValues,
-		AudioAttachments:     audioAttachments,
-		AvailableAudioTracks: availableTracks,
-	}
-
-	if err := h.renderer.Render(w, "home", data); err != nil {
-		slog.ErrorContext(r.Context(), "knowledgeEditPage: render", "error", err)
-		http.Error(w, "unable to render knowledge edit form", http.StatusInternalServerError)
-	}
-}
-
-func (h *Handler) CreateKnowledgeEntry(w http.ResponseWriter, r *http.Request) {
-	var entry knowledgedomain.KnowledgeEntry
-
-	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&entry); err != nil {
-			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
-			return
-		}
-	} else {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form data", http.StatusBadRequest)
-			return
-		}
-		entry.Title = r.FormValue("title")
-		entry.Slug = r.FormValue("slug")
-		entry.Summary = r.FormValue("summary")
-		entry.ContentMarkdown = r.FormValue("content_markdown")
-
-		entryTypeStr := r.FormValue("entry_type")
-		if entryTypeStr != "" {
-			entry.EntryType = knowledgedomain.EntryType(entryTypeStr)
+	// Parse TypeID
+	typeIDStr := r.FormValue("type_id")
+	if typeIDStr != "" && typeIDStr != "0" {
+		if tid, err := strconv.ParseInt(typeIDStr, 10, 64); err == nil && tid > 0 {
+			entry.TypeID = &tid
 		} else {
-			entry.EntryType = knowledgedomain.EntryTypeSpecSheet
-		}
-
-		entry.IsPublished = r.FormValue("is_published") == "true" || r.FormValue("is_published") == "on" || r.FormValue("is_published") == "1"
-
-		catID, _ := strconv.ParseInt(r.FormValue("category_id"), 10, 64)
-		entry.CategoryID = catID
-
-		typeID, _ := strconv.ParseInt(r.FormValue("type_id"), 10, 64)
-		entry.TypeID = typeID
-
-		// Extract dynamic properties prefixed with "prop_"
-		for key, vals := range r.PostForm {
-			if strings.HasPrefix(key, "prop_") && len(vals) > 0 {
-				propKey := strings.TrimPrefix(key, "prop_")
-				entry.PropertyValues = append(entry.PropertyValues, knowledgedomain.EntryPropertyValue{
-					Key:   propKey,
-					Value: vals[0],
-				})
-			}
-		}
-	}
-
-	if err := h.knowledge.CreateEntry(r.Context(), &entry); err != nil {
-		slog.ErrorContext(r.Context(), "createKnowledgeEntry: create", "error", err)
-		http.Error(w, "unable to create knowledge entry: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	if isJSONRequest(r) {
-		writeJSON(w, http.StatusCreated, entry)
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge/"+strconv.FormatInt(entry.ID, 10), http.StatusSeeOther)
-}
-
-func (h *Handler) UpdateKnowledgeEntry(w http.ResponseWriter, r *http.Request) {
-	id, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
-		return
-	}
-
-	var entry knowledgedomain.KnowledgeEntry
-	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&entry); err != nil {
-			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
-			return
+			entry.TypeID = nil
 		}
 	} else {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form data", http.StatusBadRequest)
-			return
-		}
-		entry.Title = r.FormValue("title")
-		entry.Slug = r.FormValue("slug")
-		entry.Summary = r.FormValue("summary")
-		entry.ContentMarkdown = r.FormValue("content_markdown")
+		entry.TypeID = nil
+	}
 
-		entryTypeStr := r.FormValue("entry_type")
-		if entryTypeStr != "" {
-			entry.EntryType = knowledgedomain.EntryType(entryTypeStr)
-		} else {
-			entry.EntryType = knowledgedomain.EntryTypeSpecSheet
-		}
+	// Parse Status
+	statusStr := strings.TrimSpace(r.FormValue("status"))
+	if statusStr != "" {
+		entry.Status = knowledgedomain.EntryStatus(statusStr)
+	} else {
+		entry.Status = knowledgedomain.StatusDraft
+	}
 
-		entry.IsPublished = r.FormValue("is_published") == "true" || r.FormValue("is_published") == "on" || r.FormValue("is_published") == "1"
-
-		catID, _ := strconv.ParseInt(r.FormValue("category_id"), 10, 64)
-		entry.CategoryID = catID
-
-		typeID, _ := strconv.ParseInt(r.FormValue("type_id"), 10, 64)
-		entry.TypeID = typeID
-
-		for key, vals := range r.PostForm {
-			if strings.HasPrefix(key, "prop_") && len(vals) > 0 {
-				propKey := strings.TrimPrefix(key, "prop_")
-				entry.PropertyValues = append(entry.PropertyValues, knowledgedomain.EntryPropertyValue{
-					Key:   propKey,
-					Value: vals[0],
-				})
-			}
+	// Parse TagIDs
+	tagIDStrs := r.Form["tag_ids[]"]
+	if len(tagIDStrs) == 0 {
+		tagIDStrs = r.Form["tag_ids"]
+	}
+	var tagIDs []int64
+	for _, tidStr := range tagIDStrs {
+		if tid, err := strconv.ParseInt(tidStr, 10, 64); err == nil && tid > 0 {
+			tagIDs = append(tagIDs, tid)
 		}
 	}
-	entry.ID = id
+	entry.TagIDs = tagIDs
 
-	if err := h.knowledge.UpdateEntry(r.Context(), &entry); err != nil {
-		slog.ErrorContext(r.Context(), "updateKnowledgeEntry: update", "error", err)
-		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
-			http.NotFound(w, r)
-			return
-		}
-		http.Error(w, "unable to update knowledge entry: "+err.Error(), http.StatusBadRequest)
+	if err := h.knowledge.UpdateEntry(r.Context(), entry); err != nil {
+		http.Error(w, "update error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	if isJSONRequest(r) {
-		writeJSON(w, http.StatusOK, entry)
-		return
+	if bookID == "" {
+		bookID, _ = h.knowledge.GetBookIDForEntry(r.Context(), pageID)
 	}
 
-	http.Redirect(w, r, "/knowledge/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+	http.Redirect(w, r, "/knowledge/books/"+bookID+"/read/"+pageID, http.StatusSeeOther)
 }
 
-func (h *Handler) DeleteKnowledgeEntry(w http.ResponseWriter, r *http.Request) {
-	id, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
-		return
-	}
+// DeleteEntry deletes an entry (book, chapter, or page)
+func (h *Handler) DeleteEntry(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	bookID := r.URL.Query().Get("book_id")
 
 	if err := h.knowledge.DeleteEntry(r.Context(), id); err != nil {
-		slog.ErrorContext(r.Context(), "deleteKnowledgeEntry: delete", "error", err)
-		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
-			http.NotFound(w, r)
-			return
-		}
-		http.Error(w, "unable to delete knowledge entry", http.StatusInternalServerError)
+		http.Error(w, "delete error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	if isJSONRequest(r) {
-		w.WriteHeader(http.StatusNoContent)
+	if bookID != "" && bookID != id {
+		http.Redirect(w, r, "/knowledge/books/"+bookID+"/toc", http.StatusSeeOther)
 		return
 	}
 
-	if isHTMXRequest(r) {
-		h.renderKnowledgeList(w, r)
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge", http.StatusSeeOther)
-}
-
-// --- Courses, TOC & Reader Endpoints ---
-
-func (h *Handler) CourseTOCPage(w http.ResponseWriter, r *http.Request) {
-	id, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid course identifier", http.StatusBadRequest)
-		return
-	}
-
-	hierarchy, err := h.knowledge.GetCourseHierarchy(r.Context(), id)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
-			http.NotFound(w, r)
-			return
-		}
-		slog.ErrorContext(r.Context(), "courseTOCPage: hierarchy", "error", err)
-		http.Error(w, "unable to load course hierarchy", http.StatusInternalServerError)
-		return
-	}
-
-	allEntries, _ := h.knowledge.ListEntries(r.Context())
-
-	data := pageData{
-		Title:            "Sommaire - " + hierarchy.Course.Title + " - Adytum",
-		Page:             "course-toc",
-		CourseHierarchy:  hierarchy,
-		KnowledgeEntries: allEntries,
-	}
-
-	if isHTMXRequest(r) {
-		if err := h.renderer.Render(w, "course-toc-manage", data); err != nil {
-			slog.ErrorContext(r.Context(), "courseTOCPage: render fragment", "error", err)
-			http.Error(w, "unable to render course TOC", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	if err := h.renderer.Render(w, "home", data); err != nil {
-		slog.ErrorContext(r.Context(), "courseTOCPage: render", "error", err)
-		http.Error(w, "unable to render course TOC page", http.StatusInternalServerError)
-	}
-}
-
-func (h *Handler) AddCourseChapter(w http.ResponseWriter, r *http.Request) {
-	courseID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid course identifier", http.StatusBadRequest)
-		return
-	}
-
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "invalid form data", http.StatusBadRequest)
-		return
-	}
-
-	sectionTitle := r.FormValue("section_title")
-	chapterOrder, _ := strconv.Atoi(r.FormValue("chapter_order"))
-	chapterEntryID, _ := strconv.ParseInt(r.FormValue("chapter_entry_id"), 10, 64)
-
-	// If user typed a new chapter title, create chapter entry first
-	newTitle := strings.TrimSpace(r.FormValue("new_chapter_title"))
-	if newTitle != "" {
-		newChapter := &knowledgedomain.KnowledgeEntry{
-			Title:       newTitle,
-			Summary:     r.FormValue("new_chapter_summary"),
-			EntryType:   knowledgedomain.EntryTypeChapter,
-			IsPublished: true,
-		}
-		if err := h.knowledge.CreateEntry(r.Context(), newChapter); err != nil {
-			http.Error(w, "unable to create new chapter entry: "+err.Error(), http.StatusBadRequest)
-			return
-		}
-		chapterEntryID = newChapter.ID
-	}
-
-	if chapterEntryID <= 0 {
-		http.Error(w, "veuillez sélectionner une fiche existante ou renseigner le titre du nouveau chapitre", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.knowledge.AddChapterToCourse(r.Context(), courseID, chapterEntryID, sectionTitle, chapterOrder); err != nil {
-		slog.ErrorContext(r.Context(), "addCourseChapter: add", "error", err)
-		http.Error(w, "unable to add chapter to course: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		hierarchy, err := h.knowledge.GetCourseHierarchy(r.Context(), courseID)
-		if err != nil {
-			http.Error(w, "unable to refresh course hierarchy", http.StatusInternalServerError)
-			return
-		}
-		allEntries, _ := h.knowledge.ListEntries(r.Context())
-		data := pageData{
-			CourseHierarchy:  hierarchy,
-			KnowledgeEntries: allEntries,
-		}
-		if err := h.renderer.Render(w, "course-toc-manage", data); err != nil {
-			slog.ErrorContext(r.Context(), "addCourseChapter: render fragment", "error", err)
-			http.Error(w, "unable to render course TOC fragment", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge/courses/"+strconv.FormatInt(courseID, 10)+"/toc", http.StatusSeeOther)
-}
-
-func (h *Handler) RemoveCourseChapter(w http.ResponseWriter, r *http.Request) {
-	courseID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid course identifier", http.StatusBadRequest)
-		return
-	}
-
-	chapterIDStr := r.PathValue("chapterID")
-	chapterID, err := strconv.ParseInt(chapterIDStr, 10, 64)
-	if err != nil {
-		http.Error(w, "invalid chapter identifier", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.knowledge.RemoveChapterFromCourse(r.Context(), courseID, chapterID); err != nil {
-		slog.ErrorContext(r.Context(), "removeCourseChapter: remove", "error", err)
-		http.Error(w, "unable to remove chapter from course", http.StatusInternalServerError)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		hierarchy, err := h.knowledge.GetCourseHierarchy(r.Context(), courseID)
-		if err != nil {
-			http.Error(w, "unable to refresh course hierarchy", http.StatusInternalServerError)
-			return
-		}
-		allEntries, _ := h.knowledge.ListEntries(r.Context())
-		data := pageData{
-			CourseHierarchy:  hierarchy,
-			KnowledgeEntries: allEntries,
-		}
-		if err := h.renderer.Render(w, "course-toc-manage", data); err != nil {
-			slog.ErrorContext(r.Context(), "removeCourseChapter: render fragment", "error", err)
-			http.Error(w, "unable to render course TOC fragment", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge/courses/"+strconv.FormatInt(courseID, 10)+"/toc", http.StatusSeeOther)
-}
-
-func (h *Handler) CourseReaderPage(w http.ResponseWriter, r *http.Request) {
-	courseID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid course identifier", http.StatusBadRequest)
-		return
-	}
-
-	var currentChapterID int64
-	chapterIDStr := r.PathValue("chapterID")
-	if chapterIDStr != "" {
-		currentChapterID, _ = strconv.ParseInt(chapterIDStr, 10, 64)
-	}
-
-	nav, err := h.knowledge.GetCourseReaderData(r.Context(), courseID, currentChapterID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
-			http.NotFound(w, r)
-			return
-		}
-		slog.ErrorContext(r.Context(), "courseReaderPage: reader data", "error", err)
-		http.Error(w, "unable to load course reader: "+err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	data := pageData{
-		Title:            nav.CurrentChapter.Title + " - " + nav.Course.Title + " - Adytum",
-		Page:             "course-reader",
-		CourseNavigation: *nav,
-	}
-
-	if err := h.renderer.Render(w, "home", data); err != nil {
-		slog.ErrorContext(r.Context(), "courseReaderPage: render", "error", err)
-		http.Error(w, "unable to render course reader", http.StatusInternalServerError)
-	}
-}
-
-// --- Category Field Definitions (Gabarits) Endpoints ---
-
-func (h *Handler) CreateCategoryField(w http.ResponseWriter, r *http.Request) {
-	categoryID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid category identifier", http.StatusBadRequest)
-		return
-	}
-
-	var fd knowledgedomain.CategoryFieldDefinition
-	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&fd); err != nil {
-			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
-			return
-		}
-	} else {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form data", http.StatusBadRequest)
-			return
-		}
-		fd.Key = r.FormValue("key")
-		fd.Label = r.FormValue("label")
-		fd.DataType = knowledgedomain.DataType(strings.ToUpper(r.FormValue("data_type")))
-		fd.EnumOptions = r.FormValue("enum_options")
-		fd.Required = r.FormValue("required") == "true" || r.FormValue("required") == "on" || r.FormValue("required") == "1"
-		order, _ := strconv.Atoi(r.FormValue("display_order"))
-		fd.DisplayOrder = order
-	}
-	fd.CategoryID = categoryID
-
-	if err := h.knowledge.CreateFieldDefinition(r.Context(), &fd); err != nil {
-		slog.ErrorContext(r.Context(), "createCategoryField: create", "error", err)
-		http.Error(w, "unable to create category field definition: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	if isJSONRequest(r) {
-		writeJSON(w, http.StatusCreated, fd)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		defs, err := h.knowledge.ListFieldDefinitionsByCategory(r.Context(), categoryID)
-		if err != nil {
-			http.Error(w, "unable to list category fields", http.StatusInternalServerError)
-			return
-		}
-		data := pageData{
-			MetadataCategory:         classificationdomain.MetadataCategory{ID: categoryID},
-			CategoryFieldDefinitions: defs,
-		}
-		if err := h.renderer.Render(w, "category-fields-manage", data); err != nil {
-			slog.ErrorContext(r.Context(), "createCategoryField: render fragment", "error", err)
-			http.Error(w, "unable to render category fields", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/metadata/categories/"+strconv.FormatInt(categoryID, 10)+"/edit", http.StatusSeeOther)
-}
-
-func (h *Handler) DeleteCategoryField(w http.ResponseWriter, r *http.Request) {
-	categoryID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid category identifier", http.StatusBadRequest)
-		return
-	}
-
-	fieldIDStr := r.PathValue("fieldID")
-	fieldID, err := strconv.ParseInt(fieldIDStr, 10, 64)
-	if err != nil {
-		http.Error(w, "invalid field identifier", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.knowledge.DeleteFieldDefinition(r.Context(), fieldID); err != nil {
-		slog.ErrorContext(r.Context(), "deleteCategoryField: delete", "error", err)
-		http.Error(w, "unable to delete category field definition", http.StatusInternalServerError)
-		return
-	}
-
-	if isJSONRequest(r) {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		defs, err := h.knowledge.ListFieldDefinitionsByCategory(r.Context(), categoryID)
-		if err != nil {
-			http.Error(w, "unable to list category fields", http.StatusInternalServerError)
-			return
-		}
-		data := pageData{
-			MetadataCategory:         classificationdomain.MetadataCategory{ID: categoryID},
-			CategoryFieldDefinitions: defs,
-		}
-		if err := h.renderer.Render(w, "category-fields-manage", data); err != nil {
-			slog.ErrorContext(r.Context(), "deleteCategoryField: render fragment", "error", err)
-			http.Error(w, "unable to render category fields", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/metadata/categories/"+strconv.FormatInt(categoryID, 10)+"/edit", http.StatusSeeOther)
-}
-
-// --- Property Values Direct Endpoints ---
-
-func (h *Handler) AddProperty(w http.ResponseWriter, r *http.Request) {
-	entryID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
-		return
-	}
-
-	var prop knowledgedomain.EntryPropertyValue
-	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&prop); err != nil {
-			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
-			return
-		}
-	} else {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form data", http.StatusBadRequest)
-			return
-		}
-		prop.Key = r.FormValue("key")
-		prop.Value = r.FormValue("value")
-		prop.DataType = knowledgedomain.DataType(strings.ToUpper(r.FormValue("data_type")))
-	}
-	prop.EntryID = entryID
-
-	if err := h.knowledge.SetProperty(r.Context(), &prop); err != nil {
-		slog.ErrorContext(r.Context(), "addProperty: set", "error", err)
-		http.Error(w, "unable to set property: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	if isJSONRequest(r) {
-		writeJSON(w, http.StatusOK, prop)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		props, err := h.knowledge.ListProperties(r.Context(), entryID)
-		if err != nil {
-			http.Error(w, "unable to list properties", http.StatusInternalServerError)
-			return
-		}
-		data := pageData{
-			KnowledgeEntry:      knowledgedomain.KnowledgeEntry{ID: entryID},
-			KnowledgeProperties: props,
-		}
-		if err := h.renderer.Render(w, "knowledge-properties", data); err != nil {
-			slog.ErrorContext(r.Context(), "addProperty: render fragment", "error", err)
-			http.Error(w, "unable to render properties", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge/"+strconv.FormatInt(entryID, 10), http.StatusSeeOther)
-}
-
-func (h *Handler) DeleteProperty(w http.ResponseWriter, r *http.Request) {
-	entryID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
-		return
-	}
-
-	propIDStr := r.PathValue("propID")
-	propID, err := strconv.ParseInt(propIDStr, 10, 64)
-	if err != nil {
-		http.Error(w, "invalid property identifier", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.knowledge.DeleteProperty(r.Context(), propID); err != nil {
-		slog.ErrorContext(r.Context(), "deleteProperty: delete", "error", err)
-		http.Error(w, "unable to delete property", http.StatusInternalServerError)
-		return
-	}
-
-	if isJSONRequest(r) {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		props, err := h.knowledge.ListProperties(r.Context(), entryID)
-		if err != nil {
-			http.Error(w, "unable to list properties", http.StatusInternalServerError)
-			return
-		}
-		data := pageData{
-			KnowledgeEntry:      knowledgedomain.KnowledgeEntry{ID: entryID},
-			KnowledgeProperties: props,
-		}
-		if err := h.renderer.Render(w, "knowledge-properties", data); err != nil {
-			slog.ErrorContext(r.Context(), "deleteProperty: render fragment", "error", err)
-			http.Error(w, "unable to render properties", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge/"+strconv.FormatInt(entryID, 10), http.StatusSeeOther)
-}
-
-// --- Links Endpoints ---
-
-func (h *Handler) AddLink(w http.ResponseWriter, r *http.Request) {
-	entryID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
-		return
-	}
-
-	var link knowledgedomain.KnowledgeLink
-	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&link); err != nil {
-			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
-			return
-		}
-	} else {
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "invalid form data", http.StatusBadRequest)
-			return
-		}
-		link.TargetType = r.FormValue("target_type")
-		targetID, _ := strconv.ParseInt(r.FormValue("target_id"), 10, 64)
-		link.TargetID = targetID
-		link.RelationType = r.FormValue("relation_type")
-		link.Notes = r.FormValue("notes")
-	}
-	link.SourceID = entryID
-
-	if err := h.knowledge.CreateLink(r.Context(), &link); err != nil {
-		slog.ErrorContext(r.Context(), "addLink: create", "error", err)
-		http.Error(w, "unable to create link: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	if isJSONRequest(r) {
-		writeJSON(w, http.StatusCreated, link)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		links, err := h.knowledge.ListLinksBySource(r.Context(), entryID)
-		if err != nil {
-			http.Error(w, "unable to list links", http.StatusInternalServerError)
-			return
-		}
-		data := pageData{
-			KnowledgeEntry: knowledgedomain.KnowledgeEntry{ID: entryID},
-			KnowledgeLinks: links,
-		}
-		if err := h.renderer.Render(w, "knowledge-links", data); err != nil {
-			slog.ErrorContext(r.Context(), "addLink: render fragment", "error", err)
-			http.Error(w, "unable to render links", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge/"+strconv.FormatInt(entryID, 10), http.StatusSeeOther)
-}
-
-func (h *Handler) DeleteLink(w http.ResponseWriter, r *http.Request) {
-	entryID, err := parsePathID(r)
-	if err != nil {
-		http.Error(w, "invalid knowledge identifier", http.StatusBadRequest)
-		return
-	}
-
-	linkIDStr := r.PathValue("linkID")
-	linkID, err := strconv.ParseInt(linkIDStr, 10, 64)
-	if err != nil {
-		http.Error(w, "invalid link identifier", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.knowledge.DeleteLink(r.Context(), linkID); err != nil {
-		slog.ErrorContext(r.Context(), "deleteLink: delete", "error", err)
-		http.Error(w, "unable to delete link", http.StatusInternalServerError)
-		return
-	}
-
-	if isJSONRequest(r) {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		links, err := h.knowledge.ListLinksBySource(r.Context(), entryID)
-		if err != nil {
-			http.Error(w, "unable to list links", http.StatusInternalServerError)
-			return
-		}
-		data := pageData{
-			KnowledgeEntry: knowledgedomain.KnowledgeEntry{ID: entryID},
-			KnowledgeLinks: links,
-		}
-		if err := h.renderer.Render(w, "knowledge-links", data); err != nil {
-			slog.ErrorContext(r.Context(), "deleteLink: render fragment", "error", err)
-			http.Error(w, "unable to render links", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge/"+strconv.FormatInt(entryID, 10), http.StatusSeeOther)
-}
-
-func (h *Handler) renderKnowledgeList(w http.ResponseWriter, r *http.Request) {
-	entries, err := h.knowledge.ListEntries(r.Context())
-	if err != nil {
-		slog.ErrorContext(r.Context(), "renderKnowledgeList: list entries", "error", err)
-		http.Error(w, "unable to load knowledge entries", http.StatusInternalServerError)
-		return
-	}
-
-	if isHTMXRequest(r) {
-		if err := h.renderer.Render(w, "knowledge-list", pageData{Title: "Adytum", Page: "knowledge", KnowledgeEntries: entries}); err != nil {
-			slog.ErrorContext(r.Context(), "renderKnowledgeList: render", "error", err)
-			http.Error(w, "unable to render knowledge list", http.StatusInternalServerError)
-		}
-		return
-	}
-
-	http.Redirect(w, r, "/knowledge", http.StatusSeeOther)
-}
-
-func parsePathID(r *http.Request) (int64, error) {
-	return strconv.ParseInt(r.PathValue("id"), 10, 64)
-}
-
-func isHTMXRequest(r *http.Request) bool {
-	return r.Header.Get("HX-Request") == "true"
-}
-
-func isJSONRequest(r *http.Request) bool {
-	if strings.EqualFold(r.Header.Get("Content-Type"), "application/json") {
-		return true
-	}
-	if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
-		return true
-	}
-	return strings.Contains(strings.ToLower(r.Header.Get("Accept")), "application/json")
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

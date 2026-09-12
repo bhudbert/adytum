@@ -3,461 +3,311 @@ package application
 import (
 	"context"
 	"fmt"
-	"html/template"
+	"regexp"
 	"strings"
 
 	"adytum/internal/core/knowledge/domain"
+	"github.com/google/uuid"
 )
 
+var nonAlphaNumRegex = regexp.MustCompile(`[^a-z0-9]+`)
+
+func GenerateSlug(title string) string {
+	slug := strings.ToLower(strings.TrimSpace(title))
+	slug = nonAlphaNumRegex.ReplaceAllString(slug, "-")
+	slug = strings.Trim(slug, "-")
+	return slug
+}
+
 type KnowledgeService struct {
-	entryRepo    domain.KnowledgeEntryRepository
-	fieldDefRepo domain.CategoryFieldDefinitionRepository
-	propertyRepo domain.EntryPropertyValueRepository
-	linkRepo     domain.KnowledgeLinkRepository
-	courseRepo   domain.CourseRepository
+	entryRepo     domain.KnowledgeEntryRepository
+	hierarchyRepo domain.KnowledgeHierarchyRepository
 }
 
 func NewKnowledgeService(
 	entryRepo domain.KnowledgeEntryRepository,
-	fieldDefRepo domain.CategoryFieldDefinitionRepository,
-	propertyRepo domain.EntryPropertyValueRepository,
-	linkRepo domain.KnowledgeLinkRepository,
-	courseRepo domain.CourseRepository,
+	hierarchyRepo domain.KnowledgeHierarchyRepository,
 ) *KnowledgeService {
 	return &KnowledgeService{
-		entryRepo:    entryRepo,
-		fieldDefRepo: fieldDefRepo,
-		propertyRepo: propertyRepo,
-		linkRepo:     linkRepo,
-		courseRepo:   courseRepo,
+		entryRepo:     entryRepo,
+		hierarchyRepo: hierarchyRepo,
 	}
 }
 
-// --- Category Field Definitions (Gabarits) ---
-
-func (s *KnowledgeService) CreateFieldDefinition(ctx context.Context, fd *domain.CategoryFieldDefinition) error {
-	fd.Key = strings.TrimSpace(fd.Key)
-	fd.Label = strings.TrimSpace(fd.Label)
-	if fd.CategoryID <= 0 {
-		return fmt.Errorf("knowledge service create field def: category_id is required")
-	}
-	if fd.Key == "" {
-		return fmt.Errorf("knowledge service create field def: key is required")
-	}
-	if fd.Label == "" {
-		fd.Label = fd.Key
-	}
-	if !fd.DataType.IsValid() {
-		return fmt.Errorf("knowledge service create field def: invalid data type '%s'", fd.DataType)
-	}
-
-	if err := s.fieldDefRepo.Save(ctx, fd); err != nil {
-		return fmt.Errorf("knowledge service create field def: %w", err)
-	}
-	return nil
+func (s *KnowledgeService) CreateBook(ctx context.Context, title, summary string, categoryID int64) (*domain.KnowledgeEntry, error) {
+	return s.CreateBookWithOptions(ctx, title, summary, categoryID, nil, domain.StatusDraft, nil)
 }
 
-func (s *KnowledgeService) UpdateFieldDefinition(ctx context.Context, fd *domain.CategoryFieldDefinition) error {
-	if fd.ID <= 0 {
-		return fmt.Errorf("knowledge service update field def: id is required")
+func (s *KnowledgeService) CreateBookWithOptions(ctx context.Context, title, summary string, categoryID int64, typeID *int64, status domain.EntryStatus, tagIDs []int64) (*domain.KnowledgeEntry, error) {
+	if status == "" {
+		status = domain.StatusDraft
 	}
-	return s.CreateFieldDefinition(ctx, fd)
-}
-
-func (s *KnowledgeService) DeleteFieldDefinition(ctx context.Context, id int64) error {
-	if err := s.fieldDefRepo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("knowledge service delete field def: %w", err)
+	entry := &domain.KnowledgeEntry{
+		ID:              uuid.NewString(),
+		CategoryID:      categoryID,
+		TypeID:          typeID,
+		Status:          status,
+		TagIDs:          tagIDs,
+		Title:           strings.TrimSpace(title),
+		Slug:            GenerateSlug(title),
+		Summary:         strings.TrimSpace(summary),
+		EntryType:       domain.EntryTypeBook,
+		IsPublished:     true,
 	}
-	return nil
-}
-
-func (s *KnowledgeService) ListFieldDefinitionsByCategory(ctx context.Context, categoryID int64) ([]domain.CategoryFieldDefinition, error) {
-	defs, err := s.fieldDefRepo.ListByCategoryID(ctx, categoryID)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service list field defs: %w", err)
-	}
-	return defs, nil
-}
-
-// --- Knowledge Entries & Property Values ---
-
-func (s *KnowledgeService) CreateEntry(ctx context.Context, entry *domain.KnowledgeEntry) error {
-	if err := entry.Validate(); err != nil {
-		return fmt.Errorf("knowledge service create: validation: %w", err)
-	}
-
-	// Validate properties if category has field definitions
-	if entry.CategoryID > 0 && len(entry.PropertyValues) > 0 {
-		validated, err := s.ValidateProperties(ctx, entry.CategoryID, entry.PropertyValues)
-		if err != nil {
-			return fmt.Errorf("knowledge service create: %w", err)
-		}
-		entry.PropertyValues = validated
-	}
-
 	if err := s.entryRepo.Create(ctx, entry); err != nil {
-		return fmt.Errorf("knowledge service create: %w", err)
+		return nil, fmt.Errorf("knowledge service create book: %w", err)
 	}
-
-	// Save property values if present
-	if len(entry.PropertyValues) > 0 {
-		if err := s.propertyRepo.BatchSave(ctx, entry.ID, entry.PropertyValues); err != nil {
-			return fmt.Errorf("knowledge service create batch properties: %w", err)
-		}
-	}
-
-	return nil
+	return entry, nil
 }
 
-func (s *KnowledgeService) GetEntry(ctx context.Context, id int64, withDetails bool) (*domain.KnowledgeEntry, error) {
+func (s *KnowledgeService) CreateChapter(ctx context.Context, parentID, title string) (*domain.KnowledgeEntry, error) {
+	parent, err := s.entryRepo.GetByID(ctx, parentID)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge service create chapter parent lookup: %w", err)
+	}
+
+	entry := &domain.KnowledgeEntry{
+		ID:          uuid.NewString(),
+		CategoryID:  parent.CategoryID,
+		Status:      domain.StatusDraft,
+		Title:       strings.TrimSpace(title),
+		Slug:        GenerateSlug(title),
+		EntryType:   domain.EntryTypeChapter,
+		IsPublished: true,
+	}
+	if err := s.entryRepo.Create(ctx, entry); err != nil {
+		return nil, fmt.Errorf("knowledge service create chapter: %w", err)
+	}
+
+	children, err := s.hierarchyRepo.GetChildren(ctx, parentID)
+	order := len(children) + 1
+	if err == nil && len(children) > 0 {
+		order = children[len(children)-1].DisplayOrder + 1
+	}
+
+	if err := s.hierarchyRepo.AddChild(ctx, parentID, entry.ID, order); err != nil {
+		return nil, fmt.Errorf("knowledge service link chapter to parent: %w", err)
+	}
+
+	return entry, nil
+}
+
+func (s *KnowledgeService) CreatePage(ctx context.Context, parentID, title, markdownContent string) (*domain.KnowledgeEntry, error) {
+	return s.CreatePageWithOptions(ctx, parentID, title, markdownContent, nil, domain.StatusDraft, nil)
+}
+
+func (s *KnowledgeService) CreatePageWithOptions(ctx context.Context, parentID, title, markdownContent string, typeID *int64, status domain.EntryStatus, tagIDs []int64) (*domain.KnowledgeEntry, error) {
+	parent, err := s.entryRepo.GetByID(ctx, parentID)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge service create page parent lookup: %w", err)
+	}
+
+	if status == "" {
+		status = domain.StatusDraft
+	}
+
+	entry := &domain.KnowledgeEntry{
+		ID:              uuid.NewString(),
+		CategoryID:      parent.CategoryID,
+		TypeID:          typeID,
+		Status:          status,
+		TagIDs:          tagIDs,
+		Title:           strings.TrimSpace(title),
+		Slug:            GenerateSlug(title),
+		ContentMarkdown: markdownContent,
+		EntryType:       domain.EntryTypePage,
+		IsPublished:     true,
+	}
+	if err := s.entryRepo.Create(ctx, entry); err != nil {
+		return nil, fmt.Errorf("knowledge service create page: %w", err)
+	}
+
+	children, err := s.hierarchyRepo.GetChildren(ctx, parentID)
+	order := len(children) + 1
+	if err == nil && len(children) > 0 {
+		order = children[len(children)-1].DisplayOrder + 1
+	}
+
+	if err := s.hierarchyRepo.AddChild(ctx, parentID, entry.ID, order); err != nil {
+		return nil, fmt.Errorf("knowledge service link page to parent: %w", err)
+	}
+
+	return entry, nil
+}
+
+func (s *KnowledgeService) GetEntry(ctx context.Context, id string) (*domain.KnowledgeEntry, error) {
 	entry, err := s.entryRepo.GetByID(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("knowledge service get: %w", err)
+		return nil, fmt.Errorf("knowledge service get entry: %w", err)
 	}
-
-	// Render Markdown to HTML
-	if entry.ContentMarkdown != "" {
-		html, err := RenderMarkdown(entry.ContentMarkdown)
-		if err == nil {
-			entry.ContentHTML = template.HTML(html)
-		}
-	}
-
-	if withDetails {
-		props, err := s.propertyRepo.ListByEntryID(ctx, id)
-		if err != nil {
-			return nil, fmt.Errorf("knowledge service get properties: %w", err)
-		}
-		entry.PropertyValues = props
-
-		links, err := s.linkRepo.ListBySourceID(ctx, id)
-		if err != nil {
-			return nil, fmt.Errorf("knowledge service get links: %w", err)
-		}
-		entry.Links = links
-	}
-
 	return entry, nil
-}
-
-func (s *KnowledgeService) GetEntryBySlug(ctx context.Context, slug string, withDetails bool) (*domain.KnowledgeEntry, error) {
-	entry, err := s.entryRepo.GetBySlug(ctx, slug)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service get by slug: %w", err)
-	}
-
-	if entry.ContentMarkdown != "" {
-		html, err := RenderMarkdown(entry.ContentMarkdown)
-		if err == nil {
-			entry.ContentHTML = template.HTML(html)
-		}
-	}
-
-	if withDetails {
-		props, err := s.propertyRepo.ListByEntryID(ctx, entry.ID)
-		if err == nil {
-			entry.PropertyValues = props
-		}
-		links, err := s.linkRepo.ListBySourceID(ctx, entry.ID)
-		if err == nil {
-			entry.Links = links
-		}
-	}
-
-	return entry, nil
-}
-
-func (s *KnowledgeService) ListEntries(ctx context.Context) ([]domain.KnowledgeEntry, error) {
-	entries, err := s.entryRepo.List(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service list: %w", err)
-	}
-	return entries, nil
-}
-
-func (s *KnowledgeService) ListEntriesByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
-	entries, err := s.entryRepo.ListByCategory(ctx, categoryID)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service list by category: %w", err)
-	}
-	return entries, nil
-}
-
-func (s *KnowledgeService) ListEntriesByType(ctx context.Context, entryType domain.EntryType) ([]domain.KnowledgeEntry, error) {
-	entries, err := s.entryRepo.ListByType(ctx, entryType)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service list by type: %w", err)
-	}
-	return entries, nil
 }
 
 func (s *KnowledgeService) UpdateEntry(ctx context.Context, entry *domain.KnowledgeEntry) error {
-	if err := entry.Validate(); err != nil {
-		return fmt.Errorf("knowledge service update: validation: %w", err)
+	if entry.Slug == "" && entry.Title != "" {
+		entry.Slug = GenerateSlug(entry.Title)
 	}
-
-	if entry.CategoryID > 0 && len(entry.PropertyValues) > 0 {
-		validated, err := s.ValidateProperties(ctx, entry.CategoryID, entry.PropertyValues)
-		if err != nil {
-			return fmt.Errorf("knowledge service update: %w", err)
-		}
-		entry.PropertyValues = validated
-	}
-
 	if err := s.entryRepo.Update(ctx, entry); err != nil {
-		return fmt.Errorf("knowledge service update: %w", err)
+		return fmt.Errorf("knowledge service update entry: %w", err)
 	}
-
-	if len(entry.PropertyValues) > 0 {
-		if err := s.propertyRepo.BatchSave(ctx, entry.ID, entry.PropertyValues); err != nil {
-			return fmt.Errorf("knowledge service update batch properties: %w", err)
-		}
-	}
-
 	return nil
 }
 
-func (s *KnowledgeService) DeleteEntry(ctx context.Context, id int64) error {
+func (s *KnowledgeService) DeleteEntry(ctx context.Context, id string) error {
 	if err := s.entryRepo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("knowledge service delete: %w", err)
+		return fmt.Errorf("knowledge service delete entry: %w", err)
 	}
 	return nil
 }
 
-// ValidateProperties validates and enriches a slice of EntryPropertyValue against the category's field definitions
-func (s *KnowledgeService) ValidateProperties(ctx context.Context, categoryID int64, props []domain.EntryPropertyValue) ([]domain.EntryPropertyValue, error) {
-	fieldDefs, err := s.fieldDefRepo.ListByCategoryID(ctx, categoryID)
+func (s *KnowledgeService) ListBooksByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
+	books, err := s.entryRepo.ListBooksByCategory(ctx, categoryID)
 	if err != nil {
-		return nil, fmt.Errorf("validate properties list defs: %w", err)
+		return nil, fmt.Errorf("knowledge service list books by category: %w", err)
 	}
-
-	fieldDefMap := make(map[string]domain.CategoryFieldDefinition, len(fieldDefs))
-	for _, fd := range fieldDefs {
-		fieldDefMap[fd.Key] = fd
-	}
-
-	propMap := make(map[string]domain.EntryPropertyValue, len(props))
-	for _, p := range props {
-		key := strings.TrimSpace(p.Key)
-		if key != "" {
-			propMap[key] = p
-		}
-	}
-
-	for _, fd := range fieldDefs {
-		if fd.Required {
-			valObj, exists := propMap[fd.Key]
-			if !exists || strings.TrimSpace(valObj.Value) == "" {
-				return nil, fmt.Errorf("le champ obligatoire '%s' (%s) doit être renseigné", fd.Label, fd.Key)
-			}
-		}
-	}
-
-	var result []domain.EntryPropertyValue
-	for key, p := range propMap {
-		fd, hasDef := fieldDefMap[key]
-		if hasDef {
-			if err := fd.ValidateValue(p.Value); err != nil {
-				return nil, err
-			}
-			p.FieldDefinitionID = fd.ID
-			p.Label = fd.Label
-			p.DataType = fd.DataType
-			p.Required = fd.Required
-			p.EnumOptions = fd.EnumOptions
-		} else {
-			if p.DataType == "" {
-				p.DataType = domain.DataTypeString
-			}
-		}
-		result = append(result, p)
-	}
-
-	return result, nil
+	return books, nil
 }
 
-// --- Courses & Chapters Management ---
-
-func (s *KnowledgeService) AddChapterToCourse(ctx context.Context, courseID int64, chapterEntryID int64, sectionTitle string, chapterOrder int) error {
-	if courseID <= 0 || chapterEntryID <= 0 {
-		return fmt.Errorf("knowledge service add chapter: courseID and chapterEntryID are required")
-	}
-	if courseID == chapterEntryID {
-		return fmt.Errorf("knowledge service add chapter: course cannot be a chapter of itself")
-	}
-
-	if s.courseRepo == nil {
-		return fmt.Errorf("course repository not configured")
-	}
-
-	if err := s.courseRepo.AddChapter(ctx, courseID, chapterEntryID, sectionTitle, chapterOrder); err != nil {
-		return fmt.Errorf("knowledge service add chapter: %w", err)
-	}
-	return nil
-}
-
-func (s *KnowledgeService) RemoveChapterFromCourse(ctx context.Context, courseID int64, chapterEntryID int64) error {
-	if courseID <= 0 || chapterEntryID <= 0 {
-		return fmt.Errorf("knowledge service remove chapter: courseID and chapterEntryID are required")
-	}
-
-	if s.courseRepo == nil {
-		return fmt.Errorf("course repository not configured")
-	}
-
-	if err := s.courseRepo.RemoveChapter(ctx, courseID, chapterEntryID); err != nil {
-		return fmt.Errorf("knowledge service remove chapter: %w", err)
-	}
-	return nil
-}
-
-func (s *KnowledgeService) ReorderCourseChapters(ctx context.Context, courseID int64, chapterIDs []int64) error {
-	if courseID <= 0 {
-		return fmt.Errorf("knowledge service reorder chapters: courseID is required")
-	}
-
-	if s.courseRepo == nil {
-		return fmt.Errorf("course repository not configured")
-	}
-
-	if err := s.courseRepo.ReorderChapters(ctx, courseID, chapterIDs); err != nil {
-		return fmt.Errorf("knowledge service reorder chapters: %w", err)
-	}
-	return nil
-}
-
-func (s *KnowledgeService) GetCourseHierarchy(ctx context.Context, courseID int64) (*domain.CourseHierarchy, error) {
-	if courseID <= 0 {
-		return nil, fmt.Errorf("knowledge service course hierarchy: courseID is required")
-	}
-
-	if s.courseRepo == nil {
-		return nil, fmt.Errorf("course repository not configured")
-	}
-
-	hierarchy, err := s.courseRepo.GetCourseHierarchy(ctx, courseID)
+func (s *KnowledgeService) ListAllBooks(ctx context.Context) ([]domain.KnowledgeEntry, error) {
+	books, err := s.entryRepo.ListAllBooks(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("knowledge service course hierarchy: %w", err)
+		return nil, fmt.Errorf("knowledge service list all books: %w", err)
 	}
-	return hierarchy, nil
+	return books, nil
 }
 
-func (s *KnowledgeService) GetCourseReaderData(ctx context.Context, courseID int64, currentChapterID int64) (*domain.CourseNavigation, error) {
-	hierarchy, err := s.GetCourseHierarchy(ctx, courseID)
+func (s *KnowledgeService) ListFiltered(ctx context.Context, filter domain.EntryFilter) ([]domain.KnowledgeEntry, error) {
+	items, err := s.entryRepo.ListFiltered(ctx, filter)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge service list filtered: %w", err)
+	}
+	return items, nil
+}
+
+func (s *KnowledgeService) GetEntryTags(ctx context.Context, entryID string) ([]int64, []string, error) {
+	return s.entryRepo.GetEntryTags(ctx, entryID)
+}
+
+func (s *KnowledgeService) SetEntryTags(ctx context.Context, entryID string, tagIDs []int64) error {
+	return s.entryRepo.SetEntryTags(ctx, entryID, tagIDs)
+}
+
+func (s *KnowledgeService) GetTableOfContents(ctx context.Context, bookID string) (domain.TableOfContents, error) {
+	book, err := s.entryRepo.GetByID(ctx, bookID)
+	if err != nil {
+		return domain.TableOfContents{}, fmt.Errorf("knowledge service get TOC book: %w", err)
+	}
+
+	nodes, err := s.buildTOCNodes(ctx, bookID, 0, 10)
+	if err != nil {
+		return domain.TableOfContents{}, fmt.Errorf("knowledge service build TOC nodes: %w", err)
+	}
+
+	return domain.TableOfContents{
+		Book:  *book,
+		Nodes: nodes,
+	}, nil
+}
+
+func (s *KnowledgeService) buildTOCNodes(ctx context.Context, parentID string, depth, maxDepth int) ([]domain.TOCNode, error) {
+	if depth >= maxDepth {
+		return nil, nil
+	}
+
+	entries, err := s.hierarchyRepo.GetChildrenEntries(ctx, parentID)
 	if err != nil {
 		return nil, err
 	}
 
-	if len(hierarchy.AllChapters) == 0 {
-		return &domain.CourseNavigation{
-			Course:   hierarchy.Course,
-			Sections: hierarchy.Sections,
-		}, nil
+	nodes := make([]domain.TOCNode, 0, len(entries))
+	for _, entry := range entries {
+		childNodes, err := s.buildTOCNodes(ctx, entry.ID, depth+1, maxDepth)
+		if err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, domain.TOCNode{
+			Entry:    entry,
+			Children: childNodes,
+		})
 	}
-
-	// If no chapter selected, default to first chapter
-	if currentChapterID <= 0 {
-		currentChapterID = hierarchy.AllChapters[0].ChapterID
-	}
-
-	nav := hierarchy.GetNavigation(currentChapterID)
-
-	chapterEntry, err := s.GetEntry(ctx, currentChapterID, false)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service reader get chapter: %w", err)
-	}
-
-	nav.CurrentChapter = *chapterEntry
-	return nav, nil
+	return nodes, nil
 }
 
-// --- Property Values Direct CRUD ---
-
-func (s *KnowledgeService) SetProperty(ctx context.Context, prop *domain.EntryPropertyValue) error {
-	prop.Key = strings.TrimSpace(prop.Key)
-	if prop.Key == "" {
-		return fmt.Errorf("knowledge service set property: key is required")
+func (s *KnowledgeService) GetPageNavigation(ctx context.Context, bookID, pageID string) (*domain.PageNavigation, error) {
+	toc, err := s.GetTableOfContents(ctx, bookID)
+	if err != nil {
+		return nil, err
 	}
 
-	entry, err := s.entryRepo.GetByID(ctx, prop.EntryID)
-	if err == nil && entry.CategoryID > 0 {
-		fd, err := s.fieldDefRepo.GetByCategoryAndKey(ctx, entry.CategoryID, prop.Key)
-		if err == nil && fd != nil {
-			if err := fd.ValidateValue(prop.Value); err != nil {
-				return fmt.Errorf("knowledge service set property: %w", err)
+	flattened := flattenTOC(toc.Nodes)
+
+	// If pageID is empty or equal to bookID, pick the first readable page if available
+	if (pageID == "" || pageID == bookID) && len(flattened) > 0 {
+		pageID = flattened[0].ID
+	}
+
+	var current *domain.KnowledgeEntry
+	var prev *domain.KnowledgeEntry
+	var next *domain.KnowledgeEntry
+
+	if pageID == bookID {
+		current = &toc.Book
+		if len(flattened) > 0 {
+			next = &flattened[0]
+		}
+	} else {
+		for i := range flattened {
+			if flattened[i].ID == pageID {
+				current = &flattened[i]
+				if i > 0 {
+					prev = &flattened[i-1]
+				} else {
+					prev = &toc.Book
+				}
+				if i+1 < len(flattened) {
+					next = &flattened[i+1]
+				}
+				break
 			}
-			prop.FieldDefinitionID = fd.ID
 		}
 	}
 
-	if err := s.propertyRepo.Save(ctx, prop); err != nil {
-		return fmt.Errorf("knowledge service set property: %w", err)
+	if current == nil {
+		// Fallback to book if page was not found in TOC
+		current = &toc.Book
+	}
+
+	return &domain.PageNavigation{
+		CurrentPage: *current,
+		BookID:      bookID,
+		PrevPage:    prev,
+		NextPage:    next,
+		TOC:         toc,
+	}, nil
+}
+
+func flattenTOC(nodes []domain.TOCNode) []domain.KnowledgeEntry {
+	res := make([]domain.KnowledgeEntry, 0)
+	for _, node := range nodes {
+		res = append(res, node.Entry)
+		if len(node.Children) > 0 {
+			res = append(res, flattenTOC(node.Children)...)
+		}
+	}
+	return res
+}
+
+func (s *KnowledgeService) ReorderChildren(ctx context.Context, parentID string, childIDs []string) error {
+	if err := s.hierarchyRepo.ReorderChildren(ctx, parentID, childIDs); err != nil {
+		return fmt.Errorf("knowledge service reorder children: %w", err)
 	}
 	return nil
 }
 
-func (s *KnowledgeService) ListProperties(ctx context.Context, entryID int64) ([]domain.EntryPropertyValue, error) {
-	props, err := s.propertyRepo.ListByEntryID(ctx, entryID)
+func (s *KnowledgeService) GetBookIDForEntry(ctx context.Context, entryID string) (string, error) {
+	bookID, err := s.hierarchyRepo.GetBookIDForEntry(ctx, entryID)
 	if err != nil {
-		return nil, fmt.Errorf("knowledge service list properties: %w", err)
+		return "", fmt.Errorf("knowledge service get book id: %w", err)
 	}
-	return props, nil
-}
-
-func (s *KnowledgeService) DeleteProperty(ctx context.Context, id int64) error {
-	if err := s.propertyRepo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("knowledge service delete property: %w", err)
-	}
-	return nil
-}
-
-// --- Knowledge Links (Graphe de relations) ---
-
-func (s *KnowledgeService) CreateLink(ctx context.Context, link *domain.KnowledgeLink) error {
-	link.TargetType = strings.TrimSpace(link.TargetType)
-	if link.TargetType == "" {
-		link.TargetType = domain.TargetTypeKnowledgeEntry
-	}
-	link.RelationType = strings.TrimSpace(link.RelationType)
-	if link.RelationType == "" {
-		return fmt.Errorf("knowledge service create link: relation_type is required")
-	}
-	if link.TargetID <= 0 {
-		return fmt.Errorf("knowledge service create link: target_id is required")
-	}
-	if link.SourceID <= 0 {
-		return fmt.Errorf("knowledge service create link: source_id is required")
-	}
-
-	if link.TargetType == domain.TargetTypeKnowledgeEntry && link.SourceID == link.TargetID {
-		return fmt.Errorf("knowledge service create link: cannot link an entry to itself")
-	}
-
-	if err := s.linkRepo.Create(ctx, link); err != nil {
-		return fmt.Errorf("knowledge service create link: %w", err)
-	}
-	return nil
-}
-
-func (s *KnowledgeService) ListLinksBySource(ctx context.Context, sourceID int64) ([]domain.KnowledgeLink, error) {
-	links, err := s.linkRepo.ListBySourceID(ctx, sourceID)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service list links by source: %w", err)
-	}
-	return links, nil
-}
-
-func (s *KnowledgeService) ListLinksByTarget(ctx context.Context, targetType string, targetID int64) ([]domain.KnowledgeLink, error) {
-	links, err := s.linkRepo.ListByTarget(ctx, targetType, targetID)
-	if err != nil {
-		return nil, fmt.Errorf("knowledge service list links by target: %w", err)
-	}
-	return links, nil
-}
-
-func (s *KnowledgeService) DeleteLink(ctx context.Context, id int64) error {
-	if err := s.linkRepo.Delete(ctx, id); err != nil {
-		return fmt.Errorf("knowledge service delete link: %w", err)
-	}
-	return nil
+	return bookID, nil
 }

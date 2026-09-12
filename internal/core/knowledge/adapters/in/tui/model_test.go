@@ -2,71 +2,94 @@ package tui_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	knowledgetui "adytum/internal/core/knowledge/adapters/in/tui"
-	knowledgesqlite "adytum/internal/core/knowledge/adapters/out/sqlite"
-	knowledgeapp "adytum/internal/core/knowledge/application"
-	knowledgedomain "adytum/internal/core/knowledge/domain"
+	"adytum/internal/core/knowledge/adapters/in/tui"
+	"adytum/internal/core/knowledge/adapters/out/sqlite"
+	"adytum/internal/core/knowledge/application"
 	classificationsqlite "adytum/internal/shared/classification/adapters/out/sqlite"
-	classificationapp "adytum/internal/shared/classification/application"
-	"adytum/internal/shared/sqlite"
+	sharedsqlite "adytum/internal/shared/sqlite"
 )
 
-func TestKnowledgeCLIModel(t *testing.T) {
+func TestKnowledgeTUI_Model(t *testing.T) {
 	ctx := context.Background()
-	db, err := sqlite.Open(ctx, ":memory:")
+	db, err := sharedsqlite.Open(ctx, ":memory:")
 	if err != nil {
-		t.Fatalf("failed to open in-memory sqlite: %v", err)
+		t.Fatalf("open sqlite: %v", err)
 	}
 	defer db.Close()
 
-	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
-		t.Fatalf("ensure schemas: %v", err)
+	if err := classificationsqlite.EnsureMetadataTypeSchema(ctx, db); err != nil {
+		t.Fatalf("ensure type schema: %v", err)
+	}
+	if err := classificationsqlite.EnsureMetadataCategorySchema(ctx, db); err != nil {
+		t.Fatalf("ensure category schema: %v", err)
+	}
+	if err := classificationsqlite.EnsureMetadataTagSchema(ctx, db); err != nil {
+		t.Fatalf("ensure tag schema: %v", err)
+	}
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("ensure schema: %v", err)
 	}
 
-	entryRepo := knowledgesqlite.NewKnowledgeEntryRepository(db)
-	fieldDefRepo := knowledgesqlite.NewCategoryFieldDefinitionRepository(db)
-	propRepo := knowledgesqlite.NewEntryPropertyValueRepository(db)
-	linkRepo := knowledgesqlite.NewKnowledgeLinkRepository(db)
-	courseRepo := knowledgesqlite.NewCourseRepository(db)
+	entryRepo := sqlite.NewKnowledgeEntryRepository(db)
+	hierRepo := sqlite.NewKnowledgeHierarchyRepository(db)
+	svc := application.NewKnowledgeService(entryRepo, hierRepo)
 
-	catRepo := classificationsqlite.NewMetadataCategoryRepository(db)
-	catService := classificationapp.NewMetadataCategoryService(catRepo)
-
-	knowledgeService := knowledgeapp.NewKnowledgeService(
-		entryRepo,
-		fieldDefRepo,
-		propRepo,
-		linkRepo,
-		courseRepo,
-	)
-
-	if err := knowledgeService.CreateEntry(ctx, &knowledgedomain.KnowledgeEntry{
-		Title:           "Fiche Filtre Moog",
-		Summary:         "Spécifications du filtre en échelle",
-		EntryType:       knowledgedomain.EntryTypeSpecSheet,
-		ContentMarkdown: "## Caractéristiques techniques\n- Pente: 24dB/oct",
-		IsPublished:     true,
-	}); err != nil {
-		t.Fatalf("create entry: %v", err)
+	// Create a sample book
+	book, err := svc.CreateBook(ctx, "Manuel TUI", "Livre test pour TUI", 0)
+	if err != nil {
+		t.Fatalf("create book: %v", err)
+	}
+	_, err = svc.CreateChapter(ctx, book.ID, "Introduction")
+	if err != nil {
+		t.Fatalf("create chapter: %v", err)
 	}
 
-	model := knowledgetui.NewModel(knowledgeService, catService)
-	model.SetSize(120, 35)
+	model := tui.NewModel(svc, nil)
+	model.SetSize(100, 40)
+
+	// Verify contract
+	if model.IsTyping() {
+		t.Errorf("expected IsTyping to be false in list mode")
+	}
+	if len(model.Shortcuts()) == 0 {
+		t.Errorf("expected shortcuts")
+	}
 
 	view := model.View()
-	if !strings.Contains(view, "Fiche Filtre Moog") {
-		t.Errorf("expected view to contain 'Fiche Filtre Moog', got: %s", view)
+	if view == "" {
+		t.Errorf("expected non-empty view")
 	}
 
-	// Ouvrir la fiche avec Entrée
-	_, _ = model.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	detailView := model.View()
-	if !strings.Contains(detailView, "FICHE : Fiche Filtre Moog") {
-		t.Errorf("expected detail view to contain 'FICHE : Fiche Filtre Moog', got: %s", detailView)
+	// Press Enter to open TOC
+	updated, _ := model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m := updated.(*tui.Model)
+	tocView := m.View()
+	if tocView == "" {
+		t.Errorf("expected non-empty TOC view")
 	}
+
+	// Press Esc to return to books list
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = updated.(*tui.Model)
+
+	// Press 'n' to enter creation mode
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
+	m = updated.(*tui.Model)
+	if !m.IsTyping() {
+		t.Errorf("expected IsTyping to be true in creation mode")
+	}
+
+	// Cancel creation
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = updated.(*tui.Model)
+	if m.IsTyping() {
+		t.Errorf("expected IsTyping to be false after cancel")
+	}
+
+	// Test reload
+	m.Reload()
 }

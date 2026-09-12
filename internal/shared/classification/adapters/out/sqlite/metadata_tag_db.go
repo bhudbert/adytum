@@ -78,10 +78,10 @@ func (r *MetadataTagRepository) ListForEntity(ctx context.Context, entityType st
 	const query = `
 SELECT id, name, description, applicable_entity_types, created_at, updated_at
 FROM metadata_tags
-WHERE applicable_entity_types LIKE '%' || ? || '%'
+WHERE applicable_entity_types LIKE ?
 ORDER BY name ASC;
 `
-	rows, err := r.db.QueryContext(ctx, query, entityType)
+	rows, err := r.db.QueryContext(ctx, query, normalizeEntityFilter(entityType))
 	if err != nil {
 		return nil, fmt.Errorf("list metadata tags for entity sqlite: %w", err)
 	}

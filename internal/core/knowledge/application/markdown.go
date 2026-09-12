@@ -25,20 +25,17 @@ var mdParser = goldmark.New(
 	goldmark.WithRendererOptions(
 		html.WithHardWraps(),
 		html.WithXHTML(),
-		html.WithUnsafe(), // Permet certains blocs HTML structurés si besoin
+		html.WithUnsafe(),
 	),
 )
 
-// RenderMarkdown convertit une chaîne Markdown en HTML sécurisé et stylisable
 func RenderMarkdown(raw string) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
-
 	var buf bytes.Buffer
 	if err := mdParser.Convert([]byte(raw), &buf); err != nil {
 		return "", fmt.Errorf("goldmark convert: %w", err)
 	}
-
 	return buf.String(), nil
 }

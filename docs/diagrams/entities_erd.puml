@@ -92,6 +92,7 @@ package "2. Classification & Métadonnées" {
     --
     * name: TEXT {UNIQUE}
     description: TEXT
+    parent_id: BIGINT {FK}
     * applicable_entity_types: TEXT
     * created_at: TIMESTAMPTZ
     * updated_at: TIMESTAMPTZ
@@ -191,16 +192,16 @@ package "3. Organisation : Projets, Tâches & Agenda" {
 }
 
 ' ==========================================
-' 4. CONNAISSANCES, COURS & RÉVISIONS
+' 4. NOTES & RÉVISIONS
 ' ==========================================
-package "4. Connaissances, Cours & Révisions" {
-  entity "knowledge_entries" as knowledge_entries {
+package "4. Notes & Révisions" {
+  entity "notes" as notes {
     + id: BIGSERIAL {PK}
     --
     * title: TEXT
     category_id: BIGINT {FK}
-    type_id: INTEGER {FK}
-    slug: VARCHAR(255) {UNIQUE}
+    type_id: BIGINT {FK}
+    slug: VARCHAR(255)
     summary: TEXT
     content_markdown: TEXT
     * entry_type: VARCHAR(50)
@@ -209,21 +210,10 @@ package "4. Connaissances, Cours & Révisions" {
     * updated_at: TIMESTAMPTZ
   }
 
-  entity "course_structures" as course_structures {
+  entity "note_property_values" as note_property_values {
     + id: BIGSERIAL {PK}
     --
-    * course_id: BIGINT {FK}
-    * chapter_entry_id: BIGINT {FK}
-    section_title: VARCHAR(150)
-    * chapter_order: INT
-    * created_at: TIMESTAMPTZ
-    * updated_at: TIMESTAMPTZ
-  }
-
-  entity "entry_property_values" as entry_property_values {
-    + id: BIGSERIAL {PK}
-    --
-    * entry_id: BIGINT {FK}
+    * note_id: BIGINT {FK}
     field_definition_id: BIGINT {FK}
     * key: TEXT
     value: TEXT
@@ -231,7 +221,7 @@ package "4. Connaissances, Cours & Révisions" {
     * updated_at: TIMESTAMPTZ
   }
 
-  entity "knowledge_links" as knowledge_links {
+  entity "note_links" as note_links {
     + id: BIGSERIAL {PK}
     --
     * source_id: BIGINT {FK}
@@ -268,9 +258,47 @@ package "4. Connaissances, Cours & Révisions" {
 }
 
 ' ==========================================
-' 5. DOCUMENTS, MÉDIAS & AUDIO
+' 5. CONNAISSANCES STRUCTURÉES (MANUELS)
 ' ==========================================
-package "5. Documents, Médias & Audio" {
+package "5. Connaissances Structurées (Manuels)" {
+  entity "knowledge_entries" as knowledge_entries {
+    + id: TEXT {PK, UUID}
+    --
+    category_id: BIGINT {FK}
+    type_id: BIGINT {FK}
+    * status: VARCHAR(32)
+    * title: TEXT
+    slug: VARCHAR(255)
+    summary: TEXT
+    content_markdown: TEXT
+    * entry_type: VARCHAR(32)
+    * is_published: BOOLEAN
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
+  entity "knowledge_hierarchies" as knowledge_hierarchies {
+    + id: BIGSERIAL {PK}
+    --
+    * parent_entry_id: TEXT {FK}
+    * child_entry_id: TEXT {FK}
+    * display_order: INT
+    * created_at: TIMESTAMPTZ
+  }
+
+  entity "knowledge_entry_tags" as knowledge_entry_tags {
+    + entry_id: TEXT {PK, FK}
+    + tag_id: BIGINT {PK, FK}
+    --
+    * created_at: TIMESTAMPTZ
+  }
+}
+
+' ==========================================
+' 6. DOCUMENTS, MÉDIAS & AUDIO
+' ==========================================
+package "6. Documents, Médias & Audio" {
   entity "image_galleries" as image_galleries {
     + id: TEXT {PK}
     --
@@ -396,9 +424,49 @@ package "6. Pratique & Courses" {
 }
 
 ' ==========================================
-' 7. SYNCHRONISATION & MIGRATIONS
+' 7. PRATIQUE & COURSES
 ' ==========================================
-package "7. Synchronisation & Migrations" {
+package "7. Pratique & Courses" {
+  entity "shopping_items" as shopping_items {
+    + id: SERIAL {PK}
+    --
+    * name: VARCHAR(255)
+    * category: VARCHAR(100)
+    default_quantity: INTEGER
+    notes: TEXT
+    * is_archived: BOOLEAN
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "shopping_runs" as shopping_runs {
+    + id: SERIAL {PK}
+    --
+    * status: VARCHAR(20)
+    completed_at: TIMESTAMPTZ
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+
+  entity "shopping_run_items" as shopping_run_items {
+    + id: SERIAL {PK}
+    --
+    * run_id: INTEGER {FK}
+    * item_id: INTEGER {FK}
+    * item_name: VARCHAR(255)
+    * category: VARCHAR(100)
+    * quantity: INTEGER
+    notes: TEXT
+    * is_checked: BOOLEAN
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+  }
+}
+
+' ==========================================
+' 8. SYNCHRONISATION & MIGRATIONS
+' ==========================================
+package "8. Synchronisation & Migrations" {
   entity "sync_logs" as sync_logs {
     + id: VARCHAR(36) {PK}
     --
@@ -441,6 +509,7 @@ organizations "0..1" -- "0..*" persons : "emploie"
 
 ' Classification
 metadata_categories "0..1" -- "0..*" metadata_categories : "parent_id"
+metadata_types "0..1" -- "0..*" metadata_types : "parent_id"
 metadata_categories "1" *-- "0..*" category_field_definitions : "définit gabarit"
 metadata_tags "1" -- "0..*" entity_tag_associations : "associé via"
 
@@ -456,17 +525,21 @@ projects "0..1" -- "0..*" time_blocks : "rattache"
 time_blocks "1" -- "0..*" time_block_persons : "lie"
 persons "1" -- "0..*" time_block_persons : "participe"
 
-' Connaissances & Cours
+' Notes & Révisions
+metadata_categories "0..1" -- "0..*" notes : "catégorise"
+metadata_types "0..1" -- "0..*" notes : "type_id"
+notes "1" *-- "0..*" note_property_values : "possède"
+category_field_definitions "0..1" -- "0..*" note_property_values : "gabarit"
+notes "1" *-- "0..*" note_links : "source_id"
+revision_subjects "1" *-- "0..*" revision_cards : "contient"
+
+' Connaissances Structurées (Manuels & Chapitres)
 metadata_categories "0..1" -- "0..*" knowledge_entries : "catégorise"
 metadata_types "0..1" -- "0..*" knowledge_entries : "type_id"
-knowledge_entries "1" *-- "0..*" entry_property_values : "possède"
-category_field_definitions "0..1" -- "0..*" entry_property_values : "gabarit"
-knowledge_entries "1" *-- "0..*" knowledge_links : "source_id"
-knowledge_entries "1" *-- "0..*" course_structures : "course_id"
-knowledge_entries "1" <-- "0..*" course_structures : "chapter_entry_id"
-
-' Révisions
-revision_subjects "1" *-- "0..*" revision_cards : "contient"
+knowledge_entries "1" *-- "0..*" knowledge_hierarchies : "parent_entry_id"
+knowledge_entries "1" <-- "0..*" knowledge_hierarchies : "child_entry_id"
+knowledge_entries "1" *-- "0..*" knowledge_entry_tags : "entry_id"
+metadata_tags "1" -- "0..*" knowledge_entry_tags : "tag_id"
 
 ' Documents & Média
 metadata_categories "0..1" -- "0..*" image_galleries : "classe"
@@ -479,7 +552,7 @@ documents "1" -- "0..1" audio_tracks : "document binaire"
 music_albums "0..1" -- "0..*" audio_tracks : "album"
 persons "0..1" -- "0..*" audio_tracks : "artiste"
 documents "0..1" -- "0..*" audio_tracks : "pochette"
-knowledge_entries "1" *-- "0..*" entry_audio_attachments : "extrait"
+notes "1" *-- "0..*" entry_audio_attachments : "extrait"
 documents "1" -- "0..*" entry_audio_attachments : "fichier audio"
 
 ' Pratique & Shopping

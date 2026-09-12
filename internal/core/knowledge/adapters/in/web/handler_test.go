@@ -1,0 +1,309 @@
+package web_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"adytum/internal/core/knowledge/adapters/in/web"
+	"adytum/internal/core/knowledge/adapters/out/sqlite"
+	"adytum/internal/core/knowledge/application"
+	classificationsqlite "adytum/internal/shared/classification/adapters/out/sqlite"
+	classificationapp "adytum/internal/shared/classification/application"
+	classificationdomain "adytum/internal/shared/classification/domain"
+	sharedsqlite "adytum/internal/shared/sqlite"
+	"adytum/internal/view"
+)
+
+func setupTestRenderer(t *testing.T) *view.Renderer {
+	t.Helper()
+	renderer, err := view.NewRenderer()
+	if err != nil {
+		t.Fatalf("failed to initialize renderer: %v", err)
+	}
+	return renderer
+}
+
+func TestKnowledgeWebHandler(t *testing.T) {
+	ctx := context.Background()
+	db, err := sharedsqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("open in-memory db: %v", err)
+	}
+	defer db.Close()
+
+	if err := classificationsqlite.EnsureMetadataTypeSchema(ctx, db); err != nil {
+		t.Fatalf("ensure type schema: %v", err)
+	}
+	if err := classificationsqlite.EnsureMetadataCategorySchema(ctx, db); err != nil {
+		t.Fatalf("ensure category schema: %v", err)
+	}
+	if err := classificationsqlite.EnsureMetadataTagSchema(ctx, db); err != nil {
+		t.Fatalf("ensure tag schema: %v", err)
+	}
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("ensure knowledge schema: %v", err)
+	}
+
+	typeRepo := classificationsqlite.NewMetadataTypeRepository(db)
+	typeSvc := classificationapp.NewMetadataTypeService(typeRepo)
+	docType, err := typeSvc.Create(ctx, classificationdomain.MetadataType{
+		Name:                  "Manuel de Référence",
+		Description:           "Documentation de référence",
+		ApplicableEntityTypes: "knowledge",
+	})
+	if err != nil {
+		t.Fatalf("create type: %v", err)
+	}
+
+	tagRepo := classificationsqlite.NewMetadataTagRepository(db)
+	tagSvc := classificationapp.NewMetadataTagService(tagRepo)
+	tag, err := tagSvc.Create(ctx, classificationdomain.MetadataTag{
+		Name:                  "Harmonie",
+		Description:           "Concepts harmoniques",
+		ApplicableEntityTypes: "knowledge",
+	})
+	if err != nil {
+		t.Fatalf("create tag: %v", err)
+	}
+
+	catRepo := classificationsqlite.NewMetadataCategoryRepository(db)
+	catSvc := classificationapp.NewMetadataCategoryService(catRepo)
+	cat, err := catSvc.Create(ctx, classificationdomain.MetadataCategory{
+		Name:                  "Musique",
+		Description:           "Domaine musique",
+		ApplicableEntityTypes: "knowledge",
+	})
+	if err != nil {
+		t.Fatalf("create category: %v", err)
+	}
+
+	entryRepo := sqlite.NewKnowledgeEntryRepository(db)
+	hierRepo := sqlite.NewKnowledgeHierarchyRepository(db)
+	svc := application.NewKnowledgeService(entryRepo, hierRepo)
+
+	renderer := setupTestRenderer(t)
+	handler := web.NewHandler(svc, catSvc, typeSvc, tagSvc, renderer)
+
+	// 1. Create Book via Service
+	book, err := svc.CreateBook(ctx, "Guitare Moderne", "Manuel complet", cat.ID)
+	if err != nil {
+		t.Fatalf("create book: %v", err)
+	}
+	chap, err := svc.CreateChapter(ctx, book.ID, "Chapitre 1 : Les Gammes")
+	if err != nil {
+		t.Fatalf("create chapter: %v", err)
+	}
+	page, err := svc.CreatePage(ctx, chap.ID, "Pentatonique", "# Gamme Pentatonique\n\nContenu détaillé")
+	if err != nil {
+		t.Fatalf("create page: %v", err)
+	}
+
+	// 2. Test Sidebar endpoint
+	t.Run("Sidebar", func(t *testing.T) {
+		// Category 1: empty domain without any books or subcategories
+		_, err := catSvc.Create(ctx, classificationdomain.MetadataCategory{
+			Name:                  "Sciences Pures",
+			Description:           "Domaine vide",
+			ApplicableEntityTypes: "knowledge",
+		})
+		if err != nil {
+			t.Fatalf("create empty cat: %v", err)
+		}
+
+		// Category 2: parent domain with NO direct books, but with a child that HAS a book
+		itCat, err := catSvc.Create(ctx, classificationdomain.MetadataCategory{
+			Name:                  "Informatique",
+			Description:           "Domaine IT",
+			ApplicableEntityTypes: "knowledge",
+		})
+		if err != nil {
+			t.Fatalf("create IT cat: %v", err)
+		}
+
+		itCatIDStr := fmt.Sprintf("%d", itCat.ID)
+		devopsCat, err := catSvc.Create(ctx, classificationdomain.MetadataCategory{
+			Name:                  "DevOps",
+			Description:           "Sous-domaine DevOps",
+			ApplicableEntityTypes: "knowledge",
+			ParentID:              &itCatIDStr,
+		})
+		if err != nil {
+			t.Fatalf("create DevOps subcat: %v", err)
+		}
+
+		_, err = svc.CreateBook(ctx, "Guide Kubernetes", "Manuel K8s", devopsCat.ID)
+		if err != nil {
+			t.Fatalf("create devops book: %v", err)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/knowledge/sidebar", nil)
+		w := httptest.NewRecorder()
+		handler.Sidebar(w, req)
+
+		resp := w.Result()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "Musique") || !strings.Contains(body, "Guitare Moderne") {
+			t.Errorf("expected body to contain Musique and Guitare Moderne, got:\n%s", body)
+		}
+
+		// The empty domain "Sciences Pures" must display "Aucun livre dans ce domaine"
+		if !strings.Contains(body, "Sciences Pures") || !strings.Contains(body, "Aucun livre dans ce domaine") {
+			t.Errorf("expected body to display empty domain message for Sciences Pures")
+		}
+
+		// The domain "Informatique" has a subcategory "DevOps" with a book,
+		// so it should display "Guide Kubernetes" and "DevOps",
+		// but should NOT display "Aucun livre dans ce domaine" for Informatique!
+		if !strings.Contains(body, "Informatique") || !strings.Contains(body, "DevOps") || !strings.Contains(body, "Guide Kubernetes") {
+			t.Errorf("expected body to contain Informatique, DevOps, and Guide Kubernetes")
+		}
+
+		// Check section for Informatique specifically
+		itIdx := strings.Index(body, "Informatique")
+		if itIdx != -1 {
+			// Find closing details tag for Informatique
+			itSection := body[itIdx:]
+			if closeIdx := strings.Index(itSection, "</details>"); closeIdx != -1 {
+				itSection = itSection[:closeIdx]
+			}
+			if strings.Contains(itSection, "Aucun livre dans ce domaine") {
+				t.Errorf("expected Informatique section to NOT contain 'Aucun livre dans ce domaine', but got:\n%s", itSection)
+			}
+		}
+	})
+
+	// 3. Test EditPageForm & UpdatePage endpoint with type, status, tags
+	t.Run("EditPageForm_and_UpdatePage", func(t *testing.T) {
+		// GET Edit Form (Full page non-HTMX)
+		reqEdit := httptest.NewRequest(http.MethodGet, "/knowledge/pages/"+page.ID+"/edit", nil)
+		reqEdit.SetPathValue("id", page.ID)
+		wEdit := httptest.NewRecorder()
+		handler.EditPageForm(wEdit, reqEdit)
+
+		if wEdit.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on edit form, got %d", wEdit.Result().StatusCode)
+		}
+		editBody := wEdit.Body.String()
+		if !strings.Contains(editBody, "Manuel de Référence") || !strings.Contains(editBody, "Harmonie") {
+			t.Errorf("expected edit form to include type and tag, got:\n%s", editBody)
+		}
+
+		// GET Edit Form (HTMX partial)
+		reqEditHTMX := httptest.NewRequest(http.MethodGet, "/knowledge/pages/"+page.ID+"/edit", nil)
+		reqEditHTMX.SetPathValue("id", page.ID)
+		reqEditHTMX.Header.Set("HX-Request", "true")
+		wEditHTMX := httptest.NewRecorder()
+		handler.EditPageForm(wEditHTMX, reqEditHTMX)
+
+		if wEditHTMX.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on htmx edit form, got %d", wEditHTMX.Result().StatusCode)
+		}
+		editHTMXBody := wEditHTMX.Body.String()
+		if !strings.Contains(editHTMXBody, "Manuel de Référence") || !strings.Contains(editHTMXBody, "Harmonie") {
+			t.Errorf("expected htmx edit form to include type and tag, got:\n%s", editHTMXBody)
+		}
+
+		// POST Update Page
+		form := url.Values{
+			"title":            {"Gamme Pentatonique Avancée"},
+			"content_markdown": {"# Gamme Pentatonique Avancée\n\nContenu enrichi avec tags."},
+			"type_id":          {fmt.Sprintf("%d", docType.ID)},
+			"status":           {"COMPLETED"},
+			"tag_ids[]":        {fmt.Sprintf("%d", tag.ID)},
+			"book_id":          {book.ID},
+		}
+		reqUpdate := httptest.NewRequest(http.MethodPost, "/knowledge/pages/"+page.ID+"/update", strings.NewReader(form.Encode()))
+		reqUpdate.SetPathValue("id", page.ID)
+		reqUpdate.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		wUpdate := httptest.NewRecorder()
+		handler.UpdatePage(wUpdate, reqUpdate)
+
+		if wUpdate.Result().StatusCode != http.StatusSeeOther {
+			t.Fatalf("expected 303 See Other, got %d", wUpdate.Result().StatusCode)
+		}
+
+		// Verify page updated
+		updated, err := svc.GetEntry(ctx, page.ID)
+		if err != nil {
+			t.Fatalf("get updated entry: %v", err)
+		}
+		if updated.Status != "COMPLETED" || updated.TypeID == nil || *updated.TypeID != docType.ID {
+			t.Fatalf("unexpected updated fields: status=%s typeID=%v", updated.Status, updated.TypeID)
+		}
+	})
+
+	// 4. Test ReaderPage endpoint with badges
+	t.Run("ReaderPage", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/knowledge/books/"+book.ID+"/read/"+page.ID, nil)
+		req.SetPathValue("bookID", book.ID)
+		req.SetPathValue("pageID", page.ID)
+		req.Header.Set("HX-Request", "true")
+
+		w := httptest.NewRecorder()
+		handler.ReaderPage(w, req)
+
+		resp := w.Result()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "Gamme Pentatonique Avancée") || !strings.Contains(body, "Guitare Moderne") {
+			t.Errorf("expected body to contain Pentatonique and book title, got:\n%s", body)
+		}
+		if !strings.Contains(body, "Validé") {
+			t.Errorf("expected body to contain Validé status badge, got:\n%s", body)
+		}
+		if !strings.Contains(body, "#Harmonie") {
+			t.Errorf("expected body to contain #Harmonie tag pill, got:\n%s", body)
+		}
+	})
+
+	// 5. Test TOCPage endpoint
+	t.Run("TOCPage", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/knowledge/books/"+book.ID+"/toc", nil)
+		req.SetPathValue("bookID", book.ID)
+		req.Header.Set("HX-Request", "true")
+
+		w := httptest.NewRecorder()
+		handler.TOCPage(w, req)
+
+		resp := w.Result()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "Chapitre 1 : Les Gammes") {
+			t.Errorf("expected body to contain chapter title, got:\n%s", body)
+		}
+	})
+
+	// 6. Test CreateBook endpoint
+	t.Run("CreateBook", func(t *testing.T) {
+		form := url.Values{
+			"title":   {"Basse Électrique"},
+			"summary": {"Pratique de la basse"},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/knowledge/books", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+		w := httptest.NewRecorder()
+		handler.CreateBook(w, req)
+
+		resp := w.Result()
+		if resp.StatusCode != http.StatusSeeOther {
+			t.Fatalf("expected 303 See Other, got %d", resp.StatusCode)
+		}
+		loc := resp.Header.Get("Location")
+		if !strings.HasPrefix(loc, "/knowledge/books/") {
+			t.Errorf("unexpected location: %s", loc)
+		}
+	})
+}

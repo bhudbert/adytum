@@ -270,35 +270,47 @@
     </div>
     {{template "metadata-tag-edit-form" .}}
 </section>
-{{else if eq .Page "knowledge"}}
+{{else if or (eq .Page "notes") (eq .Page "knowledge")}}
 <section class="space-y-4">
     <div class="flex items-center justify-between gap-3">
         <div>
-            <h2 class="text-lg font-semibold text-slate-900">Base de connaissances</h2>
-            <p class="text-sm text-slate-500">Gérez les fiches d'entités, leurs attributs typés et leurs relations.</p>
+            <h2 class="text-lg font-semibold text-slate-900">Bloc-Notes</h2>
+            <p class="text-sm text-slate-500">Gérez vos notes rapides, brouillons et fiches simples.</p>
         </div>
-        <a href="/knowledge/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200">Créer une fiche</a>
+        <a href="/notes/new" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200">Créer une note</a>
     </div>
     {{template "knowledge-list" .}}
 </section>
-{{else if eq .Page "knowledge-new"}}
+{{else if or (eq .Page "notes-new") (eq .Page "knowledge-new")}}
 <section class="space-y-4">
     <div>
-        <h2 class="text-lg font-semibold text-slate-900">Nouvelle fiche de connaissance</h2>
-        <p class="text-sm text-slate-500">Créez une entité structurée rattachée à la taxonomie.</p>
+        <h2 class="text-lg font-semibold text-slate-900">Nouvelle note</h2>
+        <p class="text-sm text-slate-500">Créez une note simple ou un brouillon.</p>
     </div>
     {{template "knowledge-form" .}}
 </section>
-{{else if eq .Page "knowledge-detail"}}
+{{else if or (eq .Page "notes-detail") (eq .Page "knowledge-detail")}}
 <section class="space-y-4">
     {{template "knowledge-detail" .}}
 </section>
-{{else if eq .Page "knowledge-edit"}}
+{{else if or (eq .Page "notes-edit") (eq .Page "knowledge-edit")}}
 <section class="space-y-4">
     <div>
-        <h2 class="text-lg font-semibold text-slate-900">Modifier la fiche</h2>
+        <h2 class="text-lg font-semibold text-slate-900">Modifier la note</h2>
     </div>
     {{template "knowledge-edit-form" .}}
+</section>
+{{else if eq .Page "knowledge-reader"}}
+<section class="space-y-4">
+    {{template "knowledge-reader-content" .}}
+</section>
+{{else if eq .Page "knowledge-toc-manage"}}
+<section class="space-y-4">
+    {{template "knowledge-toc-manage-content" .}}
+</section>
+{{else if eq .Page "knowledge-page-edit"}}
+<section class="space-y-4">
+    {{template "knowledge-page-edit" .}}
 </section>
 {{else if eq .Page "course-reader"}}
 <section class="space-y-4">

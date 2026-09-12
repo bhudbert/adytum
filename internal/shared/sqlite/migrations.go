@@ -11,6 +11,7 @@ func EnsureAllSchemas(ctx context.Context, db *sql.DB) error {
 	const schema = `
 CREATE TABLE IF NOT EXISTS metadata_types (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id INTEGER REFERENCES metadata_types(id) ON DELETE CASCADE,
     name TEXT NOT NULL UNIQUE,
     description TEXT,
     applicable_entity_types TEXT NOT NULL,
@@ -18,14 +19,19 @@ CREATE TABLE IF NOT EXISTS metadata_types (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE INDEX IF NOT EXISTS idx_metadata_types_parent ON metadata_types(parent_id);
+
 CREATE TABLE IF NOT EXISTS metadata_categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id INTEGER REFERENCES metadata_categories(id) ON DELETE CASCADE,
     name TEXT NOT NULL UNIQUE,
     description TEXT,
     applicable_entity_types TEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE INDEX IF NOT EXISTS idx_metadata_categories_parent ON metadata_categories(parent_id);
 
 CREATE TABLE IF NOT EXISTS category_field_definitions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,7 +154,7 @@ CREATE TABLE IF NOT EXISTS time_block_persons (
     PRIMARY KEY (time_block_id, person_id)
 );
 
-CREATE TABLE IF NOT EXISTS knowledge_entries (
+CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
     type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL,
@@ -162,40 +168,40 @@ CREATE TABLE IF NOT EXISTS knowledge_entries (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_ke_category ON knowledge_entries(category_id);
-CREATE INDEX IF NOT EXISTS idx_ke_slug ON knowledge_entries(slug);
-CREATE INDEX IF NOT EXISTS idx_ke_type ON knowledge_entries(entry_type);
+CREATE INDEX IF NOT EXISTS idx_notes_category ON notes(category_id);
+CREATE INDEX IF NOT EXISTS idx_notes_slug ON notes(slug);
+CREATE INDEX IF NOT EXISTS idx_notes_type ON notes(entry_type);
 
-CREATE TABLE IF NOT EXISTS entry_property_values (
+CREATE TABLE IF NOT EXISTS note_property_values (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    entry_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     field_definition_id INTEGER REFERENCES category_field_definitions(id) ON DELETE SET NULL,
     key TEXT NOT NULL,
     value TEXT NOT NULL DEFAULT '',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_entry_prop_key UNIQUE(entry_id, key)
+    CONSTRAINT uq_note_prop_key UNIQUE(note_id, key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_epv_entry ON entry_property_values(entry_id);
+CREATE INDEX IF NOT EXISTS idx_npv_note ON note_property_values(note_id);
 
-CREATE TABLE IF NOT EXISTS knowledge_links (
+CREATE TABLE IF NOT EXISTS note_links (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
-    target_type TEXT NOT NULL DEFAULT 'knowledge_entry',
+    source_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    target_type TEXT NOT NULL DEFAULT 'note',
     target_id INTEGER NOT NULL,
     relation_type TEXT NOT NULL,
     notes TEXT NOT NULL DEFAULT '',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_kl_source ON knowledge_links(source_id);
-CREATE INDEX IF NOT EXISTS idx_kl_target ON knowledge_links(target_type, target_id);
+CREATE INDEX IF NOT EXISTS idx_nl_source ON note_links(source_id);
+CREATE INDEX IF NOT EXISTS idx_nl_target ON note_links(target_type, target_id);
 
 CREATE TABLE IF NOT EXISTS course_structures (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    course_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
-    chapter_entry_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    course_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+    chapter_entry_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     section_title TEXT NOT NULL DEFAULT 'Général',
     chapter_order INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -204,6 +210,49 @@ CREATE TABLE IF NOT EXISTS course_structures (
 );
 
 CREATE INDEX IF NOT EXISTS idx_cs_course_order ON course_structures(course_id, chapter_order);
+
+CREATE TABLE IF NOT EXISTS knowledge_entries (
+    id TEXT PRIMARY KEY,
+    category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+    type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT',
+    title TEXT NOT NULL,
+    slug TEXT,
+    summary TEXT NOT NULL DEFAULT '',
+    content_markdown TEXT NOT NULL DEFAULT '',
+    entry_type TEXT NOT NULL DEFAULT 'PAGE',
+    is_published INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME
+);
+
+CREATE INDEX IF NOT EXISTS idx_ke_category ON knowledge_entries(category_id);
+CREATE INDEX IF NOT EXISTS idx_ke_slug ON knowledge_entries(slug);
+CREATE INDEX IF NOT EXISTS idx_ke_type ON knowledge_entries(entry_type);
+CREATE INDEX IF NOT EXISTS idx_ke_type_id ON knowledge_entries(type_id);
+CREATE INDEX IF NOT EXISTS idx_ke_status ON knowledge_entries(status);
+
+CREATE TABLE IF NOT EXISTS knowledge_entry_tags (
+    entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES metadata_tags(id) ON DELETE CASCADE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (entry_id, tag_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ket_tag_id ON knowledge_entry_tags(tag_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_hierarchies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    child_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    display_order INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_knowledge_hierarchy UNIQUE (parent_entry_id, child_entry_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_kh_parent_order ON knowledge_hierarchies(parent_entry_id, display_order);
+CREATE INDEX IF NOT EXISTS idx_kh_child ON knowledge_hierarchies(child_entry_id);
 
 CREATE TABLE IF NOT EXISTS sync_logs (
     id TEXT PRIMARY KEY,
@@ -375,7 +424,7 @@ CREATE INDEX IF NOT EXISTS idx_audio_tracks_artist_id ON audio_tracks(artist_per
 
 CREATE TABLE IF NOT EXISTS entry_audio_attachments (
     id TEXT PRIMARY KEY,
-    entry_id INTEGER NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    entry_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
     label TEXT NOT NULL,
     display_order INTEGER NOT NULL DEFAULT 0,
@@ -418,8 +467,8 @@ CREATE INDEX IF NOT EXISTS idx_devices_key_hash ON authorized_devices(device_key
 	}
 	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_all_day INTEGER NOT NULL DEFAULT 0;")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE time_blocks ADD COLUMN is_completed INTEGER NOT NULL DEFAULT 0;")
-	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL;")
-	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_ke_type_id ON knowledge_entries(type_id);")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE notes ADD COLUMN type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_notes_type_id ON notes(type_id);")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE documents ADD COLUMN gallery_id TEXT REFERENCES image_galleries(id) ON DELETE SET NULL;")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_documents_gallery ON documents(gallery_id);")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE audio_tracks ADD COLUMN kind TEXT NOT NULL DEFAULT 'MUSIC' CHECK (kind IN ('GENERIC_AUDIO', 'MUSIC'));")
@@ -433,5 +482,7 @@ CREATE INDEX IF NOT EXISTS idx_devices_key_hash ON authorized_devices(device_key
 	_, _ = db.ExecContext(ctx, "ALTER TABLE organizations ADD COLUMN type TEXT NOT NULL DEFAULT 'COMPANY';")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE organizations ADD COLUMN parent_id TEXT REFERENCES organizations(id) ON DELETE SET NULL;")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE organizations ADD COLUMN deleted_at DATETIME;")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE metadata_categories ADD COLUMN parent_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_metadata_categories_parent ON metadata_categories(parent_id);")
 	return nil
 }

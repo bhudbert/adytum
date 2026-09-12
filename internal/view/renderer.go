@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	classificationdomain "adytum/internal/shared/classification/domain"
 )
 
 type Renderer struct {
@@ -29,8 +31,9 @@ func NewRenderer() (*Renderer, error) {
 		},
 		"hasPrefix": strings.HasPrefix,
 		"containsEntity": func(csv, entity string) bool {
+			targetNorm := classificationdomain.NormalizeEntityType(entity)
 			for _, item := range strings.Split(csv, ",") {
-				if strings.EqualFold(strings.TrimSpace(item), strings.TrimSpace(entity)) {
+				if classificationdomain.NormalizeEntityType(item) == targetNorm {
 					return true
 				}
 			}

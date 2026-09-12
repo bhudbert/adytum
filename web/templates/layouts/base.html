@@ -532,10 +532,10 @@
         wrapper.classList.add('with-secondary-nav');
 
         // 4. Marquer le bouton actif
-        document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/90', 'text-white');
+        document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
     }
 
-    function closeSecondaryNav() {
+    function closeSecondaryNav(keepKnowledgeActive) {
         const sidebar = document.getElementById('sidebar-primary');
         const secondary = document.getElementById('sidebar-secondary');
         const wrapper = document.getElementById('content-wrapper');
@@ -552,8 +552,34 @@
         wrapper.classList.remove('with-secondary-nav', 'with-compact-nav');
         wrapper.classList.add('lg:pl-64');
 
-        // 4. Retirer le statut actif
-        document.getElementById('btn-nav-connaissances')?.classList.remove('bg-blue-900/90', 'text-white');
+        // 4. Gérer l'état actif du bouton Connaissances
+        const isKnowledgePage = keepKnowledgeActive || window.location.pathname.startsWith('/knowledge/books') || window.location.pathname.startsWith('/knowledge/pages');
+        if (!isKnowledgePage) {
+            document.getElementById('btn-nav-connaissances')?.classList.remove('bg-blue-900/80', 'bg-blue-900/90', 'text-white', 'font-semibold', 'shadow-2xs');
+        } else {
+            document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
+        }
+    }
+
+    function selectNavConnaissances() {
+        closeSecondaryNav(true);
+        syncNavState('/knowledge/books');
+    }
+
+    function syncNavState(targetPath) {
+        const path = targetPath || window.location.pathname;
+        if (path.startsWith('/knowledge/books') || path.startsWith('/knowledge/pages')) {
+            document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
+            document.querySelectorAll('#sidebar-primary a').forEach(a => {
+                a.classList.remove('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
+            });
+            const notesDetails = document.getElementById('nav-details-notes');
+            if (notesDetails) {
+                notesDetails.open = false;
+            }
+        } else {
+            document.getElementById('btn-nav-connaissances')?.classList.remove('bg-blue-900/80', 'bg-blue-900/90', 'text-white', 'font-semibold', 'shadow-2xs');
+        }
     }
 
     function handleConnaissancesClick(e) {
@@ -562,7 +588,10 @@
         if (secondary && secondary.classList.contains('is-open')) {
             closeSecondaryNav();
         } else {
-            openSecondaryNav('music');
+            openSecondaryNav('knowledge');
+            if (window.htmx) {
+                htmx.ajax('GET', '/knowledge/sidebar', '#sidebar-secondary-content');
+            }
         }
     }
 
@@ -573,10 +602,10 @@
         el.classList.add('bg-indigo-50', 'border-indigo-200');
     }
 
-    function handleSummaryClick(e, summaryEl) {
+    function handleSummaryClick(event, summaryEl) {
         const sidebar = document.getElementById('sidebar-primary');
         if (sidebar && sidebar.classList.contains('is-compact')) {
-            e.preventDefault();
+            event.preventDefault();
             toggleSidebarCompact();
             const details = summaryEl.closest('details');
             if (details) {
@@ -597,8 +626,15 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         enhanceMarkdown();
+        syncNavState();
     });
-    document.addEventListener('htmx:afterSwap', enhanceMarkdown);
+    document.addEventListener('htmx:afterSwap', () => {
+        enhanceMarkdown();
+        syncNavState();
+    });
+    window.addEventListener('popstate', () => {
+        syncNavState();
+    });
 </script>
 </body>
 </html>

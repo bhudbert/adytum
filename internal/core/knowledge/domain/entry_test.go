@@ -1,74 +1,71 @@
-package domain_test
+package domain
 
 import (
 	"testing"
-
-	"adytum/internal/core/knowledge/domain"
 )
 
-func TestKnowledgeEntry_SlugAndValidation(t *testing.T) {
-	entry := &domain.KnowledgeEntry{
-		Title:     "Masterclass Synthèse & Oscillateurs : Partie 1",
-		EntryType: domain.EntryTypeCourse,
-	}
-
-	if err := entry.Validate(); err != nil {
-		t.Fatalf("Validate() failed: %v", err)
-	}
-
-	expectedSlug := "masterclass-synthese-oscillateurs-partie-1"
-	if entry.Slug != expectedSlug {
-		t.Errorf("expected slug %q, got %q", expectedSlug, entry.Slug)
-	}
-
-	// Test publication
-	if entry.IsPublished {
-		t.Errorf("expected default unpublished")
-	}
-	entry.Publish()
-	if !entry.IsPublished {
-		t.Errorf("expected published")
-	}
-	entry.Unpublish()
-	if entry.IsPublished {
-		t.Errorf("expected unpublished")
-	}
-}
-
-func TestCourseHierarchy_Navigation(t *testing.T) {
-	hierarchy := &domain.CourseHierarchy{
-		Course: domain.KnowledgeEntry{ID: 1, Title: "Cours Synthèse"},
-		AllChapters: []domain.CourseChapterItem{
-			{ChapterID: 10, Title: "Chapitre 1", ChapterOrder: 1},
-			{ChapterID: 11, Title: "Chapitre 2", ChapterOrder: 2},
-			{ChapterID: 12, Title: "Chapitre 3", ChapterOrder: 3},
+func TestKnowledgeEntry_Validate(t *testing.T) {
+	tests := []struct {
+		name    string
+		entry   KnowledgeEntry
+		wantErr bool
+		wantStatus EntryStatus
+	}{
+		{
+			name: "valid entry with default status",
+			entry: KnowledgeEntry{
+				Title:     "Manuel Go",
+				EntryType: EntryTypeBook,
+			},
+			wantErr:    false,
+			wantStatus: StatusDraft,
+		},
+		{
+			name: "valid entry with explicit status",
+			entry: KnowledgeEntry{
+				Title:     "Manuel Go",
+				EntryType: EntryTypeBook,
+				Status:    StatusCompleted,
+			},
+			wantErr:    false,
+			wantStatus: StatusCompleted,
+		},
+		{
+			name: "empty title fails",
+			entry: KnowledgeEntry{
+				Title:     "   ",
+				EntryType: EntryTypeBook,
+			},
+			wantErr: true,
+		},
+		{
+			name: "invalid entry type fails",
+			entry: KnowledgeEntry{
+				Title:     "Manuel Go",
+				EntryType: "UNKNOWN",
+			},
+			wantErr: true,
+		},
+		{
+			name: "invalid status fails",
+			entry: KnowledgeEntry{
+				Title:     "Manuel Go",
+				EntryType: EntryTypeBook,
+				Status:    "INVALID",
+			},
+			wantErr: true,
 		},
 	}
 
-	// Nav for Chapter 2
-	nav := hierarchy.GetNavigation(11)
-	if nav.PrevChapter == nil || nav.PrevChapter.ChapterID != 10 {
-		t.Errorf("expected prev chapter 10, got %+v", nav.PrevChapter)
-	}
-	if nav.NextChapter == nil || nav.NextChapter.ChapterID != 12 {
-		t.Errorf("expected next chapter 12, got %+v", nav.NextChapter)
-	}
-
-	// Nav for Chapter 1 (first)
-	navFirst := hierarchy.GetNavigation(10)
-	if navFirst.PrevChapter != nil {
-		t.Errorf("expected nil prev chapter for first chapter, got %+v", navFirst.PrevChapter)
-	}
-	if navFirst.NextChapter == nil || navFirst.NextChapter.ChapterID != 11 {
-		t.Errorf("expected next chapter 11, got %+v", navFirst.NextChapter)
-	}
-
-	// Nav for Chapter 3 (last)
-	navLast := hierarchy.GetNavigation(12)
-	if navLast.PrevChapter == nil || navLast.PrevChapter.ChapterID != 11 {
-		t.Errorf("expected prev chapter 11, got %+v", navLast.PrevChapter)
-	}
-	if navLast.NextChapter != nil {
-		t.Errorf("expected nil next chapter for last chapter, got %+v", navLast.NextChapter)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.entry.Validate()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Validate() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && tt.entry.Status != tt.wantStatus {
+				t.Errorf("Validate() status = %v, wantStatus %v", tt.entry.Status, tt.wantStatus)
+			}
+		})
 	}
 }

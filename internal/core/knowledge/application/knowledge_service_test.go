@@ -2,435 +2,347 @@ package application_test
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"adytum/internal/core/knowledge/application"
 	"adytum/internal/core/knowledge/domain"
 )
 
-type inMemoryEntryRepo struct {
-	entries map[int64]domain.KnowledgeEntry
-	seq     int64
+type mockEntryRepo struct {
+	entries map[string]*domain.KnowledgeEntry
 }
 
-func newInMemoryEntryRepo() *inMemoryEntryRepo {
-	return &inMemoryEntryRepo{entries: make(map[int64]domain.KnowledgeEntry)}
+func newMockEntryRepo() *mockEntryRepo {
+	return &mockEntryRepo{entries: make(map[string]*domain.KnowledgeEntry)}
 }
 
-func (r *inMemoryEntryRepo) Create(ctx context.Context, entry *domain.KnowledgeEntry) error {
-	r.seq++
-	entry.ID = r.seq
-	r.entries[entry.ID] = *entry
+func (m *mockEntryRepo) Create(ctx context.Context, entry *domain.KnowledgeEntry) error {
+	m.entries[entry.ID] = entry
 	return nil
 }
 
-func (r *inMemoryEntryRepo) GetByID(ctx context.Context, id int64) (*domain.KnowledgeEntry, error) {
-	e, ok := r.entries[id]
-	if !ok {
+func (m *mockEntryRepo) GetByID(ctx context.Context, id string) (*domain.KnowledgeEntry, error) {
+	entry, ok := m.entries[id]
+	if !ok || entry.DeletedAt != nil {
 		return nil, domain.ErrNotFound
 	}
-	return &e, nil
+	return entry, nil
 }
 
-func (r *inMemoryEntryRepo) GetBySlug(ctx context.Context, slug string) (*domain.KnowledgeEntry, error) {
-	for _, e := range r.entries {
-		if e.Slug == slug {
-			return &e, nil
+func (m *mockEntryRepo) GetBySlug(ctx context.Context, slug string) (*domain.KnowledgeEntry, error) {
+	for _, entry := range m.entries {
+		if entry.Slug == slug && entry.DeletedAt == nil {
+			return entry, nil
 		}
 	}
 	return nil, domain.ErrNotFound
 }
 
-func (r *inMemoryEntryRepo) List(ctx context.Context) ([]domain.KnowledgeEntry, error) {
-	var list []domain.KnowledgeEntry
-	for _, e := range r.entries {
-		list = append(list, e)
-	}
-	return list, nil
-}
-
-func (r *inMemoryEntryRepo) ListByCategory(ctx context.Context, catID int64) ([]domain.KnowledgeEntry, error) {
-	var list []domain.KnowledgeEntry
-	for _, e := range r.entries {
-		if e.CategoryID == catID {
-			list = append(list, e)
-		}
-	}
-	return list, nil
-}
-
-func (r *inMemoryEntryRepo) ListByType(ctx context.Context, entryType domain.EntryType) ([]domain.KnowledgeEntry, error) {
-	var list []domain.KnowledgeEntry
-	for _, e := range r.entries {
-		if e.EntryType == entryType {
-			list = append(list, e)
-		}
-	}
-	return list, nil
-}
-
-func (r *inMemoryEntryRepo) ListPublished(ctx context.Context) ([]domain.KnowledgeEntry, error) {
-	var list []domain.KnowledgeEntry
-	for _, e := range r.entries {
-		if e.IsPublished {
-			list = append(list, e)
-		}
-	}
-	return list, nil
-}
-
-func (r *inMemoryEntryRepo) Update(ctx context.Context, entry *domain.KnowledgeEntry) error {
-	if _, ok := r.entries[entry.ID]; !ok {
+func (m *mockEntryRepo) Update(ctx context.Context, entry *domain.KnowledgeEntry) error {
+	if _, ok := m.entries[entry.ID]; !ok {
 		return domain.ErrNotFound
 	}
-	r.entries[entry.ID] = *entry
+	m.entries[entry.ID] = entry
 	return nil
 }
 
-func (r *inMemoryEntryRepo) Delete(ctx context.Context, id int64) error {
-	delete(r.entries, id)
-	return nil
-}
-
-type inMemoryFieldDefRepo struct {
-	defs map[int64]domain.CategoryFieldDefinition
-	seq  int64
-}
-
-func newInMemoryFieldDefRepo() *inMemoryFieldDefRepo {
-	return &inMemoryFieldDefRepo{defs: make(map[int64]domain.CategoryFieldDefinition)}
-}
-
-func (r *inMemoryFieldDefRepo) ListByCategoryID(ctx context.Context, categoryID int64) ([]domain.CategoryFieldDefinition, error) {
-	var list []domain.CategoryFieldDefinition
-	for _, d := range r.defs {
-		if d.CategoryID == categoryID {
-			list = append(list, d)
-		}
-	}
-	return list, nil
-}
-
-func (r *inMemoryFieldDefRepo) GetByID(ctx context.Context, id int64) (*domain.CategoryFieldDefinition, error) {
-	d, ok := r.defs[id]
+func (m *mockEntryRepo) Delete(ctx context.Context, id string) error {
+	entry, ok := m.entries[id]
 	if !ok {
-		return nil, domain.ErrNotFound
+		return domain.ErrNotFound
 	}
-	return &d, nil
-}
-
-func (r *inMemoryFieldDefRepo) GetByCategoryAndKey(ctx context.Context, categoryID int64, key string) (*domain.CategoryFieldDefinition, error) {
-	for _, d := range r.defs {
-		if d.CategoryID == categoryID && d.Key == key {
-			return &d, nil
-		}
-	}
-	return nil, domain.ErrNotFound
-}
-
-func (r *inMemoryFieldDefRepo) Save(ctx context.Context, fd *domain.CategoryFieldDefinition) error {
-	if fd.ID == 0 {
-		r.seq++
-		fd.ID = r.seq
-	}
-	r.defs[fd.ID] = *fd
+	now := entry.UpdatedAt
+	entry.DeletedAt = &now
 	return nil
 }
 
-func (r *inMemoryFieldDefRepo) Delete(ctx context.Context, id int64) error {
-	delete(r.defs, id)
-	return nil
-}
-
-func (r *inMemoryFieldDefRepo) DeleteByCategoryID(ctx context.Context, categoryID int64) error {
-	for id, d := range r.defs {
-		if d.CategoryID == categoryID {
-			delete(r.defs, id)
+func (m *mockEntryRepo) ListBooksByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
+	books := make([]domain.KnowledgeEntry, 0)
+	for _, entry := range m.entries {
+		if entry.CategoryID == categoryID && entry.EntryType == domain.EntryTypeBook && entry.DeletedAt == nil {
+			books = append(books, *entry)
 		}
 	}
-	return nil
+	return books, nil
 }
 
-type inMemoryPropertyRepo struct {
-	props map[int64]domain.EntryPropertyValue
-	seq   int64
-}
-
-func newInMemoryPropertyRepo() *inMemoryPropertyRepo {
-	return &inMemoryPropertyRepo{props: make(map[int64]domain.EntryPropertyValue)}
-}
-
-func (r *inMemoryPropertyRepo) ListByEntryID(ctx context.Context, entryID int64) ([]domain.EntryPropertyValue, error) {
-	var list []domain.EntryPropertyValue
-	for _, p := range r.props {
-		if p.EntryID == entryID {
-			list = append(list, p)
+func (m *mockEntryRepo) ListAllBooks(ctx context.Context) ([]domain.KnowledgeEntry, error) {
+	books := make([]domain.KnowledgeEntry, 0)
+	for _, entry := range m.entries {
+		if entry.EntryType == domain.EntryTypeBook && entry.DeletedAt == nil {
+			books = append(books, *entry)
 		}
 	}
-	return list, nil
+	return books, nil
 }
 
-func (r *inMemoryPropertyRepo) GetByID(ctx context.Context, id int64) (*domain.EntryPropertyValue, error) {
-	p, ok := r.props[id]
+func (m *mockEntryRepo) ListAll(ctx context.Context) ([]domain.KnowledgeEntry, error) {
+	all := make([]domain.KnowledgeEntry, 0)
+	for _, entry := range m.entries {
+		if entry.DeletedAt == nil {
+			all = append(all, *entry)
+		}
+	}
+	return all, nil
+}
+
+func (m *mockEntryRepo) ListFiltered(ctx context.Context, filter domain.EntryFilter) ([]domain.KnowledgeEntry, error) {
+	var res []domain.KnowledgeEntry
+	for _, entry := range m.entries {
+		if entry.DeletedAt != nil {
+			continue
+		}
+		if filter.CategoryID != nil && entry.CategoryID != *filter.CategoryID {
+			continue
+		}
+		if filter.TypeID != nil && (entry.TypeID == nil || *entry.TypeID != *filter.TypeID) {
+			continue
+		}
+		if filter.Status != nil && entry.Status != *filter.Status {
+			continue
+		}
+		if filter.EntryType != nil && entry.EntryType != *filter.EntryType {
+			continue
+		}
+		res = append(res, *entry)
+	}
+	return res, nil
+}
+
+func (m *mockEntryRepo) GetEntryTags(ctx context.Context, entryID string) ([]int64, []string, error) {
+	entry, ok := m.entries[entryID]
 	if !ok {
-		return nil, domain.ErrNotFound
+		return nil, nil, domain.ErrNotFound
 	}
-	return &p, nil
+	return entry.TagIDs, entry.TagNames, nil
 }
 
-func (r *inMemoryPropertyRepo) Save(ctx context.Context, prop *domain.EntryPropertyValue) error {
-	if prop.ID == 0 {
-		r.seq++
-		prop.ID = r.seq
-	}
-	r.props[prop.ID] = *prop
-	return nil
-}
-
-func (r *inMemoryPropertyRepo) BatchSave(ctx context.Context, entryID int64, props []domain.EntryPropertyValue) error {
-	for _, p := range props {
-		p.EntryID = entryID
-		if err := r.Save(ctx, &p); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (r *inMemoryPropertyRepo) Delete(ctx context.Context, id int64) error {
-	delete(r.props, id)
-	return nil
-}
-
-func (r *inMemoryPropertyRepo) DeleteByEntryID(ctx context.Context, entryID int64) error {
-	for id, p := range r.props {
-		if p.EntryID == entryID {
-			delete(r.props, id)
-		}
-	}
-	return nil
-}
-
-type inMemoryLinkRepo struct {
-	links map[int64]domain.KnowledgeLink
-	seq   int64
-}
-
-func newInMemoryLinkRepo() *inMemoryLinkRepo {
-	return &inMemoryLinkRepo{links: make(map[int64]domain.KnowledgeLink)}
-}
-
-func (r *inMemoryLinkRepo) Create(ctx context.Context, link *domain.KnowledgeLink) error {
-	r.seq++
-	link.ID = r.seq
-	r.links[link.ID] = *link
-	return nil
-}
-
-func (r *inMemoryLinkRepo) GetByID(ctx context.Context, id int64) (*domain.KnowledgeLink, error) {
-	l, ok := r.links[id]
+func (m *mockEntryRepo) SetEntryTags(ctx context.Context, entryID string, tagIDs []int64) error {
+	entry, ok := m.entries[entryID]
 	if !ok {
-		return nil, domain.ErrNotFound
+		return domain.ErrNotFound
 	}
-	return &l, nil
-}
-
-func (r *inMemoryLinkRepo) ListBySourceID(ctx context.Context, sourceID int64) ([]domain.KnowledgeLink, error) {
-	var list []domain.KnowledgeLink
-	for _, l := range r.links {
-		if l.SourceID == sourceID {
-			list = append(list, l)
-		}
-	}
-	return list, nil
-}
-
-func (r *inMemoryLinkRepo) ListByTarget(ctx context.Context, targetType string, targetID int64) ([]domain.KnowledgeLink, error) {
-	var list []domain.KnowledgeLink
-	for _, l := range r.links {
-		if l.TargetType == targetType && l.TargetID == targetID {
-			list = append(list, l)
-		}
-	}
-	return list, nil
-}
-
-func (r *inMemoryLinkRepo) Delete(ctx context.Context, id int64) error {
-	delete(r.links, id)
+	entry.TagIDs = tagIDs
 	return nil
 }
 
-func (r *inMemoryLinkRepo) DeleteBySourceID(ctx context.Context, sourceID int64) error {
-	for id, l := range r.links {
-		if l.SourceID == sourceID {
-			delete(r.links, id)
-		}
-	}
-	return nil
+type mockHierarchyRepo struct {
+	entryRepo *mockEntryRepo
+	children  map[string][]domain.KnowledgeHierarchy
 }
 
-type inMemoryCourseRepo struct {
-	chapters map[int64][]domain.CourseChapter
-	entries  map[int64]domain.KnowledgeEntry
-}
-
-func newInMemoryCourseRepo(entries map[int64]domain.KnowledgeEntry) *inMemoryCourseRepo {
-	return &inMemoryCourseRepo{
-		chapters: make(map[int64][]domain.CourseChapter),
-		entries:  entries,
+func newMockHierarchyRepo(entryRepo *mockEntryRepo) *mockHierarchyRepo {
+	return &mockHierarchyRepo{
+		entryRepo: entryRepo,
+		children:  make(map[string][]domain.KnowledgeHierarchy),
 	}
 }
 
-func (r *inMemoryCourseRepo) AddChapter(ctx context.Context, courseID int64, chapterEntryID int64, sectionTitle string, chapterOrder int) error {
-	list := r.chapters[courseID]
-	list = append(list, domain.CourseChapter{
-		CourseID:       courseID,
-		ChapterEntryID: chapterEntryID,
-		SectionTitle:   sectionTitle,
-		ChapterOrder:   chapterOrder,
+func (m *mockHierarchyRepo) AddChild(ctx context.Context, parentID, childID string, displayOrder int) error {
+	m.children[parentID] = append(m.children[parentID], domain.KnowledgeHierarchy{
+		ParentEntryID: parentID,
+		ChildEntryID:  childID,
+		DisplayOrder:  displayOrder,
 	})
-	r.chapters[courseID] = list
 	return nil
 }
 
-func (r *inMemoryCourseRepo) RemoveChapter(ctx context.Context, courseID int64, chapterEntryID int64) error {
-	var updated []domain.CourseChapter
-	for _, ch := range r.chapters[courseID] {
-		if ch.ChapterEntryID != chapterEntryID {
-			updated = append(updated, ch)
+func (m *mockHierarchyRepo) RemoveChild(ctx context.Context, parentID, childID string) error {
+	list := m.children[parentID]
+	newList := make([]domain.KnowledgeHierarchy, 0, len(list))
+	for _, h := range list {
+		if h.ChildEntryID != childID {
+			newList = append(newList, h)
 		}
 	}
-	r.chapters[courseID] = updated
+	m.children[parentID] = newList
 	return nil
 }
 
-func (r *inMemoryCourseRepo) UpdateChapterOrder(ctx context.Context, courseID int64, chapterEntryID int64, sectionTitle string, chapterOrder int) error {
-	for i, ch := range r.chapters[courseID] {
-		if ch.ChapterEntryID == chapterEntryID {
-			r.chapters[courseID][i].SectionTitle = sectionTitle
-			r.chapters[courseID][i].ChapterOrder = chapterOrder
+func (m *mockHierarchyRepo) GetChildren(ctx context.Context, parentID string) ([]domain.KnowledgeHierarchy, error) {
+	return m.children[parentID], nil
+}
+
+func (m *mockHierarchyRepo) GetChildrenEntries(ctx context.Context, parentID string) ([]domain.KnowledgeEntry, error) {
+	list := m.children[parentID]
+	res := make([]domain.KnowledgeEntry, 0, len(list))
+	for _, h := range list {
+		if entry, ok := m.entryRepo.entries[h.ChildEntryID]; ok && entry.DeletedAt == nil {
+			res = append(res, *entry)
+		}
+	}
+	return res, nil
+}
+
+func (m *mockHierarchyRepo) UpdateOrder(ctx context.Context, parentID, childID string, displayOrder int) error {
+	for i := range m.children[parentID] {
+		if m.children[parentID][i].ChildEntryID == childID {
+			m.children[parentID][i].DisplayOrder = displayOrder
+			return nil
 		}
 	}
 	return nil
 }
 
-func (r *inMemoryCourseRepo) ReorderChapters(ctx context.Context, courseID int64, chapterIDs []int64) error {
-	return nil
-}
-
-func (r *inMemoryCourseRepo) GetCourseHierarchy(ctx context.Context, courseID int64) (*domain.CourseHierarchy, error) {
-	course, ok := r.entries[courseID]
-	if !ok {
-		return nil, domain.ErrNotFound
-	}
-
-	var allChapters []domain.CourseChapterItem
-	var sections []domain.CourseSection
-	secMap := make(map[string][]domain.CourseChapterItem)
-
-	for _, ch := range r.chapters[courseID] {
-		item := domain.CourseChapterItem{
-			ChapterID:    ch.ChapterEntryID,
-			CourseID:     courseID,
-			Title:        r.entries[ch.ChapterEntryID].Title,
-			Slug:         r.entries[ch.ChapterEntryID].Slug,
-			SectionTitle: ch.SectionTitle,
-			ChapterOrder: ch.ChapterOrder,
-		}
-		allChapters = append(allChapters, item)
-		secMap[ch.SectionTitle] = append(secMap[ch.SectionTitle], item)
-	}
-
-	for secTitle, chs := range secMap {
-		sections = append(sections, domain.CourseSection{
-			SectionTitle: secTitle,
-			Chapters:     chs,
+func (m *mockHierarchyRepo) ReorderChildren(ctx context.Context, parentID string, childIDs []string) error {
+	newChildren := make([]domain.KnowledgeHierarchy, 0, len(childIDs))
+	for i, id := range childIDs {
+		newChildren = append(newChildren, domain.KnowledgeHierarchy{
+			ParentEntryID: parentID,
+			ChildEntryID:  id,
+			DisplayOrder:  i + 1,
 		})
 	}
-
-	return &domain.CourseHierarchy{
-		Course:      course,
-		Sections:    sections,
-		AllChapters: allChapters,
-	}, nil
+	m.children[parentID] = newChildren
+	return nil
 }
 
-func (r *inMemoryCourseRepo) GetCourseForChapter(ctx context.Context, chapterID int64) (*domain.KnowledgeEntry, error) {
-	for courseID, list := range r.chapters {
-		for _, ch := range list {
-			if ch.ChapterEntryID == chapterID {
-				course := r.entries[courseID]
-				return &course, nil
+func (m *mockHierarchyRepo) GetParent(ctx context.Context, childID string) (*domain.KnowledgeHierarchy, error) {
+	for parentID, list := range m.children {
+		for _, h := range list {
+			if h.ChildEntryID == childID {
+				return &domain.KnowledgeHierarchy{
+					ParentEntryID: parentID,
+					ChildEntryID:  childID,
+					DisplayOrder:  h.DisplayOrder,
+				}, nil
 			}
 		}
 	}
 	return nil, domain.ErrNotFound
 }
 
-func TestKnowledgeService_CourseAndMarkdown(t *testing.T) {
-	ctx := context.Background()
-	entryRepo := newInMemoryEntryRepo()
-	fieldDefRepo := newInMemoryFieldDefRepo()
-	propRepo := newInMemoryPropertyRepo()
-	linkRepo := newInMemoryLinkRepo()
-	courseRepo := newInMemoryCourseRepo(entryRepo.entries)
-	svc := application.NewKnowledgeService(entryRepo, fieldDefRepo, propRepo, linkRepo, courseRepo)
-
-	// 1. Create a Course
-	course := &domain.KnowledgeEntry{
-		Title:           "Formation Diva Synth",
-		EntryType:       domain.EntryTypeCourse,
-		Summary:         "Manuel complet pour u-he Diva",
-		ContentMarkdown: "# Introduction au cours\n\nBienvenue dans ce **cours**.",
-		IsPublished:     true,
+func (m *mockHierarchyRepo) GetBookIDForEntry(ctx context.Context, entryID string) (string, error) {
+	currentID := entryID
+	for i := 0; i < 20; i++ {
+		entry, ok := m.entryRepo.entries[currentID]
+		if !ok || entry.DeletedAt != nil {
+			return "", domain.ErrNotFound
+		}
+		if entry.EntryType == domain.EntryTypeBook {
+			return currentID, nil
+		}
+		parent, err := m.GetParent(ctx, currentID)
+		if err != nil {
+			return "", err
+		}
+		currentID = parent.ParentEntryID
 	}
-	if err := svc.CreateEntry(ctx, course); err != nil {
-		t.Fatalf("Create course failed: %v", err)
+	return "", domain.ErrNotFound
+}
+
+func TestKnowledgeService(t *testing.T) {
+	ctx := context.Background()
+	entryRepo := newMockEntryRepo()
+	hierRepo := newMockHierarchyRepo(entryRepo)
+	svc := application.NewKnowledgeService(entryRepo, hierRepo)
+
+	// 1. Create Book
+	book, err := svc.CreateBook(ctx, "Manuel de Jazz", "Apprendre le jazz", 42)
+	if err != nil {
+		t.Fatalf("create book: %v", err)
+	}
+	if book.ID == "" || book.EntryType != domain.EntryTypeBook {
+		t.Fatalf("unexpected book: %+v", book)
 	}
 
 	// 2. Create Chapters
-	ch1 := &domain.KnowledgeEntry{
-		Title:           "Les Oscillateurs",
-		EntryType:       domain.EntryTypeChapter,
-		ContentMarkdown: "## Oscillateurs\n\nVoici le premier chapitre.",
-		IsPublished:     true,
-	}
-	ch2 := &domain.KnowledgeEntry{
-		Title:           "Les Filtres Ladder",
-		EntryType:       domain.EntryTypeChapter,
-		ContentMarkdown: "## Filtres\n\nVoici le second chapitre.",
-		IsPublished:     true,
-	}
-	_ = svc.CreateEntry(ctx, ch1)
-	_ = svc.CreateEntry(ctx, ch2)
-
-	// 3. Add Chapters to Course
-	if err := svc.AddChapterToCourse(ctx, course.ID, ch1.ID, "Synthèse", 1); err != nil {
-		t.Fatalf("AddChapterToCourse 1 failed: %v", err)
-	}
-	if err := svc.AddChapterToCourse(ctx, course.ID, ch2.ID, "Synthèse", 2); err != nil {
-		t.Fatalf("AddChapterToCourse 2 failed: %v", err)
-	}
-
-	// 4. Test Course Hierarchy & Reader Navigation
-	readerData, err := svc.GetCourseReaderData(ctx, course.ID, ch1.ID)
+	chap1, err := svc.CreateChapter(ctx, book.ID, "Harmonie")
 	if err != nil {
-		t.Fatalf("GetCourseReaderData failed: %v", err)
+		t.Fatalf("create chap1: %v", err)
 	}
-	if readerData.CurrentChapter.Title != "Les Oscillateurs" {
-		t.Errorf("expected current chapter 'Les Oscillateurs', got %s", readerData.CurrentChapter.Title)
+	chap2, err := svc.CreateChapter(ctx, book.ID, "Improvisation")
+	if err != nil {
+		t.Fatalf("create chap2: %v", err)
 	}
-	if !strings.Contains(string(readerData.CurrentChapter.ContentHTML), "Oscillateurs</h2>") {
-		t.Errorf("expected compiled html in current chapter, got %s", readerData.CurrentChapter.ContentHTML)
+	_ = chap2
+
+	// 3. Create Pages
+	p1, err := svc.CreatePage(ctx, chap1.ID, "Accords 7ème", "Contenu accords 7ème")
+	if err != nil {
+		t.Fatalf("create p1: %v", err)
+	}
+	p2, err := svc.CreatePage(ctx, chap1.ID, "Accords Majeur 7", "Contenu Maj7")
+	if err != nil {
+		t.Fatalf("create p2: %v", err)
 	}
 
-	// 5. Test Markdown Rendering
-	mdOutput, err := application.RenderMarkdown("# Mon Titre\n\n- item 1\n- item 2")
+	// 4. Test Table of Contents
+	toc, err := svc.GetTableOfContents(ctx, book.ID)
 	if err != nil {
-		t.Fatalf("RenderMarkdown failed: %v", err)
+		t.Fatalf("get TOC: %v", err)
 	}
-	if !strings.Contains(mdOutput, "Mon Titre</h1>") {
-		t.Errorf("expected h1 tag in output, got %s", mdOutput)
+	if toc.Book.Title != "Manuel de Jazz" {
+		t.Fatalf("unexpected TOC book: %+v", toc.Book)
+	}
+	if len(toc.Nodes) != 2 {
+		t.Fatalf("expected 2 chapter nodes, got %d", len(toc.Nodes))
+	}
+	if len(toc.Nodes[0].Children) != 2 {
+		t.Fatalf("expected 2 pages in chap1, got %d", len(toc.Nodes[0].Children))
+	}
+
+	// 5. Test Sequential Navigation
+	navP1, err := svc.GetPageNavigation(ctx, book.ID, p1.ID)
+	if err != nil {
+		t.Fatalf("get page nav p1: %v", err)
+	}
+	if navP1.CurrentPage.Title != "Accords 7ème" {
+		t.Fatalf("unexpected current: %+v", navP1.CurrentPage)
+	}
+	if navP1.NextPage == nil || navP1.NextPage.ID != p2.ID {
+		t.Fatalf("expected next page to be p2, got: %+v", navP1.NextPage)
+	}
+
+	navP2, err := svc.GetPageNavigation(ctx, book.ID, p2.ID)
+	if err != nil {
+		t.Fatalf("get page nav p2: %v", err)
+	}
+	if navP2.PrevPage == nil || navP2.PrevPage.ID != p1.ID {
+		t.Fatalf("expected prev page to be p1, got: %+v", navP2.PrevPage)
+	}
+
+	// 6. Test Reorder
+	err = svc.ReorderChildren(ctx, chap1.ID, []string{p2.ID, p1.ID})
+	if err != nil {
+		t.Fatalf("reorder: %v", err)
+	}
+	newTOC, _ := svc.GetTableOfContents(ctx, book.ID)
+	if newTOC.Nodes[0].Children[0].Entry.ID != p2.ID {
+		t.Fatalf("expected p2 first after reordering, got: %s", newTOC.Nodes[0].Children[0].Entry.ID)
+	}
+}
+
+func TestKnowledgeService_ClassificationAndFiltering(t *testing.T) {
+	ctx := context.Background()
+	entryRepo := newMockEntryRepo()
+	hierarchyRepo := newMockHierarchyRepo(entryRepo)
+	svc := application.NewKnowledgeService(entryRepo, hierarchyRepo)
+
+	typeID := int64(10)
+	book, err := svc.CreateBookWithOptions(ctx, "Manuel Rust", "Rust avancé", 1, &typeID, domain.StatusCompleted, []int64{101, 102})
+	if err != nil {
+		t.Fatalf("create book with options: %v", err)
+	}
+	if book.Status != domain.StatusCompleted || book.TypeID == nil || *book.TypeID != 10 {
+		t.Fatalf("unexpected book fields: status=%s typeID=%v", book.Status, book.TypeID)
+	}
+
+	page, err := svc.CreatePageWithOptions(ctx, book.ID, "Ownership", "Concepts d'ownership", &typeID, domain.StatusReview, []int64{101})
+	if err != nil {
+		t.Fatalf("create page with options: %v", err)
+	}
+	if page.Status != domain.StatusReview {
+		t.Fatalf("expected status REVIEW, got %s", page.Status)
+	}
+
+	// Test Filtering
+	status := domain.StatusCompleted
+	filtered, err := svc.ListFiltered(ctx, domain.EntryFilter{Status: &status})
+	if err != nil {
+		t.Fatalf("list filtered: %v", err)
+	}
+	if len(filtered) != 1 || filtered[0].ID != book.ID {
+		t.Fatalf("expected 1 completed entry (book), got %d", len(filtered))
 	}
 }

@@ -77,7 +77,7 @@ FROM metadata_tags
 WHERE applicable_entity_types LIKE $1
 ORDER BY name ASC;
 `
-	rows, err := r.db.QueryContext(ctx, query, "%"+entityType+"%")
+	rows, err := r.db.QueryContext(ctx, query, normalizeEntityFilter(entityType))
 	if err != nil {
 		return nil, fmt.Errorf("list metadata tags for entity: %w", err)
 	}

@@ -12,29 +12,47 @@
             </div>
             <div class="space-y-2">
                 <label class="text-sm font-medium text-slate-700">Applicable aux entités</label>
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200"
+                     hx-get="/metadata/categories/eligible-parents?current_id={{.MetadataCategory.ID}}"
+                     hx-target="#category-parent-select-container"
+                     hx-include="closest form"
+                     hx-trigger="change from:input[name='applicable_entity_types']"
+                     hx-swap="outerHTML">
                     <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                        <input type="checkbox" name="applicable_entity_types" value="task" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "task"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <input type="checkbox" name="applicable_entity_types" value="tasks" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "tasks"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         <span>Tâches</span>
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                        <input type="checkbox" name="applicable_entity_types" value="project" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "project"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <input type="checkbox" name="applicable_entity_types" value="projects" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "projects"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         <span>Projets</span>
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                        <input type="checkbox" name="applicable_entity_types" value="person" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "person"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <input type="checkbox" name="applicable_entity_types" value="persons" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "persons"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         <span>Personnes</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                        <input type="checkbox" name="applicable_entity_types" value="organizations" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "organizations"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span>Organisations</span>
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                         <input type="checkbox" name="applicable_entity_types" value="knowledge" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "knowledge"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         <span>Connaissances</span>
                     </label>
                     <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                        <input type="checkbox" name="applicable_entity_types" value="timeblock" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "timeblock"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <input type="checkbox" name="applicable_entity_types" value="notes" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "notes"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span>Notes</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                        <input type="checkbox" name="applicable_entity_types" value="documents" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "documents"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        <span>Documents</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                        <input type="checkbox" name="applicable_entity_types" value="agenda" {{if containsEntity .MetadataCategory.ApplicableEntityTypes "agenda"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                         <span>Agenda</span>
                     </label>
                 </div>
             </div>
+            {{template "category-parent-select" .}}
             <div class="flex items-center gap-3 pt-2">
                 <button type="submit" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600">Mettre à jour la catégorie</button>
                 <a href="/metadata/categories" class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">Retour à la liste</a>

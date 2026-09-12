@@ -15,8 +15,11 @@ import (
 	documentsaudio "adytum/internal/core/documents/adapters/out/audio"
 	documentsapp "adytum/internal/core/documents/application"
 	documentsdomain "adytum/internal/core/documents/domain"
+	notesapp "adytum/internal/core/notes/application"
+	notesdomain "adytum/internal/core/notes/domain"
 	knowledgeapp "adytum/internal/core/knowledge/application"
-	knowledgedomain "adytum/internal/core/knowledge/domain"
+	knowledgesqlite "adytum/internal/core/knowledge/adapters/out/sqlite"
+	"adytum/internal/shared/sqlite"
 	projectsapp "adytum/internal/core/projects/application"
 	projectsdomain "adytum/internal/core/projects/domain"
 	classificationapp "adytum/internal/shared/classification/application"
@@ -67,38 +70,38 @@ func (m *mockTimeBlockRepo) Delete(ctx context.Context, id int64) error {
 }
 
 type mockKnowledgeEntryRepo struct {
-	entries []knowledgedomain.KnowledgeEntry
+	entries []notesdomain.KnowledgeEntry
 }
 
-func (m *mockKnowledgeEntryRepo) Create(ctx context.Context, entry *knowledgedomain.KnowledgeEntry) error {
+func (m *mockKnowledgeEntryRepo) Create(ctx context.Context, entry *notesdomain.KnowledgeEntry) error {
 	entry.ID = int64(len(m.entries) + 1)
 	m.entries = append(m.entries, *entry)
 	return nil
 }
-func (m *mockKnowledgeEntryRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.KnowledgeEntry, error) {
+func (m *mockKnowledgeEntryRepo) GetByID(ctx context.Context, id int64) (*notesdomain.KnowledgeEntry, error) {
 	for _, e := range m.entries {
 		if e.ID == id {
 			return &e, nil
 		}
 	}
-	return &knowledgedomain.KnowledgeEntry{ID: id, Title: "Knowledge 1", Summary: "Summary 1", EntryType: knowledgedomain.EntryTypeCourse}, nil
+	return &notesdomain.KnowledgeEntry{ID: id, Title: "Knowledge 1", Summary: "Summary 1", EntryType: notesdomain.EntryTypeCourse}, nil
 }
-func (m *mockKnowledgeEntryRepo) GetBySlug(ctx context.Context, slug string) (*knowledgedomain.KnowledgeEntry, error) {
-	return &knowledgedomain.KnowledgeEntry{ID: 1, Title: "Knowledge 1", Slug: slug}, nil
+func (m *mockKnowledgeEntryRepo) GetBySlug(ctx context.Context, slug string) (*notesdomain.KnowledgeEntry, error) {
+	return &notesdomain.KnowledgeEntry{ID: 1, Title: "Knowledge 1", Slug: slug}, nil
 }
-func (m *mockKnowledgeEntryRepo) List(ctx context.Context) ([]knowledgedomain.KnowledgeEntry, error) {
+func (m *mockKnowledgeEntryRepo) List(ctx context.Context) ([]notesdomain.KnowledgeEntry, error) {
 	return m.entries, nil
 }
-func (m *mockKnowledgeEntryRepo) ListByCategory(ctx context.Context, catID int64) ([]knowledgedomain.KnowledgeEntry, error) {
+func (m *mockKnowledgeEntryRepo) ListByCategory(ctx context.Context, catID int64) ([]notesdomain.KnowledgeEntry, error) {
 	return m.entries, nil
 }
-func (m *mockKnowledgeEntryRepo) ListByType(ctx context.Context, entryType knowledgedomain.EntryType) ([]knowledgedomain.KnowledgeEntry, error) {
+func (m *mockKnowledgeEntryRepo) ListByType(ctx context.Context, entryType notesdomain.EntryType) ([]notesdomain.KnowledgeEntry, error) {
 	return m.entries, nil
 }
-func (m *mockKnowledgeEntryRepo) ListPublished(ctx context.Context) ([]knowledgedomain.KnowledgeEntry, error) {
+func (m *mockKnowledgeEntryRepo) ListPublished(ctx context.Context) ([]notesdomain.KnowledgeEntry, error) {
 	return m.entries, nil
 }
-func (m *mockKnowledgeEntryRepo) Update(ctx context.Context, entry *knowledgedomain.KnowledgeEntry) error {
+func (m *mockKnowledgeEntryRepo) Update(ctx context.Context, entry *notesdomain.KnowledgeEntry) error {
 	return nil
 }
 func (m *mockKnowledgeEntryRepo) Delete(ctx context.Context, id int64) error {
@@ -119,37 +122,37 @@ func (m *mockKnowledgeCourseRepo) UpdateChapterOrder(ctx context.Context, course
 func (m *mockKnowledgeCourseRepo) ReorderChapters(ctx context.Context, courseID int64, chapterIDs []int64) error {
 	return nil
 }
-func (m *mockKnowledgeCourseRepo) GetCourseHierarchy(ctx context.Context, courseID int64) (*knowledgedomain.CourseHierarchy, error) {
-	return &knowledgedomain.CourseHierarchy{
-		Course: knowledgedomain.KnowledgeEntry{ID: courseID, Title: "Formation Diva", EntryType: knowledgedomain.EntryTypeCourse},
-		Sections: []knowledgedomain.CourseSection{
+func (m *mockKnowledgeCourseRepo) GetCourseHierarchy(ctx context.Context, courseID int64) (*notesdomain.CourseHierarchy, error) {
+	return &notesdomain.CourseHierarchy{
+		Course: notesdomain.KnowledgeEntry{ID: courseID, Title: "Formation Diva", EntryType: notesdomain.EntryTypeCourse},
+		Sections: []notesdomain.CourseSection{
 			{
 				SectionTitle: "Partie 1",
-				Chapters: []knowledgedomain.CourseChapterItem{
+				Chapters: []notesdomain.CourseChapterItem{
 					{ChapterID: 1, Title: "Chapitre 1", ChapterOrder: 1},
 				},
 			},
 		},
-		AllChapters: []knowledgedomain.CourseChapterItem{
+		AllChapters: []notesdomain.CourseChapterItem{
 			{ChapterID: 1, Title: "Chapitre 1", ChapterOrder: 1},
 		},
 	}, nil
 }
-func (m *mockKnowledgeCourseRepo) GetCourseForChapter(ctx context.Context, chapterID int64) (*knowledgedomain.KnowledgeEntry, error) {
-	return &knowledgedomain.KnowledgeEntry{ID: 1, Title: "Formation Diva", EntryType: knowledgedomain.EntryTypeCourse}, nil
+func (m *mockKnowledgeCourseRepo) GetCourseForChapter(ctx context.Context, chapterID int64) (*notesdomain.KnowledgeEntry, error) {
+	return &notesdomain.KnowledgeEntry{ID: 1, Title: "Formation Diva", EntryType: notesdomain.EntryTypeCourse}, nil
 }
 
 type mockKnowledgeFieldDefRepo struct {
-	defs []knowledgedomain.CategoryFieldDefinition
+	defs []notesdomain.CategoryFieldDefinition
 }
 
-func (m *mockKnowledgeFieldDefRepo) ListByCategoryID(ctx context.Context, categoryID int64) ([]knowledgedomain.CategoryFieldDefinition, error) {
+func (m *mockKnowledgeFieldDefRepo) ListByCategoryID(ctx context.Context, categoryID int64) ([]notesdomain.CategoryFieldDefinition, error) {
 	return m.defs, nil
 }
-func (m *mockKnowledgeFieldDefRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.CategoryFieldDefinition, error) {
-	return &knowledgedomain.CategoryFieldDefinition{ID: id, CategoryID: 1, Key: "power", Label: "Power", DataType: knowledgedomain.DataTypeInt}, nil
+func (m *mockKnowledgeFieldDefRepo) GetByID(ctx context.Context, id int64) (*notesdomain.CategoryFieldDefinition, error) {
+	return &notesdomain.CategoryFieldDefinition{ID: id, CategoryID: 1, Key: "power", Label: "Power", DataType: notesdomain.DataTypeInt}, nil
 }
-func (m *mockKnowledgeFieldDefRepo) GetByCategoryAndKey(ctx context.Context, categoryID int64, key string) (*knowledgedomain.CategoryFieldDefinition, error) {
+func (m *mockKnowledgeFieldDefRepo) GetByCategoryAndKey(ctx context.Context, categoryID int64, key string) (*notesdomain.CategoryFieldDefinition, error) {
 	for _, d := range m.defs {
 		if d.CategoryID == categoryID && d.Key == key {
 			return &d, nil
@@ -157,7 +160,7 @@ func (m *mockKnowledgeFieldDefRepo) GetByCategoryAndKey(ctx context.Context, cat
 	}
 	return nil, nil
 }
-func (m *mockKnowledgeFieldDefRepo) Save(ctx context.Context, fd *knowledgedomain.CategoryFieldDefinition) error {
+func (m *mockKnowledgeFieldDefRepo) Save(ctx context.Context, fd *notesdomain.CategoryFieldDefinition) error {
 	fd.ID = int64(len(m.defs) + 1)
 	m.defs = append(m.defs, *fd)
 	return nil
@@ -170,21 +173,21 @@ func (m *mockKnowledgeFieldDefRepo) DeleteByCategoryID(ctx context.Context, cate
 }
 
 type mockKnowledgePropertyRepo struct {
-	props []knowledgedomain.EntryPropertyValue
+	props []notesdomain.EntryPropertyValue
 }
 
-func (m *mockKnowledgePropertyRepo) ListByEntryID(ctx context.Context, entryID int64) ([]knowledgedomain.EntryPropertyValue, error) {
+func (m *mockKnowledgePropertyRepo) ListByEntryID(ctx context.Context, entryID int64) ([]notesdomain.EntryPropertyValue, error) {
 	return m.props, nil
 }
-func (m *mockKnowledgePropertyRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.EntryPropertyValue, error) {
-	return &knowledgedomain.EntryPropertyValue{ID: id, EntryID: 1, Key: "power", Value: "100", DataType: knowledgedomain.DataTypeInt}, nil
+func (m *mockKnowledgePropertyRepo) GetByID(ctx context.Context, id int64) (*notesdomain.EntryPropertyValue, error) {
+	return &notesdomain.EntryPropertyValue{ID: id, EntryID: 1, Key: "power", Value: "100", DataType: notesdomain.DataTypeInt}, nil
 }
-func (m *mockKnowledgePropertyRepo) Save(ctx context.Context, prop *knowledgedomain.EntryPropertyValue) error {
+func (m *mockKnowledgePropertyRepo) Save(ctx context.Context, prop *notesdomain.EntryPropertyValue) error {
 	prop.ID = int64(len(m.props) + 1)
 	m.props = append(m.props, *prop)
 	return nil
 }
-func (m *mockKnowledgePropertyRepo) BatchSave(ctx context.Context, entryID int64, props []knowledgedomain.EntryPropertyValue) error {
+func (m *mockKnowledgePropertyRepo) BatchSave(ctx context.Context, entryID int64, props []notesdomain.EntryPropertyValue) error {
 	for _, p := range props {
 		p.EntryID = entryID
 		_ = m.Save(ctx, &p)
@@ -199,21 +202,21 @@ func (m *mockKnowledgePropertyRepo) DeleteByEntryID(ctx context.Context, entryID
 }
 
 type mockKnowledgeLinkRepo struct {
-	links []knowledgedomain.KnowledgeLink
+	links []notesdomain.KnowledgeLink
 }
 
-func (m *mockKnowledgeLinkRepo) Create(ctx context.Context, link *knowledgedomain.KnowledgeLink) error {
+func (m *mockKnowledgeLinkRepo) Create(ctx context.Context, link *notesdomain.KnowledgeLink) error {
 	link.ID = int64(len(m.links) + 1)
 	m.links = append(m.links, *link)
 	return nil
 }
-func (m *mockKnowledgeLinkRepo) GetByID(ctx context.Context, id int64) (*knowledgedomain.KnowledgeLink, error) {
-	return &knowledgedomain.KnowledgeLink{ID: id, SourceID: 1, TargetType: "person", TargetID: 1, RelationType: "used_by"}, nil
+func (m *mockKnowledgeLinkRepo) GetByID(ctx context.Context, id int64) (*notesdomain.KnowledgeLink, error) {
+	return &notesdomain.KnowledgeLink{ID: id, SourceID: 1, TargetType: "person", TargetID: 1, RelationType: "used_by"}, nil
 }
-func (m *mockKnowledgeLinkRepo) ListBySourceID(ctx context.Context, sourceID int64) ([]knowledgedomain.KnowledgeLink, error) {
+func (m *mockKnowledgeLinkRepo) ListBySourceID(ctx context.Context, sourceID int64) ([]notesdomain.KnowledgeLink, error) {
 	return m.links, nil
 }
-func (m *mockKnowledgeLinkRepo) ListByTarget(ctx context.Context, targetType string, targetID int64) ([]knowledgedomain.KnowledgeLink, error) {
+func (m *mockKnowledgeLinkRepo) ListByTarget(ctx context.Context, targetType string, targetID int64) ([]notesdomain.KnowledgeLink, error) {
 	return m.links, nil
 }
 func (m *mockKnowledgeLinkRepo) Delete(ctx context.Context, id int64) error {
@@ -412,6 +415,19 @@ func (m *mockMetadataTypeRepo) List(ctx context.Context) ([]classificationdomain
 func (m *mockMetadataTypeRepo) ListForEntity(ctx context.Context, e string) ([]classificationdomain.MetadataType, error) {
 	return m.types, nil
 }
+func (m *mockMetadataTypeRepo) ListChildren(ctx context.Context, parentID *string, entityType string) ([]classificationdomain.MetadataType, error) {
+	var res []classificationdomain.MetadataType
+	pVal := ""
+	if parentID != nil {
+		pVal = *parentID
+	}
+	for _, t := range m.types {
+		if t.ParentIDValue() == pVal {
+			res = append(res, t)
+		}
+	}
+	return res, nil
+}
 func (m *mockMetadataTypeRepo) Create(ctx context.Context, mt classificationdomain.MetadataType) (classificationdomain.MetadataType, error) {
 	mt.ID = int64(len(m.types) + 1)
 	m.types = append(m.types, mt)
@@ -441,6 +457,28 @@ func (m *mockMetadataCategoryRepo) List(ctx context.Context) ([]classificationdo
 }
 func (m *mockMetadataCategoryRepo) ListForEntity(ctx context.Context, e string) ([]classificationdomain.MetadataCategory, error) {
 	return m.categories, nil
+}
+func (m *mockMetadataCategoryRepo) ListByParent(ctx context.Context, parentID int64) ([]classificationdomain.MetadataCategory, error) {
+	var res []classificationdomain.MetadataCategory
+	for _, c := range m.categories {
+		if c.ParentIDInt64() == parentID {
+			res = append(res, c)
+		}
+	}
+	return res, nil
+}
+func (m *mockMetadataCategoryRepo) ListChildren(ctx context.Context, parentID *string, entityType string) ([]classificationdomain.MetadataCategory, error) {
+	var res []classificationdomain.MetadataCategory
+	pVal := ""
+	if parentID != nil {
+		pVal = *parentID
+	}
+	for _, c := range m.categories {
+		if c.ParentIDValue() == pVal {
+			res = append(res, c)
+		}
+	}
+	return res, nil
 }
 func (m *mockMetadataCategoryRepo) Create(ctx context.Context, mc classificationdomain.MetadataCategory) (classificationdomain.MetadataCategory, error) {
 	mc.ID = int64(len(m.categories) + 1)
@@ -564,32 +602,32 @@ func (m *mockAppSyncRepo) ApplyIncomingChanges(ctx context.Context, payload *syn
 }
 
 type mockRevisionSubjectRepo struct {
-	subjects []knowledgedomain.RevisionSubject
+	subjects []notesdomain.RevisionSubject
 }
 
-func (m *mockRevisionSubjectRepo) Create(ctx context.Context, subject knowledgedomain.RevisionSubject) (knowledgedomain.RevisionSubject, error) {
+func (m *mockRevisionSubjectRepo) Create(ctx context.Context, subject notesdomain.RevisionSubject) (notesdomain.RevisionSubject, error) {
 	subject.ID = int64(len(m.subjects) + 1)
 	m.subjects = append(m.subjects, subject)
 	return subject, nil
 }
 
-func (m *mockRevisionSubjectRepo) FindByID(ctx context.Context, id int64) (knowledgedomain.RevisionSubject, error) {
+func (m *mockRevisionSubjectRepo) FindByID(ctx context.Context, id int64) (notesdomain.RevisionSubject, error) {
 	for _, s := range m.subjects {
 		if s.ID == id {
 			return s, nil
 		}
 	}
-	return knowledgedomain.RevisionSubject{}, knowledgedomain.ErrSubjectNotFound
+	return notesdomain.RevisionSubject{}, notesdomain.ErrSubjectNotFound
 }
 
-func (m *mockRevisionSubjectRepo) Update(ctx context.Context, subject knowledgedomain.RevisionSubject) (knowledgedomain.RevisionSubject, error) {
+func (m *mockRevisionSubjectRepo) Update(ctx context.Context, subject notesdomain.RevisionSubject) (notesdomain.RevisionSubject, error) {
 	for i, s := range m.subjects {
 		if s.ID == subject.ID {
 			m.subjects[i] = subject
 			return subject, nil
 		}
 	}
-	return knowledgedomain.RevisionSubject{}, knowledgedomain.ErrSubjectNotFound
+	return notesdomain.RevisionSubject{}, notesdomain.ErrSubjectNotFound
 }
 
 func (m *mockRevisionSubjectRepo) Delete(ctx context.Context, id int64) error {
@@ -600,11 +638,11 @@ func (m *mockRevisionSubjectRepo) Delete(ctx context.Context, id int64) error {
 			return nil
 		}
 	}
-	return knowledgedomain.ErrSubjectNotFound
+	return notesdomain.ErrSubjectNotFound
 }
 
-func (m *mockRevisionSubjectRepo) List(ctx context.Context) ([]knowledgedomain.RevisionSubject, error) {
-	var res []knowledgedomain.RevisionSubject
+func (m *mockRevisionSubjectRepo) List(ctx context.Context) ([]notesdomain.RevisionSubject, error) {
+	var res []notesdomain.RevisionSubject
 	for _, s := range m.subjects {
 		if s.DeletedAt == nil {
 			res = append(res, s)
@@ -614,32 +652,32 @@ func (m *mockRevisionSubjectRepo) List(ctx context.Context) ([]knowledgedomain.R
 }
 
 type mockRevisionCardRepo struct {
-	cards []knowledgedomain.RevisionCard
+	cards []notesdomain.RevisionCard
 }
 
-func (m *mockRevisionCardRepo) Create(ctx context.Context, card knowledgedomain.RevisionCard) (knowledgedomain.RevisionCard, error) {
+func (m *mockRevisionCardRepo) Create(ctx context.Context, card notesdomain.RevisionCard) (notesdomain.RevisionCard, error) {
 	card.ID = int64(len(m.cards) + 1)
 	m.cards = append(m.cards, card)
 	return card, nil
 }
 
-func (m *mockRevisionCardRepo) FindByID(ctx context.Context, id int64) (knowledgedomain.RevisionCard, error) {
+func (m *mockRevisionCardRepo) FindByID(ctx context.Context, id int64) (notesdomain.RevisionCard, error) {
 	for _, c := range m.cards {
 		if c.ID == id {
 			return c, nil
 		}
 	}
-	return knowledgedomain.RevisionCard{}, knowledgedomain.ErrCardNotFound
+	return notesdomain.RevisionCard{}, notesdomain.ErrCardNotFound
 }
 
-func (m *mockRevisionCardRepo) Update(ctx context.Context, card knowledgedomain.RevisionCard) (knowledgedomain.RevisionCard, error) {
+func (m *mockRevisionCardRepo) Update(ctx context.Context, card notesdomain.RevisionCard) (notesdomain.RevisionCard, error) {
 	for i, c := range m.cards {
 		if c.ID == card.ID {
 			m.cards[i] = card
 			return card, nil
 		}
 	}
-	return knowledgedomain.RevisionCard{}, knowledgedomain.ErrCardNotFound
+	return notesdomain.RevisionCard{}, notesdomain.ErrCardNotFound
 }
 
 func (m *mockRevisionCardRepo) Delete(ctx context.Context, id int64) error {
@@ -650,11 +688,11 @@ func (m *mockRevisionCardRepo) Delete(ctx context.Context, id int64) error {
 			return nil
 		}
 	}
-	return knowledgedomain.ErrCardNotFound
+	return notesdomain.ErrCardNotFound
 }
 
-func (m *mockRevisionCardRepo) ListBySubject(ctx context.Context, subjectID int64) ([]knowledgedomain.RevisionCard, error) {
-	var res []knowledgedomain.RevisionCard
+func (m *mockRevisionCardRepo) ListBySubject(ctx context.Context, subjectID int64) ([]notesdomain.RevisionCard, error) {
+	var res []notesdomain.RevisionCard
 	for _, c := range m.cards {
 		if c.DeletedAt == nil && c.SubjectID == subjectID {
 			res = append(res, c)
@@ -663,7 +701,7 @@ func (m *mockRevisionCardRepo) ListBySubject(ctx context.Context, subjectID int6
 	return res, nil
 }
 
-func (m *mockRevisionCardRepo) ListForRevision(ctx context.Context, subjectID int64) ([]knowledgedomain.RevisionCard, error) {
+func (m *mockRevisionCardRepo) ListForRevision(ctx context.Context, subjectID int64) ([]notesdomain.RevisionCard, error) {
 	return m.ListBySubject(ctx, subjectID)
 }
 
@@ -1052,24 +1090,36 @@ func setupTestMux(t *testing.T) http.Handler {
 		defs: []classificationdomain.FieldDefinition{{ID: 1, CategoryID: 1, FieldKey: "power_watts", Label: "Puissance", FieldType: classificationdomain.FieldTypeInt, Options: []string{}}},
 	})
 	tbSvc := agendaapp.NewTimeBlockService(&mockTimeBlockRepo{tbs: []agendadomain.TimeBlock{{ID: 1, Title: "Existing TB", StartTime: time.Now(), EndTime: time.Now().Add(time.Hour)}}})
-	kEntryRepo := &mockKnowledgeEntryRepo{entries: []knowledgedomain.KnowledgeEntry{{ID: 1, Title: "Knowledge 1", Summary: "Summary 1"}}}
-	kFieldDefRepo := &mockKnowledgeFieldDefRepo{defs: []knowledgedomain.CategoryFieldDefinition{{ID: 1, CategoryID: 1, Key: "power", Label: "Power", DataType: knowledgedomain.DataTypeInt}}}
-	kPropRepo := &mockKnowledgePropertyRepo{props: []knowledgedomain.EntryPropertyValue{{ID: 1, EntryID: 1, Key: "power", Value: "100", DataType: knowledgedomain.DataTypeInt}}}
-	kLinkRepo := &mockKnowledgeLinkRepo{links: []knowledgedomain.KnowledgeLink{{ID: 1, SourceID: 1, TargetType: "person", TargetID: 1, RelationType: "used_by"}}}
+	kEntryRepo := &mockKnowledgeEntryRepo{entries: []notesdomain.KnowledgeEntry{{ID: 1, Title: "Knowledge 1", Summary: "Summary 1"}}}
+	kFieldDefRepo := &mockKnowledgeFieldDefRepo{defs: []notesdomain.CategoryFieldDefinition{{ID: 1, CategoryID: 1, Key: "power", Label: "Power", DataType: notesdomain.DataTypeInt}}}
+	kPropRepo := &mockKnowledgePropertyRepo{props: []notesdomain.EntryPropertyValue{{ID: 1, EntryID: 1, Key: "power", Value: "100", DataType: notesdomain.DataTypeInt}}}
+	kLinkRepo := &mockKnowledgeLinkRepo{links: []notesdomain.KnowledgeLink{{ID: 1, SourceID: 1, TargetType: "person", TargetID: 1, RelationType: "used_by"}}}
 	kCourseRepo := &mockKnowledgeCourseRepo{}
-	kSvc := knowledgeapp.NewKnowledgeService(kEntryRepo, kFieldDefRepo, kPropRepo, kLinkRepo, kCourseRepo)
+	kSvc := notesapp.NewKnowledgeService(kEntryRepo, kFieldDefRepo, kPropRepo, kLinkRepo, kCourseRepo)
 
 	subjRepo := &mockRevisionSubjectRepo{
-		subjects: []knowledgedomain.RevisionSubject{
+		subjects: []notesdomain.RevisionSubject{
 			{ID: 1, Title: "Sujet 1", Color: "#4f46e5", CardCount: 1},
 		},
 	}
 	revRepo := &mockRevisionCardRepo{
-		cards: []knowledgedomain.RevisionCard{
-			{ID: 1, SubjectID: 1, Title: "Carte 1", Format: knowledgedomain.CardFormatTwoSteps, Step1Content: "Réponse 1"},
+		cards: []notesdomain.RevisionCard{
+			{ID: 1, SubjectID: 1, Title: "Carte 1", Format: notesdomain.CardFormatTwoSteps, Step1Content: "Réponse 1"},
 		},
 	}
-	revSvc := knowledgeapp.NewRevisionService(subjRepo, revRepo)
+	revSvc := notesapp.NewRevisionService(subjRepo, revRepo)
+
+	knowledgeDB, err := sqlite.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatalf("failed to open in-memory sqlite for knowledge: %v", err)
+	}
+	t.Cleanup(func() { _ = knowledgeDB.Close() })
+	if err := sqlite.EnsureAllSchemas(context.Background(), knowledgeDB); err != nil {
+		t.Fatalf("failed to ensure all schemas: %v", err)
+	}
+	kEntryRepoStructured := knowledgesqlite.NewKnowledgeEntryRepository(knowledgeDB)
+	kHierRepoStructured := knowledgesqlite.NewKnowledgeHierarchyRepository(knowledgeDB)
+	structuredKnowledgeSvc := knowledgeapp.NewKnowledgeService(kEntryRepoStructured, kHierRepoStructured)
 
 	syncRepo := &mockAppSyncRepo{}
 	syncSvc := syncapp.NewSyncService(syncRepo, syncRepo, syncRepo, nil, syncapp.SyncConfig{Mode: "hub"})
@@ -1135,7 +1185,7 @@ func setupTestMux(t *testing.T) http.Handler {
 	}
 	identityOrgSvc := identityapp.NewOrganizationService(identityOrgRepo)
 
-	handler := buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, identityOrgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, shopSvc, syncSvc, docSvc, audioSvc, authSvc)
+	handler := buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, identityOrgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, structuredKnowledgeSvc, shopSvc, syncSvc, docSvc, audioSvc, authSvc)
 
 	return &authInjectingHandler{
 		handler: handler,
@@ -1277,6 +1327,18 @@ func TestAppRoutes(t *testing.T) {
 		{"New Metadata Tag Page", "GET", "/metadata/tags/new", "", "", 200},
 		{"Edit Metadata Tag Page", "GET", "/metadata/tags/1/edit", "", "", 200},
 		{"Create Metadata Tag", "POST", "/metadata/tags", "name=urgent&applicable_entity_types=task", "application/x-www-form-urlencoded", 303},
+		{"Notes List", "GET", "/notes", "", "", 200},
+		{"New Notes Page", "GET", "/notes/new", "", "", 200},
+		{"Notes Fields Template", "GET", "/notes/fields-template?category_id=1", "", "", 200},
+		{"Notes Detail Page", "GET", "/notes/1", "", "", 200},
+		{"Edit Notes Page", "GET", "/notes/1/edit", "", "", 200},
+		{"Create Note Entry", "POST", "/notes", "title=TestDoc&summary=SomeSummary", "application/x-www-form-urlencoded", 303},
+		{"Notes Markdown Preview", "POST", "/notes/preview-markdown", "content_markdown=#+Test", "application/x-www-form-urlencoded", 200},
+		{"Notes Course TOC Page", "GET", "/notes/courses/1/toc", "", "", 200},
+		{"Notes Course Reader Page", "GET", "/notes/courses/1/read", "", "", 200},
+		{"Notes Revision Hub", "GET", "/notes/revisions", "", "", 200},
+		{"Knowledge Sidebar Drawer", "GET", "/knowledge/sidebar", "", "", 200},
+		{"Create Knowledge Book", "POST", "/knowledge/books", "title=Manuel+de+Guitare&summary=Apprendre+la+guitare", "application/x-www-form-urlencoded", 303},
 		{"Knowledge List", "GET", "/knowledge", "", "", 200},
 		{"New Knowledge Page", "GET", "/knowledge/new", "", "", 200},
 		{"Knowledge Fields Template", "GET", "/knowledge/fields-template?category_id=1", "", "", 200},

@@ -11,25 +11,37 @@
         </div>
         <div class="space-y-2">
             <label class="text-sm font-medium text-slate-700">Applicable aux entités</label>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="task" checked class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="tasks" checked class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Tâches</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="project" checked class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="projects" checked class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Projets</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="person" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="persons" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Personnes</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="organizations" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Organisations</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                     <input type="checkbox" name="applicable_entity_types" value="knowledge" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Connaissances</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="timeblock" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="notes" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Notes</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="documents" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Documents</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="agenda" class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Agenda</span>
                 </label>
             </div>

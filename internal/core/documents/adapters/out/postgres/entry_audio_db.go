@@ -20,7 +20,7 @@ func EnsureEntryAudioSchema(ctx context.Context, db *sql.DB) error {
 	const schema = `
 CREATE TABLE IF NOT EXISTS entry_audio_attachments (
     id TEXT PRIMARY KEY,
-    entry_id BIGINT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    entry_id BIGINT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
     label TEXT NOT NULL,
     display_order INTEGER NOT NULL DEFAULT 0,

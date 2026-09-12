@@ -21,291 +21,429 @@ func NewKnowledgeEntryRepository(db *sql.DB) *KnowledgeEntryRepository {
 
 func (r *KnowledgeEntryRepository) Create(ctx context.Context, entry *domain.KnowledgeEntry) error {
 	if err := entry.Validate(); err != nil {
-		return fmt.Errorf("repo knowledge create sqlite: validation: %w", err)
+		return fmt.Errorf("knowledge entry validate: %w", err)
 	}
 
 	const query = `
-		INSERT INTO knowledge_entries (title, category_id, type_id, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at)
-		VALUES (?, NULLIF(?, 0), NULLIF(?, 0), NULLIF(?, ''), ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-		RETURNING id, created_at, updated_at;
+	INSERT INTO knowledge_entries (
+		id, category_id, type_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at
+	) VALUES (
+		?, NULLIF(?, 0), ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+	)
+	RETURNING created_at, updated_at;
 	`
-	isPubInt := 0
-	if entry.IsPublished {
-		isPubInt = 1
-	}
-
 	var createdAt, updatedAt any
 	err := r.db.QueryRowContext(ctx, query,
-		entry.Title,
+		entry.ID,
 		entry.CategoryID,
 		entry.TypeID,
+		string(entry.Status),
+		entry.Title,
 		entry.Slug,
 		entry.Summary,
 		entry.ContentMarkdown,
 		string(entry.EntryType),
-		isPubInt,
-	).Scan(&entry.ID, &createdAt, &updatedAt)
+		entry.IsPublished,
+	).Scan(&createdAt, &updatedAt)
 
 	if err != nil {
-		return fmt.Errorf("repo knowledge create sqlite: %w", err)
+		return fmt.Errorf("knowledge entry create sqlite: %w", err)
 	}
-
 	entry.CreatedAt = sqlite.ParseTime(createdAt)
 	entry.UpdatedAt = sqlite.ParseTime(updatedAt)
+
+	if len(entry.TagIDs) > 0 {
+		if err := r.SetEntryTags(ctx, entry.ID, entry.TagIDs); err != nil {
+			return fmt.Errorf("knowledge entry set tags on create sqlite: %w", err)
+		}
+	}
+
 	return nil
 }
 
-func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id int64) (*domain.KnowledgeEntry, error) {
+func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id string) (*domain.KnowledgeEntry, error) {
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.id = ?;
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.id = ? AND e.deleted_at IS NULL;
 	`
 	entry := &domain.KnowledgeEntry{}
-	var entryType string
-	var isPubInt int
-	var createdAt, updatedAt any
-
+	var entryType, statusStr string
+	var createdAt, updatedAt, deletedAt any
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&entry.ID,
-		&entry.Title,
 		&entry.CategoryID,
 		&entry.TypeID,
+		&statusStr,
+		&entry.Title,
 		&entry.Slug,
 		&entry.Summary,
 		&entry.ContentMarkdown,
 		&entryType,
-		&isPubInt,
+		&entry.IsPublished,
 		&createdAt,
 		&updatedAt,
+		&deletedAt,
 		&entry.CategoryName,
 		&entry.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("repo knowledge get sqlite: not found: %w", sql.ErrNoRows)
+			return nil, domain.ErrNotFound
 		}
-		return nil, fmt.Errorf("repo knowledge get sqlite: %w", err)
+		return nil, fmt.Errorf("knowledge entry get by id sqlite: %w", err)
 	}
-
 	entry.EntryType = domain.EntryType(entryType)
-	entry.IsPublished = isPubInt == 1
+	entry.Status = domain.EntryStatus(statusStr)
 	entry.CreatedAt = sqlite.ParseTime(createdAt)
 	entry.UpdatedAt = sqlite.ParseTime(updatedAt)
+	if deletedAt != nil {
+		t := sqlite.ParseTime(deletedAt)
+		entry.DeletedAt = &t
+	}
+
+	tagIDs, tagNames, err := r.GetEntryTags(ctx, entry.ID)
+	if err == nil {
+		entry.TagIDs = tagIDs
+		entry.TagNames = tagNames
+	}
+
 	return entry, nil
 }
 
 func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (*domain.KnowledgeEntry, error) {
-	slug = strings.TrimSpace(slug)
-	if slug == "" {
-		return nil, domain.ErrNotFound
-	}
-
 	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.slug = ?;
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.slug = ? AND e.deleted_at IS NULL;
 	`
 	entry := &domain.KnowledgeEntry{}
-	var entryType string
-	var isPubInt int
-	var createdAt, updatedAt any
-
+	var entryType, statusStr string
+	var createdAt, updatedAt, deletedAt any
 	err := r.db.QueryRowContext(ctx, query, slug).Scan(
 		&entry.ID,
-		&entry.Title,
 		&entry.CategoryID,
 		&entry.TypeID,
+		&statusStr,
+		&entry.Title,
 		&entry.Slug,
 		&entry.Summary,
 		&entry.ContentMarkdown,
 		&entryType,
-		&isPubInt,
+		&entry.IsPublished,
 		&createdAt,
 		&updatedAt,
+		&deletedAt,
 		&entry.CategoryName,
 		&entry.TypeName,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf("repo knowledge get by slug sqlite: not found: %w", sql.ErrNoRows)
+			return nil, domain.ErrNotFound
 		}
-		return nil, fmt.Errorf("repo knowledge get by slug sqlite: %w", err)
+		return nil, fmt.Errorf("knowledge entry get by slug sqlite: %w", err)
 	}
-
 	entry.EntryType = domain.EntryType(entryType)
-	entry.IsPublished = isPubInt == 1
+	entry.Status = domain.EntryStatus(statusStr)
 	entry.CreatedAt = sqlite.ParseTime(createdAt)
 	entry.UpdatedAt = sqlite.ParseTime(updatedAt)
+	if deletedAt != nil {
+		t := sqlite.ParseTime(deletedAt)
+		entry.DeletedAt = &t
+	}
+
+	tagIDs, tagNames, err := r.GetEntryTags(ctx, entry.ID)
+	if err == nil {
+		entry.TagIDs = tagIDs
+		entry.TagNames = tagNames
+	}
+
 	return entry, nil
-}
-
-func (r *KnowledgeEntryRepository) List(ctx context.Context) ([]domain.KnowledgeEntry, error) {
-	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		ORDER BY e.created_at DESC, e.id DESC;
-	`
-	return r.queryEntries(ctx, query)
-}
-
-func (r *KnowledgeEntryRepository) ListByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
-	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.category_id = ?
-		ORDER BY e.created_at DESC, e.id DESC;
-	`
-	return r.queryEntries(ctx, query, categoryID)
-}
-
-func (r *KnowledgeEntryRepository) ListByType(ctx context.Context, entryType domain.EntryType) ([]domain.KnowledgeEntry, error) {
-	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.entry_type = ?
-		ORDER BY e.created_at DESC, e.id DESC;
-	`
-	return r.queryEntries(ctx, query, string(entryType))
-}
-
-func (r *KnowledgeEntryRepository) ListPublished(ctx context.Context) ([]domain.KnowledgeEntry, error) {
-	const query = `
-		SELECT e.id, e.title, COALESCE(e.category_id, 0), COALESCE(e.type_id, 0), COALESCE(e.slug, ''), e.summary,
-		       COALESCE(e.content_markdown, ''), COALESCE(e.entry_type, 'SPEC_SHEET'),
-		       COALESCE(e.is_published, 0), e.created_at, e.updated_at,
-		       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
-		FROM knowledge_entries e
-		LEFT JOIN metadata_categories c ON c.id = e.category_id
-		LEFT JOIN metadata_types t ON t.id = e.type_id
-		WHERE e.is_published = 1
-		ORDER BY e.created_at DESC, e.id DESC;
-	`
-	return r.queryEntries(ctx, query)
-}
-
-func (r *KnowledgeEntryRepository) queryEntries(ctx context.Context, query string, args ...any) ([]domain.KnowledgeEntry, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("repo knowledge list sqlite: %w", err)
-	}
-	defer rows.Close()
-
-	var entries []domain.KnowledgeEntry
-	for rows.Next() {
-		var entry domain.KnowledgeEntry
-		var entryType string
-		var isPubInt int
-		var createdAt, updatedAt any
-
-		err := rows.Scan(
-			&entry.ID,
-			&entry.Title,
-			&entry.CategoryID,
-			&entry.TypeID,
-			&entry.Slug,
-			&entry.Summary,
-			&entry.ContentMarkdown,
-			&entryType,
-			&isPubInt,
-			&createdAt,
-			&updatedAt,
-			&entry.CategoryName,
-			&entry.TypeName,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("repo knowledge scan sqlite: %w", err)
-		}
-		entry.EntryType = domain.EntryType(entryType)
-		entry.IsPublished = isPubInt == 1
-		entry.CreatedAt = sqlite.ParseTime(createdAt)
-		entry.UpdatedAt = sqlite.ParseTime(updatedAt)
-		entries = append(entries, entry)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("repo knowledge rows err sqlite: %w", err)
-	}
-	return entries, nil
 }
 
 func (r *KnowledgeEntryRepository) Update(ctx context.Context, entry *domain.KnowledgeEntry) error {
 	if err := entry.Validate(); err != nil {
-		return fmt.Errorf("repo knowledge update sqlite: validation: %w", err)
+		return fmt.Errorf("knowledge entry validate: %w", err)
 	}
 
 	const query = `
-		UPDATE knowledge_entries
-		SET title = ?, category_id = NULLIF(?, 0), type_id = NULLIF(?, 0), slug = NULLIF(?, ''), summary = ?,
-		    content_markdown = ?, entry_type = ?, is_published = ?, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ?
-		RETURNING updated_at;
+	UPDATE knowledge_entries
+	SET category_id = NULLIF(?, 0),
+	    type_id = ?,
+	    status = ?,
+	    title = ?,
+	    slug = NULLIF(?, ''),
+	    summary = ?,
+	    content_markdown = ?,
+	    entry_type = ?,
+	    is_published = ?,
+	    updated_at = CURRENT_TIMESTAMP
+	WHERE id = ? AND deleted_at IS NULL
+	RETURNING updated_at;
 	`
-	isPubInt := 0
-	if entry.IsPublished {
-		isPubInt = 1
-	}
-
 	var updatedAt any
 	err := r.db.QueryRowContext(ctx, query,
-		entry.Title,
 		entry.CategoryID,
 		entry.TypeID,
+		string(entry.Status),
+		entry.Title,
 		entry.Slug,
 		entry.Summary,
 		entry.ContentMarkdown,
 		string(entry.EntryType),
-		isPubInt,
+		entry.IsPublished,
 		entry.ID,
 	).Scan(&updatedAt)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("repo knowledge update sqlite: not found: %w", sql.ErrNoRows)
+			return domain.ErrNotFound
 		}
-		return fmt.Errorf("repo knowledge update sqlite: %w", err)
+		return fmt.Errorf("knowledge entry update sqlite: %w", err)
+	}
+	entry.UpdatedAt = sqlite.ParseTime(updatedAt)
+
+	if entry.TagIDs != nil {
+		if err := r.SetEntryTags(ctx, entry.ID, entry.TagIDs); err != nil {
+			return fmt.Errorf("knowledge entry set tags on update sqlite: %w", err)
+		}
 	}
 
-	entry.UpdatedAt = sqlite.ParseTime(updatedAt)
 	return nil
 }
 
-func (r *KnowledgeEntryRepository) Delete(ctx context.Context, id int64) error {
-	const query = `DELETE FROM knowledge_entries WHERE id = ?;`
+func (r *KnowledgeEntryRepository) Delete(ctx context.Context, id string) error {
+	const query = `
+	UPDATE knowledge_entries
+	SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+	WHERE id = ? AND deleted_at IS NULL;
+	`
 	res, err := r.db.ExecContext(ctx, query, id)
 	if err != nil {
-		return fmt.Errorf("repo knowledge delete sqlite: %w", err)
+		return fmt.Errorf("knowledge entry delete sqlite: %w", err)
 	}
 	rows, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("repo knowledge delete rows sqlite: %w", err)
+		return fmt.Errorf("knowledge entry delete rows affected: %w", err)
 	}
 	if rows == 0 {
-		return sql.ErrNoRows
+		return domain.ErrNotFound
 	}
 	return nil
+}
+
+func (r *KnowledgeEntryRepository) ListBooksByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.category_id = ? AND e.entry_type = 'BOOK' AND e.deleted_at IS NULL
+	ORDER BY e.title ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query, categoryID)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge entry list books by category sqlite: %w", err)
+	}
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) ListAllBooks(ctx context.Context) ([]domain.KnowledgeEntry, error) {
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.entry_type = 'BOOK' AND e.deleted_at IS NULL
+	ORDER BY COALESCE(c.name, ''), e.title ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge entry list all books sqlite: %w", err)
+	}
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) ListAll(ctx context.Context) ([]domain.KnowledgeEntry, error) {
+	const query = `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE e.deleted_at IS NULL
+	ORDER BY e.title ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge entry list all sqlite: %w", err)
+	}
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) ListFiltered(ctx context.Context, filter domain.EntryFilter) ([]domain.KnowledgeEntry, error) {
+	var conditions []string
+	var args []any
+
+	conditions = append(conditions, "e.deleted_at IS NULL")
+
+	if filter.CategoryID != nil && *filter.CategoryID > 0 {
+		conditions = append(conditions, "e.category_id = ?")
+		args = append(args, *filter.CategoryID)
+	}
+
+	if filter.TypeID != nil && *filter.TypeID > 0 {
+		conditions = append(conditions, "e.type_id = ?")
+		args = append(args, *filter.TypeID)
+	}
+
+	if filter.Status != nil && *filter.Status != "" {
+		conditions = append(conditions, "e.status = ?")
+		args = append(args, string(*filter.Status))
+	}
+
+	if filter.EntryType != nil && *filter.EntryType != "" {
+		conditions = append(conditions, "e.entry_type = ?")
+		args = append(args, string(*filter.EntryType))
+	}
+
+	if filter.TagID != nil && *filter.TagID > 0 {
+		conditions = append(conditions, "EXISTS (SELECT 1 FROM knowledge_entry_tags ket WHERE ket.entry_id = e.id AND ket.tag_id = ?)")
+		args = append(args, *filter.TagID)
+	}
+
+	query := `
+	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
+	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	FROM knowledge_entries e
+	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN metadata_types t ON t.id = e.type_id
+	WHERE ` + strings.Join(conditions, " AND ") + `
+	ORDER BY e.title ASC;
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("knowledge entry list filtered sqlite: %w", err)
+	}
+	defer rows.Close()
+
+	return r.scanEntries(rows)
+}
+
+func (r *KnowledgeEntryRepository) GetEntryTags(ctx context.Context, entryID string) ([]int64, []string, error) {
+	const query = `
+	SELECT t.id, t.name
+	FROM knowledge_entry_tags ket
+	INNER JOIN metadata_tags t ON t.id = ket.tag_id
+	WHERE ket.entry_id = ?
+	ORDER BY t.name ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query, entryID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("get entry tags sqlite: %w", err)
+	}
+	defer rows.Close()
+
+	var tagIDs []int64
+	var tagNames []string
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, nil, err
+		}
+		tagIDs = append(tagIDs, id)
+		tagNames = append(tagNames, name)
+	}
+	return tagIDs, tagNames, rows.Err()
+}
+
+func (r *KnowledgeEntryRepository) SetEntryTags(ctx context.Context, entryID string, tagIDs []int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("set entry tags begin tx sqlite: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM knowledge_entry_tags WHERE entry_id = ?`, entryID); err != nil {
+		return fmt.Errorf("delete old entry tags sqlite: %w", err)
+	}
+
+	if len(tagIDs) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO knowledge_entry_tags (entry_id, tag_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)`)
+		if err != nil {
+			return fmt.Errorf("prepare insert entry tags sqlite: %w", err)
+		}
+		defer stmt.Close()
+
+		for _, tagID := range tagIDs {
+			if tagID <= 0 {
+				continue
+			}
+			if _, err := stmt.ExecContext(ctx, entryID, tagID); err != nil {
+				return fmt.Errorf("insert entry tag sqlite (entry %s, tag %d): %w", entryID, tagID, err)
+			}
+		}
+	}
+
+	return tx.Commit()
+}
+
+func (r *KnowledgeEntryRepository) scanEntries(rows *sql.Rows) ([]domain.KnowledgeEntry, error) {
+	items := make([]domain.KnowledgeEntry, 0)
+	for rows.Next() {
+		var entry domain.KnowledgeEntry
+		var entryType, statusStr string
+		var createdAt, updatedAt, deletedAt any
+		if err := rows.Scan(
+			&entry.ID,
+			&entry.CategoryID,
+			&entry.TypeID,
+			&statusStr,
+			&entry.Title,
+			&entry.Slug,
+			&entry.Summary,
+			&entry.ContentMarkdown,
+			&entryType,
+			&entry.IsPublished,
+			&createdAt,
+			&updatedAt,
+			&deletedAt,
+			&entry.CategoryName,
+			&entry.TypeName,
+		); err != nil {
+			return nil, fmt.Errorf("scan knowledge entry sqlite: %w", err)
+		}
+		entry.EntryType = domain.EntryType(entryType)
+		entry.Status = domain.EntryStatus(statusStr)
+		entry.CreatedAt = sqlite.ParseTime(createdAt)
+		entry.UpdatedAt = sqlite.ParseTime(updatedAt)
+		if deletedAt != nil {
+			t := sqlite.ParseTime(deletedAt)
+			entry.DeletedAt = &t
+		}
+		items = append(items, entry)
+	}
+	return items, rows.Err()
 }

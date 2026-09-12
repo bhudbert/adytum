@@ -11,25 +11,37 @@
         </div>
         <div class="space-y-2">
             <label class="text-sm font-medium text-slate-700">Applicable aux entités</label>
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="task" {{if containsEntity .MetadataTag.ApplicableEntityTypes "task"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="tasks" {{if containsEntity .MetadataTag.ApplicableEntityTypes "tasks"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Tâches</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="project" {{if containsEntity .MetadataTag.ApplicableEntityTypes "project"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="projects" {{if containsEntity .MetadataTag.ApplicableEntityTypes "projects"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Projets</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="person" {{if containsEntity .MetadataTag.ApplicableEntityTypes "person"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="persons" {{if containsEntity .MetadataTag.ApplicableEntityTypes "persons"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Personnes</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="organizations" {{if containsEntity .MetadataTag.ApplicableEntityTypes "organizations"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Organisations</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
                     <input type="checkbox" name="applicable_entity_types" value="knowledge" {{if containsEntity .MetadataTag.ApplicableEntityTypes "knowledge"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Connaissances</span>
                 </label>
                 <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-                    <input type="checkbox" name="applicable_entity_types" value="timeblock" {{if containsEntity .MetadataTag.ApplicableEntityTypes "timeblock"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <input type="checkbox" name="applicable_entity_types" value="notes" {{if containsEntity .MetadataTag.ApplicableEntityTypes "notes"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Notes</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="documents" {{if containsEntity .MetadataTag.ApplicableEntityTypes "documents"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                    <span>Documents</span>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="applicable_entity_types" value="agenda" {{if containsEntity .MetadataTag.ApplicableEntityTypes "agenda"}}checked{{end}} class="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
                     <span>Agenda</span>
                 </label>
             </div>
