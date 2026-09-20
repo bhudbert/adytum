@@ -410,6 +410,8 @@ func buildMux(
 	// Identity / Organizations (hiérarchie & typage)
 	mux.HandleFunc("GET /identity/organizations", identityOrgHandler.OrganizationsPage)
 	mux.HandleFunc("GET /identity/organizations/new", identityOrgHandler.OrganizationNewPage)
+	mux.HandleFunc("GET /identity/organizations/breadcrumb", identityOrgHandler.OrganizationBreadcrumb)
+	mux.HandleFunc("GET /identity/organizations/{id}/breadcrumb", identityOrgHandler.OrganizationBreadcrumb)
 	mux.HandleFunc("GET /identity/organizations/{id}/edit", identityOrgHandler.OrganizationEditPage)
 	mux.HandleFunc("POST /identity/organizations", identityOrgHandler.CreateOrganization)
 	mux.HandleFunc("POST /identity/organizations/{id}/update", identityOrgHandler.UpdateOrganization)
@@ -419,6 +421,8 @@ func buildMux(
 	// Aliases rétrocompatibles pour /organizations
 	mux.HandleFunc("GET /organizations", identityOrgHandler.OrganizationsPage)
 	mux.HandleFunc("GET /organizations/new", identityOrgHandler.OrganizationNewPage)
+	mux.HandleFunc("GET /organizations/breadcrumb", identityOrgHandler.OrganizationBreadcrumb)
+	mux.HandleFunc("GET /organizations/{id}/breadcrumb", identityOrgHandler.OrganizationBreadcrumb)
 	mux.HandleFunc("GET /organizations/{id}/edit", identityOrgHandler.OrganizationEditPage)
 	mux.HandleFunc("POST /organizations", identityOrgHandler.CreateOrganization)
 	mux.HandleFunc("POST /organizations/{id}/update", identityOrgHandler.UpdateOrganization)

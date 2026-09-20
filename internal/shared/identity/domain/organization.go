@@ -62,6 +62,33 @@ func (t OrganizationType) BadgeClass() string {
 	}
 }
 
+type OrgBreadcrumbItem struct {
+	ID   string           `json:"id"`
+	Name string           `json:"name"`
+	Type OrganizationType `json:"type"`
+}
+
+func (i OrgBreadcrumbItem) DisplayType() string {
+	return i.Type.DisplayLabel()
+}
+
+func (i OrgBreadcrumbItem) BadgeClass() string {
+	return i.Type.BadgeClass()
+}
+
+type OrgBreadcrumb []OrgBreadcrumbItem
+
+func (b OrgBreadcrumb) String() string {
+	if len(b) == 0 {
+		return ""
+	}
+	parts := make([]string, len(b))
+	for i, item := range b {
+		parts[i] = item.Name
+	}
+	return strings.Join(parts, " > ")
+}
+
 type Organization struct {
 	ID          string           `json:"id"`
 	Name        string           `json:"name"`
@@ -69,6 +96,7 @@ type Organization struct {
 	ParentID    *string          `json:"parent_id,omitempty"`
 	Description string           `json:"description,omitempty"`
 	ParentName  string           `json:"parent_name,omitempty"`
+	Breadcrumb  OrgBreadcrumb    `json:"breadcrumb,omitempty"`
 	Children    []Organization   `json:"children,omitempty"`
 	CreatedAt   time.Time        `json:"created_at"`
 	UpdatedAt   time.Time        `json:"updated_at"`
@@ -124,6 +152,16 @@ func (o Organization) ParentIDValue() string {
 	return *o.ParentID
 }
 
+func (o Organization) BreadcrumbString() string {
+	if len(o.Breadcrumb) > 0 {
+		return o.Breadcrumb.String()
+	}
+	if o.ParentName != "" {
+		return o.ParentName + " > " + o.Name
+	}
+	return o.Name
+}
+
 type OrganizationRepository interface {
 	List(ctx context.Context) ([]Organization, error)
 	ListParentsEligible(ctx context.Context, currentOrgID string) ([]Organization, error)
@@ -131,4 +169,5 @@ type OrganizationRepository interface {
 	FindByID(ctx context.Context, id string) (Organization, error)
 	Update(ctx context.Context, org Organization) (Organization, error)
 	Delete(ctx context.Context, id string) error
+	GetBreadcrumb(ctx context.Context, orgID string) (OrgBreadcrumb, error)
 }

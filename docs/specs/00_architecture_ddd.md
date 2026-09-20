@@ -107,3 +107,23 @@ Chaque module (qu'il soit dans `internal/core/` ou `internal/shared/`) respecte 
 
 3. **Validation Précoce** :
    - La validation des données saisies s'exécute en priorité dans les entités de domaine (`domain.Validate()`) avant toute tentative d'écriture en base de données.
+
+---
+
+## 6. Module Identity & Fil d'Ariane Hiérarchique (`OrgBreadcrumb`)
+
+Le module `internal/shared/identity` gère la modélisation organisationnelle hiérarchique et typologique (Société, Filiale, Département, Équipe, Autre) :
+
+- **Domaine** (`domain/organization.go`) :
+  - Structure `Organization` avec `parent_id` auto-référencé et champ `Breadcrumb OrgBreadcrumb`.
+  - Type `OrgBreadcrumb []OrgBreadcrumbItem` avec méthode utilitaire `.String()` produisant `Racine > Parent > Courant`.
+  - Méthode `GetBreadcrumb(ctx context.Context, orgID string) (OrgBreadcrumb, error)` sur `OrganizationRepository`.
+- **Persistance** (`adapters/out/postgres` et `adapters/out/sqlite`) :
+  - Résolution du chemin hiérarchique ascendant par CTE récursive (`WITH RECURSIVE`) avec exclusion des entités supprimées (`deleted_at IS NULL`) et ordonnancement `ORDER BY depth DESC`.
+- **Application** (`application/organization_service.go`) :
+  - `GetBreadcrumb(ctx, id)` et `ListOrganizationsForSelect(ctx)` fournissant la hiérarchie complète sous forme textuelle pour les formulaires.
+- **Web & HTMX** (`adapters/in/web`) :
+  - Endpoint `GET /identity/organizations/{id}/breadcrumb` (avec alias `/organizations/{id}/breadcrumb` et query param `organization_id`).
+  - Composant partiel `web/templates/components/org-breadcrumb.html` affichant séparateurs chevrons et mini-badges typologiques.
+  - Rafraîchissement dynamique HTMX sur sélection `<select name="organization_id">` et injection progressive sur les fiches de contacts.
+

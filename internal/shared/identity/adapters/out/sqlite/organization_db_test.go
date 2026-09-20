@@ -135,4 +135,67 @@ func TestSQLiteOrganizationRepository(t *testing.T) {
 	if len(remaining) != 1 || remaining[0].ID != "org-root" {
 		t.Errorf("expected only root org remaining, got %v", remaining)
 	}
+
+	// 10. Hierarchical Breadcrumb test: Root -> Sub -> Team
+	subID := "org-sub"
+	parentRoot := "org-root"
+	_, err = repo.Create(ctx, domain.Organization{
+		ID:       subID,
+		Name:     "EMEA Division",
+		Type:     domain.OrgTypeSubsidiary,
+		ParentID: &parentRoot,
+	})
+	if err != nil {
+		t.Fatalf("failed to create sub org: %v", err)
+	}
+
+	teamID := "org-team"
+	_, err = repo.Create(ctx, domain.Organization{
+		ID:       teamID,
+		Name:     "Core Team",
+		Type:     domain.OrgTypeTeam,
+		ParentID: &subID,
+	})
+	if err != nil {
+		t.Fatalf("failed to create team org: %v", err)
+	}
+
+	bc, err := repo.GetBreadcrumb(ctx, teamID)
+	if err != nil {
+		t.Fatalf("failed to get breadcrumb for team: %v", err)
+	}
+	if len(bc) != 3 {
+		t.Fatalf("expected 3 breadcrumb items, got %d: %v", len(bc), bc)
+	}
+	if bc[0].Name != "Global Corp" || bc[1].Name != "EMEA Division" || bc[2].Name != "Core Team" {
+		t.Errorf("unexpected breadcrumb order: %s", bc.String())
+	}
+	if bc[0].Type != domain.OrgTypeCompany || bc[2].Type != domain.OrgTypeTeam {
+		t.Errorf("unexpected breadcrumb item types: %v", bc)
+	}
+
+	// 11. Breadcrumb for unknown org returns ErrOrganizationNotFound
+	_, err = repo.GetBreadcrumb(ctx, "non-existent")
+	if err != domain.ErrOrganizationNotFound {
+		t.Errorf("expected ErrOrganizationNotFound for unknown org, got %v", err)
+	}
+
+	// 12. ListOrganizations returns breadcrumb populated
+	enriched, err := repo.ListOrganizations(ctx)
+	if err != nil {
+		t.Fatalf("failed to list organizations with breadcrumb: %v", err)
+	}
+	var foundTeam *domain.Organization
+	for _, o := range enriched {
+		if o.ID == teamID {
+			foundTeam = &o
+			break
+		}
+	}
+	if foundTeam == nil {
+		t.Fatal("team not found in enriched list")
+	}
+	if foundTeam.BreadcrumbString() != "Global Corp > EMEA Division > Core Team" {
+		t.Errorf("unexpected BreadcrumbString: %s", foundTeam.BreadcrumbString())
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"adytum/internal/shared/identity/domain"
 )
@@ -98,7 +99,7 @@ ORDER BY o.name ASC, o.id ASC;
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("rows error organizations postgres: %w", err)
 	}
-	return orgs, nil
+	return enrichOrganizationsWithBreadcrumbs(orgs), nil
 }
 
 func (r *OrganizationRepository) ListParentsEligible(ctx context.Context, currentOrgID string) ([]domain.Organization, error) {
@@ -239,4 +240,92 @@ WHERE id = $1 AND deleted_at IS NULL;
 		return domain.ErrOrganizationNotFound
 	}
 	return nil
+}
+
+func (r *OrganizationRepository) GetBreadcrumb(ctx context.Context, orgID string) (domain.OrgBreadcrumb, error) {
+	orgID = strings.TrimSpace(orgID)
+	if orgID == "" {
+		return nil, domain.ErrOrganizationNotFound
+	}
+
+	const query = `
+WITH RECURSIVE org_tree AS (
+    SELECT id, name, type, parent_id, 0 AS depth
+    FROM organizations
+    WHERE id = $1 AND deleted_at IS NULL
+    UNION ALL
+    SELECT o.id, o.name, o.type, o.parent_id, ot.depth + 1
+    FROM organizations o
+    INNER JOIN org_tree ot ON o.id = ot.parent_id
+    WHERE o.deleted_at IS NULL AND ot.depth < 50
+)
+SELECT id, name, type
+FROM org_tree
+ORDER BY depth DESC;
+`
+	rows, err := r.db.QueryContext(ctx, query, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("get breadcrumb postgres: %w", err)
+	}
+	defer rows.Close()
+
+	var items domain.OrgBreadcrumb
+	for rows.Next() {
+		var item domain.OrgBreadcrumbItem
+		var typeStr string
+		if err := rows.Scan(&item.ID, &item.Name, &typeStr); err != nil {
+			return nil, fmt.Errorf("scan breadcrumb item postgres: %w", err)
+		}
+		item.Type = domain.OrganizationType(typeStr)
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows breadcrumb postgres: %w", err)
+	}
+	if len(items) == 0 {
+		return nil, domain.ErrOrganizationNotFound
+	}
+	return items, nil
+}
+
+func (r *OrganizationRepository) ListOrganizations(ctx context.Context) ([]domain.Organization, error) {
+	orgs, err := r.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return enrichOrganizationsWithBreadcrumbs(orgs), nil
+}
+
+func enrichOrganizationsWithBreadcrumbs(orgs []domain.Organization) []domain.Organization {
+	byID := make(map[string]domain.Organization, len(orgs))
+	for _, o := range orgs {
+		byID[o.ID] = o
+	}
+
+	result := make([]domain.Organization, len(orgs))
+	for i, o := range orgs {
+		var chain []domain.OrgBreadcrumbItem
+		curr := &o
+		visited := make(map[string]bool)
+		for curr != nil && !visited[curr.ID] {
+			visited[curr.ID] = true
+			chain = append([]domain.OrgBreadcrumbItem{{
+				ID:   curr.ID,
+				Name: curr.Name,
+				Type: curr.Type,
+			}}, chain...)
+
+			if curr.ParentID == nil || *curr.ParentID == "" {
+				break
+			}
+			parent, exists := byID[*curr.ParentID]
+			if !exists {
+				break
+			}
+			curr = &parent
+		}
+		o.Breadcrumb = chain
+		result[i] = o
+	}
+	return result
 }

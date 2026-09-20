@@ -80,6 +80,36 @@ func (r *memOrgRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+func (r *memOrgRepo) GetBreadcrumb(ctx context.Context, orgID string) (domain.OrgBreadcrumb, error) {
+	org, ok := r.orgs[orgID]
+	if !ok || org.DeletedAt != nil {
+		return nil, domain.ErrOrganizationNotFound
+	}
+
+	var chain domain.OrgBreadcrumb
+	curr := &org
+	visited := make(map[string]bool)
+	for curr != nil && !visited[curr.ID] {
+		visited[curr.ID] = true
+		chain = append([]domain.OrgBreadcrumbItem{{
+			ID:   curr.ID,
+			Name: curr.Name,
+			Type: curr.Type,
+		}}, chain...)
+
+		if curr.ParentID == nil || *curr.ParentID == "" {
+			break
+		}
+		parent, exists := r.orgs[*curr.ParentID]
+		if !exists || parent.DeletedAt != nil {
+			break
+		}
+		curr = &parent
+	}
+
+	return chain, nil
+}
+
 func setupTestHandler(t *testing.T) (*identityweb.OrganizationHandler, *memOrgRepo) {
 	t.Helper()
 	renderer, err := view.NewRenderer()
@@ -253,6 +283,104 @@ func TestOrganizationHandler_Mutations(t *testing.T) {
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200 for HTMX delete, got %d", rec.Code)
+		}
+	})
+}
+
+func TestOrganizationBreadcrumb(t *testing.T) {
+	handler, repo := setupTestHandler(t)
+	ctx := context.Background()
+
+	root, _ := repo.Create(ctx, domain.Organization{
+		ID:   "org-root-1",
+		Name: "Root Enterprise",
+		Type: domain.OrgTypeCompany,
+	})
+	child, _ := repo.Create(ctx, domain.Organization{
+		ID:       "org-child-1",
+		Name:     "Subsidiary EMEA",
+		Type:     domain.OrgTypeSubsidiary,
+		ParentID: &root.ID,
+	})
+	team, _ := repo.Create(ctx, domain.Organization{
+		ID:       "org-team-1",
+		Name:     "Cloud Team",
+		Type:     domain.OrgTypeTeam,
+		ParentID: &child.ID,
+	})
+
+	t.Run("Breadcrumb_HTML", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/"+team.ID+"/breadcrumb", nil)
+		req.SetPathValue("id", team.ID)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationBreadcrumb(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Root Enterprise") || !strings.Contains(body, "Subsidiary EMEA") || !strings.Contains(body, "Cloud Team") {
+			t.Errorf("expected breadcrumb elements in html, got %s", body)
+		}
+	})
+
+	t.Run("Breadcrumb_JSON", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/"+team.ID+"/breadcrumb", nil)
+		req.Header.Set("Accept", "application/json")
+		req.SetPathValue("id", team.ID)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationBreadcrumb(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `"name":"Root Enterprise"`) || !strings.Contains(body, `"name":"Cloud Team"`) {
+			t.Errorf("expected json breadcrumb, got %s", body)
+		}
+	})
+
+	t.Run("Breadcrumb_QueryParam", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/breadcrumb?organization_id="+team.ID, nil)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationBreadcrumb(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Cloud Team") {
+			t.Errorf("expected Cloud Team in breadcrumb html, got %s", body)
+		}
+	})
+
+	t.Run("Breadcrumb_EmptyID", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/breadcrumb?organization_id=", nil)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationBreadcrumb(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		if rec.Body.String() != "" {
+			t.Errorf("expected empty body for empty id, got %q", rec.Body.String())
+		}
+	})
+
+	t.Run("Breadcrumb_NotFound_JSON", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/identity/organizations/unknown/breadcrumb", nil)
+		req.Header.Set("Accept", "application/json")
+		req.SetPathValue("id", "unknown")
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationBreadcrumb(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("expected 404 for json not found, got %d", rec.Code)
 		}
 	})
 }

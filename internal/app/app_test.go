@@ -371,6 +371,39 @@ func (m *mockIdentityOrgRepo) Update(ctx context.Context, o identitydomain.Organ
 func (m *mockIdentityOrgRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
+func (m *mockIdentityOrgRepo) GetBreadcrumb(ctx context.Context, id string) (identitydomain.OrgBreadcrumb, error) {
+	var target *identitydomain.Organization
+	byID := make(map[string]identitydomain.Organization)
+	for i := range m.orgs {
+		byID[m.orgs[i].ID] = m.orgs[i]
+		if m.orgs[i].ID == id {
+			target = &m.orgs[i]
+		}
+	}
+	if target == nil {
+		return nil, identitydomain.ErrOrganizationNotFound
+	}
+	var chain identitydomain.OrgBreadcrumb
+	curr := target
+	visited := make(map[string]bool)
+	for curr != nil && !visited[curr.ID] {
+		visited[curr.ID] = true
+		chain = append(identitydomain.OrgBreadcrumb{{
+			ID:   curr.ID,
+			Name: curr.Name,
+			Type: curr.Type,
+		}}, chain...)
+		if curr.ParentID == nil || *curr.ParentID == "" {
+			break
+		}
+		parent, ok := byID[*curr.ParentID]
+		if !ok {
+			break
+		}
+		curr = &parent
+	}
+	return chain, nil
+}
 
 type mockProjectRepo struct {
 	projects []projectsdomain.Project
@@ -1305,6 +1338,9 @@ func TestAppRoutes(t *testing.T) {
 		{"Organizations List", "GET", "/organizations", "", "", 200},
 		{"New Organization Page", "GET", "/organizations/new", "", "", 200},
 		{"Edit Organization Page", "GET", "/organizations/1/edit", "", "", 200},
+		{"Organization Breadcrumb", "GET", "/identity/organizations/1/breadcrumb", "", "", 200},
+		{"Organization Breadcrumb Alias", "GET", "/organizations/1/breadcrumb", "", "", 200},
+		{"Organization Breadcrumb Query", "GET", "/identity/organizations/breadcrumb?organization_id=1", "", "", 200},
 		{"Create Organization Valid", "POST", "/organizations", "name=Corp&kind=COMPANY", "application/x-www-form-urlencoded", 303},
 		{"Create Organization Invalid", "POST", "/organizations", "name=", "application/x-www-form-urlencoded", 422},
 		{"Projects List", "GET", "/projects", "", "", 200},

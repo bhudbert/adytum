@@ -135,4 +135,61 @@ WHERE id = $1 AND deleted_at IS NULL;
 			t.Fatalf("expected ErrOrganizationNotFound, got %v", err)
 		}
 	})
+
+	t.Run("GetBreadcrumb", func(t *testing.T) {
+		mock.ExpectQuery(regexp.QuoteMeta(`
+WITH RECURSIVE org_tree AS (
+    SELECT id, name, type, parent_id, 0 AS depth
+    FROM organizations
+    WHERE id = $1 AND deleted_at IS NULL
+    UNION ALL
+    SELECT o.id, o.name, o.type, o.parent_id, ot.depth + 1
+    FROM organizations o
+    INNER JOIN org_tree ot ON o.id = ot.parent_id
+    WHERE o.deleted_at IS NULL AND ot.depth < 50
+)
+SELECT id, name, type
+FROM org_tree
+ORDER BY depth DESC;
+`)).WithArgs("org-team").
+			WillReturnRows(sqlmock.NewRows([]string{"id", "name", "type"}).
+				AddRow("org-root", "Acme Corp", "COMPANY").
+				AddRow("org-sub", "EMEA Subsidiary", "SUBSIDIARY").
+				AddRow("org-team", "DevSecOps", "TEAM"))
+
+		bc, err := repo.GetBreadcrumb(ctx, "org-team")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(bc) != 3 {
+			t.Fatalf("expected 3 items, got %d", len(bc))
+		}
+		if bc.String() != "Acme Corp > EMEA Subsidiary > DevSecOps" {
+			t.Errorf("expected 'Acme Corp > EMEA Subsidiary > DevSecOps', got %q", bc.String())
+		}
+	})
+
+	t.Run("GetBreadcrumb_NotFound", func(t *testing.T) {
+		mock.ExpectQuery(regexp.QuoteMeta(`
+WITH RECURSIVE org_tree AS (
+    SELECT id, name, type, parent_id, 0 AS depth
+    FROM organizations
+    WHERE id = $1 AND deleted_at IS NULL
+    UNION ALL
+    SELECT o.id, o.name, o.type, o.parent_id, ot.depth + 1
+    FROM organizations o
+    INNER JOIN org_tree ot ON o.id = ot.parent_id
+    WHERE o.deleted_at IS NULL AND ot.depth < 50
+)
+SELECT id, name, type
+FROM org_tree
+ORDER BY depth DESC;
+`)).WithArgs("missing").
+			WillReturnRows(sqlmock.NewRows([]string{"id", "name", "type"}))
+
+		_, err := repo.GetBreadcrumb(ctx, "missing")
+		if err != domain.ErrOrganizationNotFound {
+			t.Fatalf("expected ErrOrganizationNotFound, got %v", err)
+		}
+	})
 }

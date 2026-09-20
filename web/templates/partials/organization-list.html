@@ -15,7 +15,7 @@
                 <tr>
                     <th class="px-5 py-3 font-medium">Organisation</th>
                     <th class="px-5 py-3 font-medium">Type</th>
-                    <th class="px-5 py-3 font-medium">Organisation parente</th>
+                    <th class="px-5 py-3 font-medium">Hiérarchie (Fil d'Ariane)</th>
                     <th class="px-5 py-3 text-right font-medium">Action</th>
                 </tr>
             </thead>
@@ -54,7 +54,9 @@
         </span>
     </td>
     <td class="px-5 py-4 align-top text-slate-600">
-        {{if .ParentName}}
+        {{if .Breadcrumb}}
+        {{template "org-breadcrumb" .Breadcrumb}}
+        {{else if .ParentName}}
         <div class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
             <svg class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 20 20" fill="currentColor">
                 <path fill-rule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h6a1 1 0 110 2H4a1 1 0 01-1-1z" clip-rule="evenodd" />
@@ -62,7 +64,7 @@
             <span>{{.ParentName}}</span>
         </div>
         {{else}}
-        <span class="text-xs text-slate-400 italic">—</span>
+        <span class="text-xs text-slate-400 italic">Racine</span>
         {{end}}
     </td>
     <td class="px-5 py-4 align-top text-right">

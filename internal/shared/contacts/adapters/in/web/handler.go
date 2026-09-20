@@ -21,6 +21,10 @@ type organizationService interface {
 	List(ctx context.Context) ([]identitydomain.Organization, error)
 }
 
+type organizationSelectService interface {
+	ListOrganizationsForSelect(ctx context.Context) ([]identitydomain.Organization, error)
+}
+
 type pageData struct {
 	Title         string
 	Page          string
@@ -57,7 +61,13 @@ func (h *Handler) PersonsPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) PersonNewPage(w http.ResponseWriter, r *http.Request) {
 	var orgs []identitydomain.Organization
-	if h.orgs != nil {
+	if selector, ok := h.orgs.(organizationSelectService); ok {
+		var err error
+		orgs, err = selector.ListOrganizationsForSelect(r.Context())
+		if err != nil {
+			slog.WarnContext(r.Context(), "personNewPage: list organizations for select", "error", err)
+		}
+	} else if h.orgs != nil {
 		var err error
 		orgs, err = h.orgs.List(r.Context())
 		if err != nil {
@@ -86,7 +96,9 @@ func (h *Handler) PersonEditPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var orgs []identitydomain.Organization
-	if h.orgs != nil {
+	if selector, ok := h.orgs.(organizationSelectService); ok {
+		orgs, _ = selector.ListOrganizationsForSelect(r.Context())
+	} else if h.orgs != nil {
 		orgs, _ = h.orgs.List(r.Context())
 	}
 	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons-edit", Person: person, Organizations: orgs}); err != nil {

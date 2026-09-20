@@ -266,6 +266,56 @@ func (h *OrganizationHandler) DeleteOrganization(w http.ResponseWriter, r *http.
 	http.Redirect(w, r, "/identity/organizations", http.StatusSeeOther)
 }
 
+func (h *OrganizationHandler) OrganizationBreadcrumb(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		id = strings.TrimSpace(r.URL.Query().Get("id"))
+	}
+	if id == "" {
+		id = strings.TrimSpace(r.URL.Query().Get("organization_id"))
+	}
+	if id == "" {
+		id = strings.TrimSpace(r.URL.Query().Get("parent_id"))
+	}
+
+	if id == "" || id == "none" || id == "null" {
+		if isJSONRequest(r) {
+			writeJSON(w, http.StatusOK, domain.OrgBreadcrumb{})
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	bc, err := h.service.GetBreadcrumb(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, domain.ErrOrganizationNotFound) {
+			if isJSONRequest(r) {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		slog.ErrorContext(r.Context(), "organizationBreadcrumb: get breadcrumb", "error", err, "id", id)
+		http.Error(w, "unable to load organization breadcrumb", http.StatusInternalServerError)
+		return
+	}
+
+	if isJSONRequest(r) {
+		writeJSON(w, http.StatusOK, bc)
+		return
+	}
+
+	if err := h.renderer.Render(w, "org-breadcrumb", bc); err != nil {
+		slog.ErrorContext(r.Context(), "organizationBreadcrumb: render", "error", err)
+		http.Error(w, "unable to render organization breadcrumb", http.StatusInternalServerError)
+		return
+	}
+}
+
 func isHTMXRequest(r *http.Request) bool {
 	return r.Header.Get("HX-Request") == "true"
 }

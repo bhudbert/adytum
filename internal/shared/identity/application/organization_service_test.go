@@ -75,6 +75,36 @@ func (r *memOrgRepo) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+func (r *memOrgRepo) GetBreadcrumb(ctx context.Context, orgID string) (domain.OrgBreadcrumb, error) {
+	org, ok := r.orgs[orgID]
+	if !ok || org.DeletedAt != nil {
+		return nil, domain.ErrOrganizationNotFound
+	}
+
+	var chain []domain.OrgBreadcrumbItem
+	curr := &org
+	visited := make(map[string]bool)
+	for curr != nil && !visited[curr.ID] {
+		visited[curr.ID] = true
+		chain = append([]domain.OrgBreadcrumbItem{{
+			ID:   curr.ID,
+			Name: curr.Name,
+			Type: curr.Type,
+		}}, chain...)
+
+		if curr.ParentID == nil || *curr.ParentID == "" {
+			break
+		}
+		parent, exists := r.orgs[*curr.ParentID]
+		if !exists || parent.DeletedAt != nil {
+			break
+		}
+		curr = &parent
+	}
+
+	return chain, nil
+}
+
 func TestOrganizationService_CRUD(t *testing.T) {
 	repo := newMemOrgRepo()
 	svc := application.NewOrganizationService(repo)
@@ -166,5 +196,71 @@ func TestOrganizationService_CRUD(t *testing.T) {
 	}
 	if len(remaining) != 1 || remaining[0].ID != root.ID {
 		t.Errorf("expected only root org remaining, got %v", remaining)
+	}
+
+	// 9. Recreate child and add sub-child to test breadcrumb
+	child2, err := svc.Create(ctx, domain.Organization{
+		ID:       "org-child-2",
+		Name:     "Operations",
+		Type:     domain.OrgTypeDepartment,
+		ParentID: &root.ID,
+	})
+	if err != nil {
+		t.Fatalf("failed to create child 2: %v", err)
+	}
+
+	subChild, err := svc.Create(ctx, domain.Organization{
+		ID:       "org-sub-child",
+		Name:     "SecOps",
+		Type:     domain.OrgTypeTeam,
+		ParentID: &child2.ID,
+	})
+	if err != nil {
+		t.Fatalf("failed to create sub child: %v", err)
+	}
+
+	bc, err := svc.GetBreadcrumb(ctx, subChild.ID)
+	if err != nil {
+		t.Fatalf("unexpected error getting breadcrumb: %v", err)
+	}
+	if len(bc) != 3 {
+		t.Fatalf("expected 3 breadcrumb items, got %d", len(bc))
+	}
+	if bc.String() != "Acme Corp > Operations > SecOps" {
+		t.Errorf("expected 'Acme Corp > Operations > SecOps', got %q", bc.String())
+	}
+
+	// Unknown org returns ErrOrganizationNotFound
+	_, err = svc.GetBreadcrumb(ctx, "unknown-id")
+	if !errors.Is(err, domain.ErrOrganizationNotFound) {
+		t.Fatalf("expected ErrOrganizationNotFound, got %v", err)
+	}
+
+	// Empty ID returns ErrOrganizationNotFound
+	_, err = svc.GetBreadcrumb(ctx, "")
+	if !errors.Is(err, domain.ErrOrganizationNotFound) {
+		t.Fatalf("expected ErrOrganizationNotFound for empty id, got %v", err)
+	}
+
+	// 10. ListOrganizationsForSelect returns all orgs with breadcrumb path in Name and Breadcrumb
+	selectList, err := svc.ListOrganizationsForSelect(ctx)
+	if err != nil {
+		t.Fatalf("unexpected error for select list: %v", err)
+	}
+	if len(selectList) != 3 {
+		t.Fatalf("expected 3 items in select list, got %d", len(selectList))
+	}
+	var foundSecOps *domain.Organization
+	for _, o := range selectList {
+		if o.ID == subChild.ID {
+			foundSecOps = &o
+			break
+		}
+	}
+	if foundSecOps == nil {
+		t.Fatal("SecOps not found in select list")
+	}
+	if foundSecOps.Name != "Acme Corp > Operations > SecOps" {
+		t.Errorf("expected select label 'Acme Corp > Operations > SecOps', got %q", foundSecOps.Name)
 	}
 }

@@ -139,3 +139,67 @@ func TestOrganizationTypeLabelsAndBadges(t *testing.T) {
 		}
 	}
 }
+
+func TestOrgBreadcrumb(t *testing.T) {
+	t.Run("empty breadcrumb string", func(t *testing.T) {
+		var b domain.OrgBreadcrumb
+		if got := b.String(); got != "" {
+			t.Errorf("expected empty string, got %q", got)
+		}
+	})
+
+	t.Run("single item breadcrumb", func(t *testing.T) {
+		b := domain.OrgBreadcrumb{
+			{ID: "1", Name: "Acme Corp", Type: domain.OrgTypeCompany},
+		}
+		if got := b.String(); got != "Acme Corp" {
+			t.Errorf("expected 'Acme Corp', got %q", got)
+		}
+		if b[0].DisplayType() != "Société / Entreprise" {
+			t.Errorf("expected 'Société / Entreprise', got %q", b[0].DisplayType())
+		}
+		if b[0].BadgeClass() == "" {
+			t.Error("expected non-empty badge class")
+		}
+	})
+
+	t.Run("multi item breadcrumb hierarchical string", func(t *testing.T) {
+		b := domain.OrgBreadcrumb{
+			{ID: "1", Name: "Global Corp", Type: domain.OrgTypeCompany},
+			{ID: "2", Name: "France Sub", Type: domain.OrgTypeSubsidiary},
+			{ID: "3", Name: "DevSecOps", Type: domain.OrgTypeTeam},
+		}
+		expected := "Global Corp > France Sub > DevSecOps"
+		if got := b.String(); got != expected {
+			t.Errorf("expected %q, got %q", expected, got)
+		}
+	})
+
+	t.Run("organization BreadcrumbString helper", func(t *testing.T) {
+		o1 := domain.Organization{
+			Name: "Acme",
+			Breadcrumb: domain.OrgBreadcrumb{
+				{ID: "1", Name: "Parent", Type: domain.OrgTypeCompany},
+				{ID: "2", Name: "Acme", Type: domain.OrgTypeTeam},
+			},
+		}
+		if got := o1.BreadcrumbString(); got != "Parent > Acme" {
+			t.Errorf("expected 'Parent > Acme', got %q", got)
+		}
+
+		o2 := domain.Organization{
+			Name:       "Child",
+			ParentName: "ParentCorp",
+		}
+		if got := o2.BreadcrumbString(); got != "ParentCorp > Child" {
+			t.Errorf("expected 'ParentCorp > Child', got %q", got)
+		}
+
+		o3 := domain.Organization{
+			Name: "Solo",
+		}
+		if got := o3.BreadcrumbString(); got != "Solo" {
+			t.Errorf("expected 'Solo', got %q", got)
+		}
+	})
+}
