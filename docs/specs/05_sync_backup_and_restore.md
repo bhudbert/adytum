@@ -1,6 +1,6 @@
-# Spécification Technique : Synchronisation Bidirectionnelle Hub & Spoke (LWW)
+# Spécification Technique : Synchronisation Bidirectionnelle Hub & Spoke, Sauvegarde & Restauration
 
-Fiche de référence du moteur de synchronisation décentralisé (`internal/core/sync`).
+Fiche de référence du moteur de synchronisation décentralisé (`internal/core/sync`) ainsi que des mécanismes d'exploitation de sauvegarde et restauration de base de données.
 
 ---
 
@@ -141,3 +141,87 @@ type SyncRepository interface {
 
 4. **Exemption d'Authentification Utilisateur pour les Endpoints M2M** :
    - Les endpoints `/api/v1/sync/*` sont exemptés du cookie de session interactive utilisateur, mais sont protégés par un secret d'API machine (`SYNC_API_TOKEN`) ou un jeton de machine autorisée.
+
+---
+
+## 6. Sauvegarde et Restauration des Données (`backup-db.sh` & `restore-db.sh`)
+
+Complémentaire au protocole de synchronisation applicative incrémentale (LWW), Adytum dispose de scripts shell dédiés pour les opérations d'exploitation, de sauvegarde ponctuelle/programmée et de reprise d'activité (PRA/PCA).
+
+### 6.1 Stratégie Globale et Complémentarité
+
+| Mécanisme | Périmètre | Fréquence / Déclencheur | Support Moteur | Rôle Principal |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sync Hub & Spoke** | Deltas applicatifs incrémentaux (`updated_at`) | Périodique ou à la demande (`/settings/sync`, TUI) | PostgreSQL / SQLite | Réplication multi-postes nomades déconnectés |
+| **Sauvegarde (`backup-db.sh`)** | Snapshot complet de la base de données | Manuel, avant maintenance, ou cron quotidien | PostgreSQL / SQLite | Sauvegarde froide/chaude, archivage compressé |
+| **Restauration (`restore-db.sh`)** | Réinjection intégrale d'un snapshot | En cas d'incident, migration serveur, ou reset dev | PostgreSQL / SQLite | Reprise sur sinistre (PRA), rafraîchissement d'environnement |
+
+---
+
+### 6.2 Procédure de Sauvegarde (`scripts/backup-db.sh`)
+
+Le script `scripts/backup-db.sh` génère une archive compressée horodatée dans le répertoire `backups/` :
+- **Convention de nommage** : `adytum_<safe_env>_<YYYY-MM-DD_HH-MM-SS>.<ext>.gz`
+  - Exemple PostgreSQL : `backups/adytum_developpement_2026-09-14_17-11-21.sql.gz`
+  - Exemple SQLite : `backups/adytum_production_2026-09-14_17-11-21.db.gz`
+- **Environnements supportés** :
+  - Par défaut : lit le fichier `.env` à la racine.
+  - Personnalisé : accepte le fichier d'environnement en premier argument (ex: `./scripts/backup-db.sh .env.prod` ou `./scripts/backup-db.sh prod`).
+- **Comportement PostgreSQL (`DB_DRIVER=postgres`)** :
+  - Vérifie la présence de `podman` et l'état d'exécution du conteneur `$CONTAINER_NAME` (par défaut `adytum-postgres`).
+  - Exécute `pg_dump -U $POSTGRES_USER -d $POSTGRES_DB` en streaming via `podman exec -i` et compresse à la volée avec `gzip`.
+- **Comportement SQLite (`DB_DRIVER=sqlite`)** :
+  - Vérifie l'existence du fichier `$DB_PATH`.
+  - Compresse l'état instantané du fichier `.db` avec `gzip`.
+
+#### Commandes usuelles de sauvegarde :
+```bash
+# Sauvegarde en environnement local (charge .env)
+./scripts/backup-db.sh
+
+# Sauvegarde sur serveur de production (charge .env.prod)
+./scripts/backup-db.sh .env.prod
+
+# Exemple de tâche Cron pour sauvegarde quotidienne à 2h00
+0 2 * * * cd /home/bruno_hudbert/adytum && ./scripts/backup-db.sh .env.prod >> /var/log/adytum-backup.log 2>&1
+```
+
+---
+
+### 6.3 Procédure de Restauration (`scripts/restore-db.sh`)
+
+Le script `scripts/restore-db.sh` permet de réinjecter une sauvegarde dans la base de données cible avec des sécurités strictes.
+
+#### Caractéristiques et Garanties d'Intégrité :
+1. **Sélection automatique ou manuelle** :
+   - Si aucun fichier de sauvegarde n'est fourni, le script détecte et sélectionne automatiquement la sauvegarde la plus récente dans `backups/`.
+   - L'utilisateur peut spécifier un fichier précis : `./scripts/restore-db.sh backups/adytum_production_...sql.gz`.
+2. **Confirmation interactive de sécurité** :
+   - Par défaut, le script affiche la base cible, le conteneur ou fichier concerné, et exige une confirmation textuelle explicite (`oui`/`y`) avant d'altérer les données.
+   - L'option `-y` ou `--yes` permet de bypasser cette confirmation pour les scripts automatisés ou non-interactifs.
+3. **Nettoyage propre du schéma PostgreSQL (Évitement des collisions FK / tables existantes)** :
+   - Les dumps `pg_dump` standards contiennent des instructions `CREATE TABLE` et `COPY`. Si des tables existent déjà, l'injection échouerait avec des conflits d'unicité et de doublons.
+   - Le script exécute préalablement :
+     ```sql
+     DROP SCHEMA IF EXISTS public CASCADE;
+     CREATE SCHEMA public;
+     ```
+     garantissant une réinitialisation intégrale et sans résidus avant le rechargement du dump SQL.
+4. **Sécurité SQLite** :
+   - Avant écrasement du fichier de base SQLite, une copie de sécurité préalable est immédiatement réalisée sous la forme `${DB_PATH}.pre-restore.<timestamp>`.
+
+#### Commandes usuelles de restauration :
+```bash
+# Restaurer la sauvegarde la plus récente (confirmation interactive)
+./scripts/restore-db.sh
+
+# Restaurer une archive spécifique avec confirmation
+./scripts/restore-db.sh backups/adytum_production_2026-09-14_17-11-21.sql.gz
+
+# Restaurer sur la base de production (utilise les paramètres de .env.prod)
+./scripts/restore-db.sh backups/adytum_production_2026-09-14_17-11-21.sql.gz .env.prod
+
+# Restauration non-interactive forcée (CI/CD ou scripting automatisé)
+./scripts/restore-db.sh -y backups/adytum_production_2026-09-14_17-11-21.sql.gz
+```
+

@@ -11,6 +11,11 @@ CREATE TABLE IF NOT EXISTS organizations (
     deleted_at TIMESTAMP
 );
 
+-- Si la table a été créée par 013 (INTEGER id), ajouter les colonnes requises
+ALTER TABLE organizations ADD COLUMN type TEXT NOT NULL DEFAULT 'COMPANY';
+ALTER TABLE organizations ADD COLUMN parent_id TEXT REFERENCES organizations(id) ON DELETE SET NULL;
+ALTER TABLE organizations ADD COLUMN deleted_at TIMESTAMP;
+
 CREATE INDEX IF NOT EXISTS idx_organizations_parent ON organizations(parent_id);
 CREATE INDEX IF NOT EXISTS idx_organizations_type ON organizations(type);
 CREATE INDEX IF NOT EXISTS idx_organizations_updated ON organizations(updated_at);

@@ -1,0 +1,42 @@
+Je souhaite scinder mon système de prise de notes en deux modules distincts dans mon application Go + HTMX (architecture DDD, double persistance Postgres/SQLite).
+
+Objectif 1 : Migration de l'existant vers "Notes"
+1. Renommer l'actuel module `internal/core/knowledge` en `internal/core/notes`. Ce module servira aux fiches simples et brouillons non classés.
+2. Mettre à jour les routes HTMX et les tables associées pour refléter ce renommage (ex: endpoints `/notes`).
+
+Objectif 2 : Nouveau module "Knowledge" (Connaissances structurées)
+Créer le nouveau module `internal/core/knowledge` capable de gérer des manuels complets avec chapitres et sous-chapitres :
+
+1. Modèle de données (Classification & Contenu) :
+   - S'appuyer sur le module `internal/shared/classification` (`metadata_categories`) pour l'arborescence (Domaine > Sujet > Sous-sujet) via le `parent_id`.
+   - Créer la table `knowledge_entries` : `id`, `category_id` (FK), `title`, `content_markdown`, `entry_type` (ex: 'BOOK', 'CHAPTER', 'PAGE'), `created_at`, `updated_at`.
+
+2. Modèle de données (Table des matières dynamique) :
+   - Créer la table `knowledge_hierarchies` (évolution de l'ancien concept `course_structures`) pour organiser l'ordre des pages :
+     * `parent_entry_id` (UUID, FK vers knowledge_entries)
+     * `child_entry_id` (UUID, FK vers knowledge_entries)
+     * `display_order` (INT)
+     * Contrainte UNIQUE sur (parent_entry_id, child_entry_id).
+
+3. Couches DDD & Web (Go + HTMX) :
+   - Générer le script SQL de migration.
+   - Créer les entités de domaine et repositories (`KnowledgeEntry`, `HierarchyNode`).
+   - Créer le service applicatif capable de récupérer un "Domaine/Sujet" entier avec sa table des matières ordonnée.
+   - Créer les handlers web (`adapters/in/web/`) et les templates HTML/HTMX :
+     * Sidebar dynamique : arborescence accordéon (Domaines > Sujets) générée depuis `metadata_categories`.
+     * Vue principale : lecteur Markdown de la page courante avec navigation "Précédent / Suivant".
+     * Vue d'édition : interface permettant de réordonner les chapitres/pages d'un sujet (mise à jour de `display_order` via HTMX).
+    
+   - Le nouveau module "Knowledge" prendra la place dans l'ihm existante de "Connaissance" le module actuellement plutot vide qui a servi a élaboré le nouveau menu et profitera de ce nouveau systeme de sous menu--------------------------------------------------------------------------------
+
+Actuellement, mon système de prise de notes est structuré de la manière suivante dans mon application Go + HTMX (architecture DDD, double persistance SQL/SQLite) :
+
+1. Module existant : `internal/core/knowledge` (utilisé pour les fiches et brouillons)
+2. Type de contenu : `entry_type` (valeurs possibles : `NOTE`, `COURSE`, `OTHER`)
+3. Table de structure : `knowledge_structures` (colonne : `course_id` unique par sujet de type `COURSE`)
+
+Je souhaite faire évoluer cette structure. Pourriez-vous s'il vous plaît :
+
+1. Proposer une évolution du schéma SQL permettant de différencier clairement les "Sujets" (livres/thèmes regroupant des pages) et les "Notes/Fiches" (entrées autonomes).
+2. Suggérer comment simplifier ou clarifier l'usage des champs existants (`entry_type`, `course_id`) ou s'il faut introduire de nouvelles tables.
+3. Générer le script SQL de migration complet pour cette nouvelle structure, en gardant l'unicité par sujet pour les cours et en permettant des fiches libres.

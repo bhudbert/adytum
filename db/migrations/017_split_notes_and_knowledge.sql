@@ -118,7 +118,15 @@ CREATE INDEX IF NOT EXISTS idx_metadata_categories_parent ON metadata_categories
 DROP TABLE IF EXISTS course_structures;
 DROP TABLE IF EXISTS knowledge_links;
 DROP TABLE IF EXISTS entry_property_values;
-DROP TABLE IF EXISTS knowledge_entries;
+ALTER TABLE IF EXISTS entry_audio_attachments DROP CONSTRAINT IF EXISTS entry_audio_attachments_entry_id_fkey;
+DROP TABLE IF EXISTS knowledge_entries CASCADE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'entry_audio_attachments') AND
+       EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'notes') THEN
+        ALTER TABLE entry_audio_attachments ADD CONSTRAINT entry_audio_attachments_entry_id_fkey FOREIGN KEY (entry_id) REFERENCES notes(id) ON DELETE CASCADE;
+    END IF;
+END $$;
 
 -- 4. Création des nouvelles tables du module Knowledge (Manuels structurés)
 CREATE TABLE IF NOT EXISTS knowledge_entries (

@@ -75,16 +75,39 @@ BEGIN
     END IF;
 END $$;
 
-ALTER TABLE persons ALTER COLUMN password DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN nickname DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN birth_date DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN email DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN tel DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN adress_first_line DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN adress_second_line DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN zip_code DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN city DROP NOT NULL;
-ALTER TABLE persons ALTER COLUMN country DROP NOT NULL;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'password') THEN
+        ALTER TABLE persons ALTER COLUMN password DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'nickname') THEN
+        ALTER TABLE persons ALTER COLUMN nickname DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'birth_date') THEN
+        ALTER TABLE persons ALTER COLUMN birth_date DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'email') THEN
+        ALTER TABLE persons ALTER COLUMN email DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'tel') THEN
+        ALTER TABLE persons ALTER COLUMN tel DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'adress_first_line') THEN
+        ALTER TABLE persons ALTER COLUMN adress_first_line DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'adress_second_line') THEN
+        ALTER TABLE persons ALTER COLUMN adress_second_line DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'zip_code') THEN
+        ALTER TABLE persons ALTER COLUMN zip_code DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'city') THEN
+        ALTER TABLE persons ALTER COLUMN city DROP NOT NULL;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'persons' AND column_name = 'country') THEN
+        ALTER TABLE persons ALTER COLUMN country DROP NOT NULL;
+    END IF;
+END $$;
 ALTER TABLE persons DROP CONSTRAINT IF EXISTS persons_email_key;
 CREATE INDEX IF NOT EXISTS idx_persons_organization ON persons(organization_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_persons_email_unique ON persons(email) WHERE email IS NOT NULL AND email != '';

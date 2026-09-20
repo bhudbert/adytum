@@ -76,17 +76,17 @@ Au lancement de l'exécutable (`cmd/web` ou `cmd/tui`), le bootstrap identifie l
 
 ### 4.1 Initialisation PostgreSQL (`DATABASE_DRIVER=postgres`)
 1. Connexion via le pool `pgx` (`postgres.Open(dsn)`).
-2. Exécution de `runPostgresMigrations(ctx, db)` qui invoque séquentiellement chaque `Ensure*Schema` de module :
-   - `agendapostgres.EnsureTimeBlockSchema`
-   - `classificationpostgres.EnsureMetadata*Schema`
-   - `projectspostgres.EnsureProjectSchema` & `EnsureTaskSchema`
-   - `contactspostgres.EnsurePersonSchema`
-   - `knowledgepostgres.EnsureKnowledgeSchema`
-   - `practicalpostgres.EnsureShoppingSchema`
-   - `syncpostgres.EnsureSyncSchema`
-   - `documentspostgres.EnsureDocumentSchema` & `EnsureAudioSchema`
-   - `authpostgres.EnsureAuthSchema`
-   - `identitypostgres.EnsureOrganizationSchema`
+2. Exécution de `runPostgresMigrations(ctx, db)` qui invoque séquentiellement chaque `Ensure*Schema` de module selon l'ordre strict des clés étrangères :
+   - 1. `classificationpostgres` : `EnsureMetadataTypeSchema`, `EnsureMetadataCategorySchema`, `EnsureCategoryFieldDefinitionSchema`, `EnsureMetadataTagSchema`
+   - 2. `identitypostgres` : `EnsureOrganizationSchema` (clés textuelles `id TEXT PRIMARY KEY`)
+   - 3. `contactspostgres` : `EnsurePersonSchema` (dépend d'organisations)
+   - 4. `projectspostgres` : `EnsureProjectSchema` & `EnsureTaskSchema` (dépendent de types et catégories)
+   - 5. `agendapostgres` : `EnsureTimeBlockSchema` (dépend de projets et personnes)
+   - 6. `notespostgres.EnsureNotesSchema` & `knowledgepostgres.EnsureKnowledgeSchema`
+   - 7. `practicalpostgres.EnsureShoppingSchema`
+   - 8. `documentspostgres` : `EnsureDocumentSchema`, `EnsureAudioSchema`, `EnsureEntryAudioSchema`
+   - 9. `authpostgres.EnsureAuthSchema`
+   - 10. `syncpostgres.EnsureSyncSchema`
 
 ### 4.2 Initialisation SQLite (`DATABASE_DRIVER=sqlite`)
 1. Ouverture du fichier `.sqlite3` ou en mémoire via `sqlite.Open(dbPath)`.
@@ -97,7 +97,7 @@ Au lancement de l'exécutable (`cmd/web` ou `cmd/tui`), le bootstrap identifie l
    PRAGMA synchronous = NORMAL;
    PRAGMA busy_timeout = 5000;
    ```
-3. Exécution de `runSQLiteMigrations(ctx, db)` appelant les adaptateurs `sqlite.Ensure*Schema`.
+3. Exécution de `runSQLiteMigrations(ctx, db)` appelant les adaptateurs `sqlite.Ensure*Schema` dans le même ordre strict des dépendances relationnelles.
 
 ---
 

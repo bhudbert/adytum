@@ -60,8 +60,16 @@ fi
 PLATFORM="${HOST_OS}-${HOST_ARCH}"
 
 BIN_PATH="${ROOT_DIR}/bin/adytum-${PLATFORM}"
+NEED_BUILD=false
 if [[ ! -x "$BIN_PATH" ]]; then
   echo "=> Binaire introuvable pour ${PLATFORM}. Lancement du build..."
+  NEED_BUILD=true
+elif command -v go >/dev/null 2>&1 && [[ -n "$(find "${ROOT_DIR}/internal" "${ROOT_DIR}/cmd" -name "*.go" -newer "$BIN_PATH" 2>/dev/null | head -n 1)" ]]; then
+  echo "=> Code source plus récent que le binaire (${PLATFORM}). Recompilation..."
+  NEED_BUILD=true
+fi
+
+if [[ "$NEED_BUILD" == "true" ]]; then
   "${SCRIPT_DIR}/build.sh"
 fi
 

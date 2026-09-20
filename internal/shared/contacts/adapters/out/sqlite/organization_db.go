@@ -21,6 +21,8 @@ func EnsureOrganizationSchema(ctx context.Context, db *sql.DB) error {
 CREATE TABLE IF NOT EXISTS organizations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'COMPANY',
+    parent_id TEXT REFERENCES organizations(id) ON DELETE SET NULL,
     kind TEXT NOT NULL DEFAULT 'COMPANY' CHECK (kind IN ('COMPANY', 'TEAM', 'GROUP', 'OTHER')),
     email TEXT NOT NULL DEFAULT '',
     phone TEXT NOT NULL DEFAULT '',
@@ -32,11 +34,13 @@ CREATE TABLE IF NOT EXISTS organizations (
     country TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME
 );
 
 CREATE INDEX IF NOT EXISTS idx_organizations_name ON organizations(name);
 CREATE INDEX IF NOT EXISTS idx_organizations_kind ON organizations(kind);
+CREATE INDEX IF NOT EXISTS idx_organizations_parent ON organizations(parent_id);
 `
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("ensure organizations sqlite schema: %w", err)

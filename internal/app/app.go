@@ -650,9 +650,7 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
-	if err := agendapostgres.EnsureTimeBlockSchema(ctx, db); err != nil {
-		return err
-	}
+	// 1. Classification transversale (types, catégories, champs, tags)
 	if err := classificationpostgres.EnsureMetadataTypeSchema(ctx, db); err != nil {
 		return err
 	}
@@ -665,27 +663,44 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := classificationpostgres.EnsureMetadataTagSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 2. Identité & Organisations (requis avant les Personnes)
+	if err := identitypostgres.EnsureOrganizationSchema(ctx, db); err != nil {
+		return err
+	}
+
+	// 3. Contacts / Personnes (dépend d'organisations)
+	if err := contactspostgres.EnsurePersonSchema(ctx, db); err != nil {
+		return err
+	}
+
+	// 4. Projets & Tâches (dépend de types et catégories)
 	if err := projectspostgres.EnsureProjectSchema(ctx, db); err != nil {
 		return err
 	}
 	if err := projectspostgres.EnsureTaskSchema(ctx, db); err != nil {
 		return err
 	}
-	if err := contactspostgres.EnsurePersonSchema(ctx, db); err != nil {
+
+	// 5. Agenda / Blocs de temps (dépend de projets et personnes)
+	if err := agendapostgres.EnsureTimeBlockSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 6. Notes & Connaissances (dépend de catégories et types)
 	if err := notespostgres.EnsureNotesSchema(ctx, db); err != nil {
 		return err
 	}
 	if err := knowledgepostgres.EnsureKnowledgeSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 7. Pratique / Shopping
 	if err := practicalpostgres.EnsureShoppingSchema(ctx, db); err != nil {
 		return err
 	}
-	if err := syncpostgres.EnsureSyncSchema(ctx, db); err != nil {
-		return err
-	}
+
+	// 8. Documents, Médias & Attachements audio (dépend de documents, personnes, notes)
 	if err := documentspostgres.EnsureDocumentSchema(ctx, db); err != nil {
 		return err
 	}
@@ -695,19 +710,21 @@ func runPostgresMigrations(ctx context.Context, db *sql.DB) error {
 	if err := documentspostgres.EnsureEntryAudioSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 9. Sécurité & Authentification
 	if err := authpostgres.EnsureAuthSchema(ctx, db); err != nil {
 		return err
 	}
-	if err := identitypostgres.EnsureOrganizationSchema(ctx, db); err != nil {
+
+	// 10. Moteur de synchronisation
+	if err := syncpostgres.EnsureSyncSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil
 }
 
 func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
-	if err := agendasqlite.EnsureTimeBlockSchema(ctx, db); err != nil {
-		return err
-	}
+	// 1. Classification transversale (types, catégories, champs, tags)
 	if err := classificationsqlite.EnsureMetadataTypeSchema(ctx, db); err != nil {
 		return err
 	}
@@ -720,27 +737,44 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 	if err := classificationsqlite.EnsureMetadataTagSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 2. Identité & Organisations (requis avant les Personnes)
+	if err := identitysqlite.EnsureOrganizationSchema(ctx, db); err != nil {
+		return err
+	}
+
+	// 3. Contacts / Personnes (dépend d'organisations)
+	if err := contactssqlite.EnsurePersonSchema(ctx, db); err != nil {
+		return err
+	}
+
+	// 4. Projets & Tâches (dépend de types et catégories)
 	if err := projectssqlite.EnsureProjectSchema(ctx, db); err != nil {
 		return err
 	}
 	if err := projectssqlite.EnsureTaskSchema(ctx, db); err != nil {
 		return err
 	}
-	if err := contactssqlite.EnsurePersonSchema(ctx, db); err != nil {
+
+	// 5. Agenda / Blocs de temps (dépend de projets et personnes)
+	if err := agendasqlite.EnsureTimeBlockSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 6. Notes & Connaissances (dépend de catégories et types)
 	if err := notessqlite.EnsureNotesSchema(ctx, db); err != nil {
 		return err
 	}
 	if err := knowledgesqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 7. Pratique / Shopping
 	if err := practicalsqlite.EnsureShoppingSchema(ctx, db); err != nil {
 		return err
 	}
-	if err := syncsqlite.EnsureSyncSchema(ctx, db); err != nil {
-		return err
-	}
+
+	// 8. Documents, Médias & Attachements audio (dépend de documents, personnes, notes)
 	if err := documentssqlite.EnsureDocumentSchema(ctx, db); err != nil {
 		return err
 	}
@@ -750,10 +784,14 @@ func runSQLiteMigrations(ctx context.Context, db *sql.DB) error {
 	if err := documentssqlite.EnsureEntryAudioSchema(ctx, db); err != nil {
 		return err
 	}
+
+	// 9. Sécurité & Authentification
 	if err := authsqlite.EnsureAuthSchema(ctx, db); err != nil {
 		return err
 	}
-	if err := identitysqlite.EnsureOrganizationSchema(ctx, db); err != nil {
+
+	// 10. Moteur de synchronisation
+	if err := syncsqlite.EnsureSyncSchema(ctx, db); err != nil {
 		return err
 	}
 	return nil
