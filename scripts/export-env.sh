@@ -4,16 +4,16 @@
 #
 # Utilisation :
 #   1. Charger dans la session shell active (Recommandé) :
-#        source scripts/export-env.sh [fichier_env]
-#        ou : . scripts/export-env.sh [fichier_env]
-#        Exemple : source scripts/export-env.sh .env.prod
+#        source scripts/export-env.sh <fichier_env>
+#        ou : . scripts/export-env.sh <fichier_env>
+#        Exemple : source scripts/export-env.sh .env
 #
-#   2. Via eval (syntaxe standard) :
-#        eval $(./scripts/export-env.sh [fichier_env])
+#   2. Via eval :
+#        eval $(./scripts/export-env.sh <fichier_env>)
 #
 #   3. Exécuter directement une commande avec l'environnement chargé :
-#        ./scripts/export-env.sh [fichier_env] -- <commande> [args...]
-#        Exemple : ./scripts/export-env.sh .env.prod -- ./bin/adytum-linux-amd64
+#        ./scripts/export-env.sh <fichier_env> -- <commande> [args...]
+#        Exemple : ./scripts/export-env.sh .env -- ./bin/adytum-linux-amd64
 # ==============================================================================
 
 # Détecter si le script est "sourcé" ou exécuté dans un sous-shell
@@ -22,6 +22,15 @@ is_sourced() {
     [[ "$ZSH_EVAL_CONTEXT" =~ :file$ ]]
   else
     [[ "${BASH_SOURCE[0]}" != "${0}" ]]
+  fi
+}
+
+exit_with_error() {
+  echo "$1" >&2
+  if ! is_sourced; then
+    exit 1
+  else
+    return 1 2>/dev/null || exit 1
   fi
 }
 
@@ -40,21 +49,20 @@ while [[ $# -gt 0 ]]; do
       COMMAND_ARGS=("$@")
       break
       ;;
-    prod|production)
-      ENV_FILE="${ROOT_DIR}/.env.prod"
-      shift
+    -e|--env|--env-file)
+      ENV_FILE="$2"
+      shift 2
       ;;
-    dev|development)
-      ENV_FILE="${ROOT_DIR}/.env"
+    --env=*|--env-file=*)
+      ENV_FILE="${1#*=}"
       shift
       ;;
     *)
       if [[ -z "$ENV_FILE" && ! -x "$1" && ("$1" == *.env* || -f "$1" || -f "${ROOT_DIR}/$1") ]]; then
-        if [[ -f "$1" ]]; then
-          ENV_FILE="$1"
-        else
-          ENV_FILE="${ROOT_DIR}/$1"
-        fi
+        ENV_FILE="$1"
+        shift
+      elif [[ -z "$ENV_FILE" && ${#COMMAND_ARGS[@]} -eq 0 && "$1" != -* ]]; then
+        ENV_FILE="$1"
         shift
       else
         COMMAND_ARGS=("$@")
@@ -64,26 +72,18 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Résolution par défaut si aucun fichier spécifié
+# Validation stricte du fichier d'environnement
 if [[ -z "$ENV_FILE" ]]; then
-  if [[ -f "${ROOT_DIR}/.env.prod" && ! -f "${ROOT_DIR}/.env" ]]; then
-    ENV_FILE="${ROOT_DIR}/.env.prod"
-  elif [[ -f "${ROOT_DIR}/.env" ]]; then
-    ENV_FILE="${ROOT_DIR}/.env"
-  elif [[ -f "${ROOT_DIR}/.env.prod" ]]; then
-    ENV_FILE="${ROOT_DIR}/.env.prod"
-  else
-    ENV_FILE="${ROOT_DIR}/.env"
-  fi
+  exit_with_error "=> ERREUR : Aucun fichier d'environnement spécifié.
+=> Usage : source scripts/export-env.sh <fichier_env>
+           ./scripts/export-env.sh <fichier_env> -- <commande> [args...]"
 fi
 
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo "=> [ERREUR] Fichier d'environnement introuvable : $ENV_FILE" >&2
-  if ! is_sourced; then
-    exit 1
-  else
-    return 1 2>/dev/null || exit 1
-  fi
+# Normaliser le chemin et vérifier l'existence
+if [[ ! "$ENV_FILE" = /* && -f "${ROOT_DIR}/${ENV_FILE}" ]]; then
+  ENV_FILE="${ROOT_DIR}/${ENV_FILE}"
+elif [[ ! -f "$ENV_FILE" ]]; then
+  exit_with_error "=> ERREUR : Le fichier d'environnement '$ENV_FILE' est introuvable."
 fi
 
 # Lecture et export des variables

@@ -5,18 +5,15 @@ set -euo pipefail
 # Adytum – Ajout / mise à jour d'un compte utilisateur (User Account)
 #
 # Usage :
-#   ./scripts/add-user.sh                       (mode interactif, utilise .env par défaut)
-#   ./scripts/add-user.sh .env.prod             (spécifie le fichier .env)
-#   ./scripts/add-user.sh --env .env.prod
-#   ./scripts/add-user.sh --env-file=.env.prod
-#   ./scripts/add-user.sh "username"
-#   ./scripts/add-user.sh "username" "mot_de_passe"
-#   ./scripts/add-user.sh .env.prod "username" "mot_de_passe"
+#   ./scripts/add-user.sh <fichier_env>                       (mode interactif pour l'utilisateur)
+#   ./scripts/add-user.sh <fichier_env> "username"
+#   ./scripts/add-user.sh <fichier_env> "username" "mot_de_passe"
+#   ./scripts/add-user.sh --env <fichier_env> [username] [mot_de_passe]
 # ─────────────────────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="${SCRIPT_DIR}/.."
-ENV_FILE="${ENV_FILE:-${ROOT_DIR}/.env}"
+ENV_FILE=""
 
 echo "=================================================="
 echo "=> Gestion des utilisateurs (Adytum Auth)"
@@ -35,7 +32,6 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --*)
-      # Supporte les syntaxes comme --.env.prod ou --env.prod
       clean="${1#--}"
       if [[ -f "$clean" ]]; then
         ENV_FILE="$clean"
@@ -52,13 +48,11 @@ while [[ $# -gt 0 ]]; do
       fi
       ;;
     *)
-      # Si l'argument pointe vers un fichier .env existant
-      if [[ "$1" == *".env"* ]] && [[ -f "$1" || -f "${ROOT_DIR}/$1" ]]; then
-        if [[ -f "$1" ]]; then
-          ENV_FILE="$1"
-        else
-          ENV_FILE="${ROOT_DIR}/$1"
-        fi
+      if [[ -z "$ENV_FILE" && "$1" == *".env"* ]]; then
+        ENV_FILE="$1"
+        shift
+      elif [[ -z "$ENV_FILE" && ${#POSITIONAL_ARGS[@]} -eq 0 ]]; then
+        ENV_FILE="$1"
         shift
       else
         POSITIONAL_ARGS+=("$1")
@@ -69,31 +63,42 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Réassigner les arguments positionnels (nom d'utilisateur, mot de passe)
-set -- "${POSITIONAL_ARGS[@]:-}"
+if [[ ${#POSITIONAL_ARGS[@]} -gt 0 ]]; then
+  set -- "${POSITIONAL_ARGS[@]}"
+else
+  set --
+fi
 
-# Normaliser le chemin du fichier .env
+# Validation stricte de la présence du fichier d'environnement
+if [[ -z "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Aucun fichier d'environnement spécifié." >&2
+  echo "=> Usage : $0 <fichier_env> [username] [mot_de_passe]" >&2
+  echo "           $0 --env <fichier_env> [username] [mot_de_passe]" >&2
+  exit 1
+fi
+
+# Normaliser le chemin et vérifier l'existence
 if [[ ! "$ENV_FILE" = /* && -f "${ROOT_DIR}/${ENV_FILE}" ]]; then
   ENV_FILE="${ROOT_DIR}/${ENV_FILE}"
+elif [[ ! -f "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Le fichier d'environnement '$ENV_FILE' est introuvable." >&2
+  exit 1
 fi
 
 # 2. Chargement des variables du fichier d'environnement
-if [[ -f "$ENV_FILE" ]]; then
-  echo "=> Lecture de $(basename "$ENV_FILE") ($ENV_FILE)..."
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
-    key="${line%%=*}"
-    value="${line#*=}"
-    # Supprimer les guillemets et espaces éventuels
-    key="$(echo "$key" | xargs)"
-    value="${value%\"}"
-    value="${value#\"}"
-    value="${value%\'}"
-    value="${value#\'}"
-    export "$key"="$value"
-  done < "$ENV_FILE"
-else
-  echo "=> Avertissement : Fichier $ENV_FILE introuvable, utilisation des variables d'environnement actuelles."
-fi
+echo "=> Lecture de $(basename "$ENV_FILE") ($ENV_FILE)..."
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  value="${line#*=}"
+  # Supprimer les guillemets et espaces éventuels
+  key="$(echo "$key" | xargs)"
+  value="${value%\"}"
+  value="${value#\"}"
+  value="${value%\'}"
+  value="${value#\'}"
+  export "$key"="$value"
+done < "$ENV_FILE"
 
 # Détection intelligente du driver de base de données (comme internal/config/config.go)
 if [[ -z "${DB_DRIVER:-}" ]]; then

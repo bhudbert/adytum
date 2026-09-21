@@ -5,17 +5,15 @@ set -euo pipefail
 # Adytum – Enrôlement d'une nouvelle machine autorisée (Device Whitelisting)
 #
 # Usage :
-#   ./scripts/add-device.sh                                (mode interactif, utilise .env)
-#   ./scripts/add-device.sh .env.prod                      (spécifie le fichier .env)
-#   ./scripts/add-device.sh --env .env.prod
-#   ./scripts/add-device.sh "Nom de l'appareil"
-#   ./scripts/add-device.sh "Nom de l'appareil" "clé_secrète_optionnelle"
-#   ./scripts/add-device.sh .env.prod "Nom de l'appareil"
+#   ./scripts/add-device.sh <fichier_env>                                (mode interactif pour l'appareil)
+#   ./scripts/add-device.sh <fichier_env> "Nom de l'appareil"
+#   ./scripts/add-device.sh <fichier_env> "Nom de l'appareil" "clé_secrète_optionnelle"
+#   ./scripts/add-device.sh --env <fichier_env> [nom_appareil] [clé]
 # ─────────────────────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="${SCRIPT_DIR}/.."
-ENV_FILE="${ENV_FILE:-${ROOT_DIR}/.env}"
+ENV_FILE=""
 
 echo "=================================================="
 echo "=> Enrôlement d'un nouvel appareil (Adytum Auth)"
@@ -51,13 +49,11 @@ while [[ $# -gt 0 ]]; do
       fi
       ;;
     *)
-      # Si l'argument pointe vers un fichier .env existant
-      if [[ "$1" == *".env"* ]] && [[ -f "$1" || -f "${ROOT_DIR}/$1" ]]; then
-        if [[ -f "$1" ]]; then
-          ENV_FILE="$1"
-        else
-          ENV_FILE="${ROOT_DIR}/$1"
-        fi
+      if [[ -z "$ENV_FILE" && "$1" == *".env"* ]]; then
+        ENV_FILE="$1"
+        shift
+      elif [[ -z "$ENV_FILE" && ${#POSITIONAL_ARGS[@]} -eq 0 ]]; then
+        ENV_FILE="$1"
         shift
       else
         POSITIONAL_ARGS+=("$1")
@@ -70,29 +66,37 @@ done
 # Réassigner les arguments positionnels (nom appareil, clé optionnelle)
 set -- "${POSITIONAL_ARGS[@]:-}"
 
-# Normaliser le chemin du fichier .env
+# Vérifier qu'un fichier d'environnement a bien été fourni en argument
+if [[ -z "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Aucun fichier d'environnement spécifié." >&2
+  echo "=> Usage : $0 <fichier_env> [nom_appareil] [cle_secrete]" >&2
+  echo "=> Exemple : $0 .env \"Mon Appareil\"" >&2
+  echo "=>          $0 --env .env.rec" >&2
+  exit 1
+fi
+
+# Normaliser le chemin du fichier .env et vérifier son existence
 if [[ ! "$ENV_FILE" = /* && -f "${ROOT_DIR}/${ENV_FILE}" ]]; then
   ENV_FILE="${ROOT_DIR}/${ENV_FILE}"
+elif [[ ! -f "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Le fichier d'environnement '$ENV_FILE' est introuvable." >&2
+  exit 1
 fi
 
 # 2. Chargement des variables du fichier d'environnement
-if [[ -f "$ENV_FILE" ]]; then
-  echo "=> Lecture de $(basename "$ENV_FILE") ($ENV_FILE)..."
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
-    key="${line%%=*}"
-    value="${line#*=}"
-    # Supprimer les guillemets et espaces éventuels
-    key="$(echo "$key" | xargs)"
-    value="${value%\"}"
-    value="${value#\"}"
-    value="${value%\'}"
-    value="${value#\'}"
-    export "$key"="$value"
-  done < "$ENV_FILE"
-else
-  echo "=> Avertissement : Fichier $ENV_FILE introuvable, utilisation des variables d'environnement actuelles."
-fi
+echo "=> Lecture de $(basename "$ENV_FILE") ($ENV_FILE)..."
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  value="${line#*=}"
+  # Supprimer les guillemets et espaces éventuels
+  key="$(echo "$key" | xargs)"
+  value="${value%\"}"
+  value="${value#\"}"
+  value="${value%\'}"
+  value="${value#\'}"
+  export "$key"="$value"
+done < "$ENV_FILE"
 
 # Détection intelligente du driver de base de données (comme internal/config/config.go)
 if [[ -z "${DB_DRIVER:-}" ]]; then

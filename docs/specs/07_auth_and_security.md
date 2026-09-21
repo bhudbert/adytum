@@ -155,3 +155,92 @@ type SessionRepository interface {
 3. **Validation de l'Appareil Autorisé (Device Whitelisting)** :
    - La clé de machine transmise (via header `X-Device-Key`, cookie `adytum_device` ou query `?device_key=`) est hashée en SHA-256 avant comparaison avec `authorized_devices.device_key_hash`.
    - Si la clé est manquante ou invalide : code HTTP `403 Forbidden` bloquant avec affichage du template d'appareil non autorisé (`unauthorized_device`).
+
+---
+
+## 6. Procédures Opérationnelles : Scripts d'Enrôlement Machine et Utilisateur
+
+Pour simplifier et sécuriser l'administration hors-ligne ou initiale, deux scripts bash autonomes sont fournis à la racine du dépôt sous `scripts/`.
+
+### 6.1 Enrôlement d'une Machine (`scripts/add-device.sh`)
+
+Ce script permet d'autoriser une machine physique ou virtuelle dans la table `authorized_devices`.
+
+#### Fonctionnement interne :
+1. **Détection d'environnement** : Lit automatiquement `.env` (ou le fichier passé en paramètre), extrait le moteur (`DB_DRIVER=postgres` ou `sqlite`).
+   - Pour **PostgreSQL** : injecte via `podman exec` dans le conteneur cible ou via `psql` avec `DATABASE_URL`.
+   - Pour **SQLite** : utilise `sqlite3` CLI ou un script Go éphémère (`modernc.org/sqlite`).
+2. **Génération de la clé** : Si non fournie en argument, génère une clé pseudo-aléatoire cryptographique (hex 48 caractères via `openssl rand -hex 24` ou `/dev/urandom`).
+3. **Calcul d'empreinte** : Calcule le hash SHA-256 de la clé secrète. Seul le hash est stocké en base (`device_key_hash`), la clé brute ne réside jamais en clair sur le serveur.
+4. **Enregistrement SQL** : Insère l'appareil avec un UUID unique et `is_trusted = true`.
+
+#### Syntaxe et Exemples :
+
+> [!IMPORTANT]
+> Le fichier d'environnement est **strictement obligatoire**. Si aucun fichier d'environnement n'est fourni, le script s'arrête immédiatement en erreur avec le code de retour `1`.
+
+```bash
+# 1. Mode interactif (environnement spécifié, saisie guidée du nom, génération automatique de clé)
+./scripts/add-device.sh .env
+
+# 2. Mode avec nom explicite (génération automatique de clé)
+./scripts/add-device.sh .env "Clockwork uConsole"
+
+# 3. Mode avec nom et clé secrète personnalisée
+./scripts/add-device.sh .env "Laptop Dev" "ma_cle_secrete_ultra_robuste_123"
+
+# 4. Ciblage d'un autre fichier d'environnement (ex: environnement de recette)
+./scripts/add-device.sh .env.rec "Serveur Test"
+./scripts/add-device.sh --env .env.rec "Machine Recette"
+```
+
+#### Configuration côté client (Terminal & Web) :
+- **Terminal / Client TUI (ex: Clockwork Pi, laptop)** :
+  ```bash
+  # Enregistrement permanent dans le home utilisateur
+  echo "<CLE_SECRETE>" > ~/.adytum_device
+  chmod 600 ~/.adytum_device
+
+  # Ou export temporaire dans la session shell courante
+  export DEVICE_KEY="<CLE_SECRETE>"
+  ./scripts/start-tui.sh .env
+  ```
+- **Navigateur Web** :
+  - Accéder directement à l'URL d'enrôlement :
+    `http://<serveur>:<port>/login?device_key=<CLE_SECRETE>`
+  - Ou saisir la clé directement dans le formulaire de l'écran d'alerte **"Machine non reconnue"** (`/auth/device-enroll`). Le cookie de machine `adytum_device` est alors automatiquement déposé.
+
+---
+
+### 6.2 Création et Mise à Jour de Compte Utilisateur (`scripts/add-user.sh`)
+
+Ce script permet d'administrer les identifiants d'accès (`user_accounts`).
+
+#### Fonctionnement interne :
+1. **Détection d'environnement** : Détermine le driver PostgreSQL ou SQLite à partir des variables d'environnement chargées depuis le fichier fourni.
+2. **Saisie du mot de passe** : En mode interactif, invite avec masquage de saisie et confirmation (`read -rsp`).
+3. **Hachage sécurisé bcrypt** : Calcule le hash avec coût 10 (`bcrypt.DefaultCost`) en privilégiant le compilateur Go natif du dépôt (`golang.org/x/crypto/bcrypt`), avec repli sur `python3-bcrypt` ou `htpasswd`.
+4. **Idempotence & Upsert** :
+   - Si l'utilisateur n'existe pas : exécute un `INSERT INTO user_accounts`.
+   - Si l'utilisateur existe déjà : exécute un `UPDATE user_accounts SET password_hash=...` sans modifier son identifiant UUID d'origine ni corrompre ses sessions existantes.
+
+#### Syntaxe et Exemples :
+
+> [!IMPORTANT]
+> Le fichier d'environnement est **strictement obligatoire**. Si aucun fichier d'environnement n'est fourni, le script s'arrête immédiatement en erreur avec le code de retour `1`.
+
+```bash
+# 1. Mode interactif sécurisé (demande username puis mot de passe masqué avec confirmation)
+./scripts/add-user.sh .env
+
+# 2. Mode avec nom d'utilisateur spécifié (demande le mot de passe de manière masquée)
+./scripts/add-user.sh .env bruno
+
+# 3. Mode non-interactif complet (utile pour scripts d'automatisation CI/Dev)
+./scripts/add-user.sh .env bruno "MonMotDePasseSecret123!"
+
+# 4. Ciblage d'un autre fichier d'environnement
+./scripts/add-user.sh .env.rec admin "AdminPass456!"
+./scripts/add-user.sh --env=.env.rec operator
+```
+

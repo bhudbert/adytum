@@ -1,24 +1,35 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Charger le fichier .env s'il existe et si les variables ne sont pas encore
-# définies dans l'environnement courant (priorité aux vraies vars d'env).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="${1:-${SCRIPT_DIR}/../.env}"
+ROOT_DIR="${SCRIPT_DIR}/.."
+ENV_FILE="${1:-}"
 
-if [[ -f "$ENV_FILE" ]]; then
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    # Ignorer les lignes vides et les commentaires
-    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
-    # Extraire clé et valeur
-    key="${line%%=*}"
-    value="${line#*=}"
-    # Ne pas écraser une variable déjà définie
-    if [[ -z "${!key+x}" ]]; then
-      export "$key"="$value"
-    fi
-  done < "$ENV_FILE"
+if [[ -z "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Aucun fichier d'environnement spécifié." >&2
+  echo "=> Usage : $0 <fichier_env>" >&2
+  echo "=> Exemple : $0 .env" >&2
+  exit 1
 fi
+
+if [[ ! "$ENV_FILE" = /* && -f "${ROOT_DIR}/${ENV_FILE}" ]]; then
+  ENV_FILE="${ROOT_DIR}/${ENV_FILE}"
+elif [[ ! -f "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Le fichier d'environnement '$ENV_FILE' est introuvable." >&2
+  exit 1
+fi
+
+while IFS= read -r line || [[ -n "$line" ]]; do
+  # Ignorer les lignes vides et les commentaires
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  # Extraire clé et valeur
+  key="${line%%=*}"
+  value="${line#*=}"
+  # Ne pas écraser une variable déjà définie
+  if [[ -z "${!key+x}" ]]; then
+    export "$key"="$value"
+  fi
+done < "$ENV_FILE"
 
 CONTAINER_NAME="${CONTAINER_NAME:-adytum-postgres}"
 IMAGE="${IMAGE:-docker.io/library/postgres:16-alpine}"

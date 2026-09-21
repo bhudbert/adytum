@@ -165,8 +165,7 @@ Le script `scripts/backup-db.sh` génère une archive compressée horodatée dan
   - Exemple PostgreSQL : `backups/adytum_developpement_2026-09-14_17-11-21.sql.gz`
   - Exemple SQLite : `backups/adytum_production_2026-09-14_17-11-21.db.gz`
 - **Environnements supportés** :
-  - Par défaut : lit le fichier `.env` à la racine.
-  - Personnalisé : accepte le fichier d'environnement en premier argument (ex: `./scripts/backup-db.sh .env.prod` ou `./scripts/backup-db.sh prod`).
+  - **Obligatoire** : le fichier d'environnement doit impérativement être passé en argument (ex: `./scripts/backup-db.sh .env` ou `./scripts/backup-db.sh /chemin/vers/.env`). Tout appel sans fichier d'environnement s'arrête immédiatement en erreur (code 1).
 - **Comportement PostgreSQL (`DB_DRIVER=postgres`)** :
   - Vérifie la présence de `podman` et l'état d'exécution du conteneur `$CONTAINER_NAME` (par défaut `adytum-postgres`).
   - Exécute `pg_dump -U $POSTGRES_USER -d $POSTGRES_DB` en streaming via `podman exec -i` et compresse à la volée avec `gzip`.
@@ -175,15 +174,19 @@ Le script `scripts/backup-db.sh` génère une archive compressée horodatée dan
   - Compresse l'état instantané du fichier `.db` avec `gzip`.
 
 #### Commandes usuelles de sauvegarde :
+
+> [!IMPORTANT]
+> Le fichier d'environnement est **strictement obligatoire**. Si aucun fichier d'environnement n'est fourni, le script s'arrête immédiatement en erreur avec le code de retour `1`.
+
 ```bash
 # Sauvegarde en environnement local (charge .env)
-./scripts/backup-db.sh
+./scripts/backup-db.sh .env
 
-# Sauvegarde sur serveur de production (charge .env.prod)
-./scripts/backup-db.sh .env.prod
+# Sauvegarde avec un fichier d'environnement personnalisé
+./scripts/backup-db.sh .env.recette
 
 # Exemple de tâche Cron pour sauvegarde quotidienne à 2h00
-0 2 * * * cd /home/bruno_hudbert/adytum && ./scripts/backup-db.sh .env.prod >> /var/log/adytum-backup.log 2>&1
+0 2 * * * cd /data/adytum && ./scripts/backup-db.sh .env >> /var/log/adytum-backup.log 2>&1
 ```
 
 ---
@@ -193,13 +196,15 @@ Le script `scripts/backup-db.sh` génère une archive compressée horodatée dan
 Le script `scripts/restore-db.sh` permet de réinjecter une sauvegarde dans la base de données cible avec des sécurités strictes.
 
 #### Caractéristiques et Garanties d'Intégrité :
-1. **Sélection automatique ou manuelle** :
+1. **Fichier d'environnement obligatoire** :
+   - Le fichier d'environnement cible doit être obligatoirement passé en argument (`./scripts/restore-db.sh <fichier_env> ...` ou `--env <fichier_env>`).
+2. **Sélection automatique ou manuelle du backup** :
    - Si aucun fichier de sauvegarde n'est fourni, le script détecte et sélectionne automatiquement la sauvegarde la plus récente dans `backups/`.
-   - L'utilisateur peut spécifier un fichier précis : `./scripts/restore-db.sh backups/adytum_production_...sql.gz`.
-2. **Confirmation interactive de sécurité** :
+   - L'utilisateur peut spécifier un fichier précis : `./scripts/restore-db.sh .env backups/adytum_developpement_...sql.gz`.
+3. **Confirmation interactive de sécurité** :
    - Par défaut, le script affiche la base cible, le conteneur ou fichier concerné, et exige une confirmation textuelle explicite (`oui`/`y`) avant d'altérer les données.
    - L'option `-y` ou `--yes` permet de bypasser cette confirmation pour les scripts automatisés ou non-interactifs.
-3. **Nettoyage propre du schéma PostgreSQL (Évitement des collisions FK / tables existantes)** :
+4. **Nettoyage propre du schéma PostgreSQL (Évitement des collisions FK / tables existantes)** :
    - Les dumps `pg_dump` standards contiennent des instructions `CREATE TABLE` et `COPY`. Si des tables existent déjà, l'injection échouerait avec des conflits d'unicité et de doublons.
    - Le script exécute préalablement :
      ```sql
@@ -207,21 +212,22 @@ Le script `scripts/restore-db.sh` permet de réinjecter une sauvegarde dans la b
      CREATE SCHEMA public;
      ```
      garantissant une réinitialisation intégrale et sans résidus avant le rechargement du dump SQL.
-4. **Sécurité SQLite** :
+5. **Sécurité SQLite** :
    - Avant écrasement du fichier de base SQLite, une copie de sécurité préalable est immédiatement réalisée sous la forme `${DB_PATH}.pre-restore.<timestamp>`.
 
 #### Commandes usuelles de restauration :
+
+> [!IMPORTANT]
+> Le fichier d'environnement est **strictement obligatoire**. Si aucun fichier d'environnement n'est fourni, le script s'arrête immédiatement en erreur avec le code de retour `1`.
+
 ```bash
-# Restaurer la sauvegarde la plus récente (confirmation interactive)
-./scripts/restore-db.sh
+# Restaurer la sauvegarde la plus récente sur l'environnement local (confirmation interactive)
+./scripts/restore-db.sh .env
 
 # Restaurer une archive spécifique avec confirmation
-./scripts/restore-db.sh backups/adytum_production_2026-09-14_17-11-21.sql.gz
-
-# Restaurer sur la base de production (utilise les paramètres de .env.prod)
-./scripts/restore-db.sh backups/adytum_production_2026-09-14_17-11-21.sql.gz .env.prod
+./scripts/restore-db.sh .env backups/adytum_developpement_2026-09-14_17-11-21.sql.gz
 
 # Restauration non-interactive forcée (CI/CD ou scripting automatisé)
-./scripts/restore-db.sh -y backups/adytum_production_2026-09-14_17-11-21.sql.gz
+./scripts/restore-db.sh .env backups/adytum_developpement_2026-09-14_17-11-21.sql.gz -y
 ```
 

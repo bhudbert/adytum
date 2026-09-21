@@ -3,8 +3,21 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="${SCRIPT_DIR}/.."
-# Prendre le premier argument comme fichier d'env, ou utiliser .env par défaut
-ENV_FILE="${1:-${ROOT_DIR}/.env}"
+ENV_FILE="${1:-}"
+
+if [[ -z "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Aucun fichier d'environnement spécifié." >&2
+  echo "=> Usage : $0 <fichier_env>" >&2
+  echo "=> Exemple : $0 .env" >&2
+  exit 1
+fi
+
+if [[ ! "$ENV_FILE" = /* && -f "${ROOT_DIR}/${ENV_FILE}" ]]; then
+  ENV_FILE="${ROOT_DIR}/${ENV_FILE}"
+elif [[ ! -f "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Le fichier d'environnement '$ENV_FILE' est introuvable." >&2
+  exit 1
+fi
 
 echo "======================================"
 echo "=> Démarrage de l'environnement Adytum"
@@ -12,17 +25,13 @@ echo "=> Fichier de configuration : $(basename "$ENV_FILE")"
 echo "======================================"
 
 # Charger le fichier .env en forçant l'export
-if [[ -f "$ENV_FILE" ]]; then
-  echo "=> Chargement des variables d'environnement..."
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
-    key="${line%%=*}"
-    value="${line#*=}"
-    export "$key"="$value"
-  done < "$ENV_FILE"
-else
-  echo "=> Aucun fichier de configuration trouvé ($ENV_FILE)."
-fi
+echo "=> Chargement des variables d'environnement..."
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+  key="${line%%=*}"
+  value="${line#*=}"
+  export "$key"="$value"
+done < "$ENV_FILE"
 
 DB_DRIVER="${DB_DRIVER:-sqlite}"
 

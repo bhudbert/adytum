@@ -7,24 +7,33 @@
 #   2. Démarrer le serveur Adytum et initialiser tous les schémas via le bootstrap Go.
 #
 # Utilisation :
-#   ./scripts/test-migrations.sh [fichier_env]
+#   ./scripts/test-migrations.sh <fichier_env>
 #   Exemple : ./scripts/test-migrations.sh .env.migration_test
 # ==============================================================================
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="${SCRIPT_DIR}/.."
-ENV_FILE="${1:-${ROOT_DIR}/.env.migration_test}"
+ENV_FILE="${1:-}"
+
+if [[ -z "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Aucun fichier d'environnement spécifié." >&2
+  echo "=> Usage : $0 <fichier_env>" >&2
+  echo "=> Exemple : $0 .env.migration_test" >&2
+  exit 1
+fi
+
+if [[ ! "$ENV_FILE" = /* && -f "${ROOT_DIR}/${ENV_FILE}" ]]; then
+  ENV_FILE="${ROOT_DIR}/${ENV_FILE}"
+elif [[ ! -f "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Le fichier d'environnement '$ENV_FILE' est introuvable." >&2
+  exit 1
+fi
 
 echo "================================================================="
 echo "=> Test des migrations et initialisation sur base vierge"
 echo "=> Fichier de configuration : $(basename "$ENV_FILE")"
 echo "================================================================="
-
-if [[ ! -f "$ENV_FILE" ]]; then
-  echo "=> [ERREUR] Fichier de configuration introuvable : $ENV_FILE" >&2
-  exit 1
-fi
 
 # Charger l'environnement
 while IFS= read -r line || [[ -n "$line" ]]; do

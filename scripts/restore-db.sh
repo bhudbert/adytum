@@ -3,17 +3,18 @@
 # restore-db.sh — Restauration de la base de données Adytum (PostgreSQL / SQLite)
 #
 # Utilisation :
-#   ./scripts/restore-db.sh [options] [fichier_backup] [fichier_env]
+#   ./scripts/restore-db.sh <fichier_env> [fichier_backup] [options]
+#   ./scripts/restore-db.sh --env <fichier_env> [fichier_backup] [options]
 #
 # Exemples :
-#   1. Restaurer la sauvegarde la plus récente (confirmation interactive) :
-#        ./scripts/restore-db.sh
+#   1. Restaurer la sauvegarde la plus récente avec confirmation interactive :
+#        ./scripts/restore-db.sh .env
 #
-#   2. Restaurer un fichier spécifique avec la configuration de production :
-#        ./scripts/restore-db.sh backups/adytum_production_2026-09-14_17-00-00.sql.gz .env.prod
+#   2. Restaurer un fichier spécifique :
+#        ./scripts/restore-db.sh .env backups/adytum_developpement_2026-09-14_17-00-00.sql.gz
 #
 #   3. Restaurer sans demander confirmation (-y / --yes) :
-#        ./scripts/restore-db.sh -y backups/adytum_production_2026-09-14_17-00-00.sql.gz
+#        ./scripts/restore-db.sh .env backups/adytum_developpement_2026-09-14_17-00-00.sql.gz -y
 # ==============================================================================
 set -euo pipefail
 
@@ -26,63 +27,62 @@ BACKUP_FILE=""
 ENV_FILE=""
 
 # Analyse des arguments de la ligne de commande
-for arg in "$@"; do
-  case "$arg" in
+POSITIONAL_ARGS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     -y|--yes)
       ASSUME_YES=true
+      shift
       ;;
-    *.env*|dev|development|prod|production)
-      if [[ -z "$ENV_FILE" ]]; then
-        case "$arg" in
-          prod|production) ENV_FILE="${ROOT_DIR}/.env.prod" ;;
-          dev|development) ENV_FILE="${ROOT_DIR}/.env" ;;
-          *)
-            if [[ -f "$arg" ]]; then
-              ENV_FILE="$arg"
-            else
-              ENV_FILE="${ROOT_DIR}/$arg"
-            fi
-            ;;
-        esac
-      fi
+    -e|--env|--env-file)
+      ENV_FILE="$2"
+      shift 2
+      ;;
+    --env=*|--env-file=*)
+      ENV_FILE="${1#*=}"
+      shift
+      ;;
+    *.sql|*.sql.gz|*.db|*.db.gz)
+      BACKUP_FILE="$1"
+      shift
       ;;
     *)
-      if [[ -z "$BACKUP_FILE" ]]; then
-        if [[ -f "$arg" ]]; then
-          BACKUP_FILE="$arg"
-        elif [[ -f "${BACKUP_DIR}/$arg" ]]; then
-          BACKUP_FILE="${BACKUP_DIR}/$arg"
-        else
-          # Si l'argument ressemble à un nom de fichier d'environnement
-          if [[ "$arg" == *".env"* ]]; then
-            ENV_FILE="$arg"
-          else
-            BACKUP_FILE="$arg"
-          fi
-        fi
+      if [[ -z "$ENV_FILE" && ("$1" == *".env"* || -f "$1" || -f "${ROOT_DIR}/$1") && "$1" != *.gz && "$1" != *.sql && "$1" != *.db ]]; then
+        ENV_FILE="$1"
+        shift
+      elif [[ -z "$BACKUP_FILE" && (-f "$1" || -f "${BACKUP_DIR}/$1" || "$1" == *.sql* || "$1" == *.db*) ]]; then
+        BACKUP_FILE="$1"
+        shift
       elif [[ -z "$ENV_FILE" ]]; then
-        ENV_FILE="$arg"
+        ENV_FILE="$1"
+        shift
+      else
+        POSITIONAL_ARGS+=("$1")
+        shift
       fi
       ;;
   esac
 done
 
-# Résolution par défaut du fichier d'environnement
+# Validation stricte du fichier d'environnement
 if [[ -z "$ENV_FILE" ]]; then
-  if [[ -f "${ROOT_DIR}/.env.prod" && ! -f "${ROOT_DIR}/.env" ]]; then
-    ENV_FILE="${ROOT_DIR}/.env.prod"
-  elif [[ -f "${ROOT_DIR}/.env" ]]; then
-    ENV_FILE="${ROOT_DIR}/.env"
-  elif [[ -f "${ROOT_DIR}/.env.prod" ]]; then
-    ENV_FILE="${ROOT_DIR}/.env.prod"
-  else
-    ENV_FILE="${ROOT_DIR}/.env"
-  fi
+  echo "=> ERREUR : Aucun fichier d'environnement spécifié." >&2
+  echo "=> Usage : $0 <fichier_env> [fichier_backup] [-y|--yes]" >&2
+  echo "           $0 --env <fichier_env> [fichier_backup] [-y|--yes]" >&2
+  exit 1
+fi
+
+# Normaliser le chemin et vérifier l'existence
+if [[ ! "$ENV_FILE" = /* && -f "${ROOT_DIR}/${ENV_FILE}" ]]; then
+  ENV_FILE="${ROOT_DIR}/${ENV_FILE}"
+elif [[ ! -f "$ENV_FILE" ]]; then
+  echo "=> ERREUR : Le fichier d'environnement '$ENV_FILE' est introuvable." >&2
+  exit 1
 fi
 
 echo "======================================"
 echo "=> Restauration de la base Adytum"
-echo "=> Configuration : $(basename "$ENV_FILE" 2>/dev/null || echo "$ENV_FILE")"
+echo "=> Configuration : $(basename "$ENV_FILE")"
 echo "======================================"
 
 # Charger le fichier d'environnement si présent
