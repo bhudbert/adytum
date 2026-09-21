@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 | **017** | `017_split_notes_and_knowledge.sql` | Scission Notes et Connaissances structurées | `notes`, `note_property_values`, `note_links`, `parent_id` dans `metadata_categories`, `knowledge_entries` (UUID), `knowledge_hierarchies` |
 | **018** | `018_knowledge_classification_and_status.sql` | Classification multidimensionnelle & maturité documentaire | `type_id`, `status` dans `knowledge_entries`, table de jointure `knowledge_entry_tags` |
 | **019** | `019_classification_hierarchy.sql` | Hiérarchie infinie Classification | `parent_id` dans `metadata_types` et `metadata_categories` (`ON DELETE CASCADE`), index associés |
+| **020** | `020_person_organizations_history.sql` | Association temporelle & Historique d'Affiliations | `person_organizations` (`id TEXT PRIMARY KEY`, `person_id`, `organization_id`, `role_or_title`, `context_notes`, `start_date`, `end_date`, `is_current`, `deleted_at`) |
+| **021** | `021_organization_types.sql` | Typage Hiérarchique des Organisations | Alignement des types : `ADMINISTRATION`, `COMPANY` (Entreprise), `POLE` (Pôle), `SERVICE` (Service), `TEAM` (Équipe) |
 
 ---
 
@@ -104,7 +106,7 @@ Au lancement de l'exécutable (`cmd/web` ou `cmd/tui`), le bootstrap identifie l
 ## 5. Règles Métier Strictes et Invariants
 
 1. **Règle Absolue sur l'Environnement Local** :
-   - **Interdiction formelle** de cibler ou d'exécuter des migrations vers `.env.prod`. Toute opération d'initialisation ou de validation est strictement confinée aux paramètres du fichier `.env` local.
+   - **Interdiction formelle** de cibler ou d'exécuter des migrations vers `.env.prod`. Toute opération d'initialisation ou de validation est strictement confinée aux paramètres du fichier `../../.env.dev` local.
 
 2. **Idempotence Obligatoire de Toutes les Migrations** :
    - Les créations de tables doivent utiliser systématiquement `CREATE TABLE IF NOT EXISTS`.

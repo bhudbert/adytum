@@ -43,6 +43,7 @@ func TestPersonRepository(t *testing.T) {
 		mock.ExpectExec("CREATE TABLE IF NOT EXISTS organizations").WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec("CREATE TABLE IF NOT EXISTS persons").WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec("ALTER TABLE persons").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec("CREATE TABLE IF NOT EXISTS person_organizations").WillReturnResult(sqlmock.NewResult(0, 0))
 		if err := contactspostgres.EnsurePersonSchema(context.Background(), db); err != nil {
 			t.Fatalf("EnsurePersonSchema error: %v", err)
 		}

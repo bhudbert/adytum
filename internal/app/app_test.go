@@ -303,6 +303,18 @@ func (m *mockPersonRepo) Update(ctx context.Context, u contactsdomain.Person) (c
 func (m *mockPersonRepo) Delete(ctx context.Context, id int64) error {
 	return nil
 }
+func (m *mockPersonRepo) GetAffiliationsByPerson(ctx context.Context, personID int64) ([]contactsdomain.PersonAffiliation, error) {
+	return nil, nil
+}
+func (m *mockPersonRepo) GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]contactsdomain.OrganizationMember, error) {
+	return nil, nil
+}
+func (m *mockPersonRepo) AddAffiliation(ctx context.Context, aff contactsdomain.PersonAffiliation) error {
+	return nil
+}
+func (m *mockPersonRepo) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {
+	return nil
+}
 
 type mockOrganizationRepo struct {
 	orgs []contactsdomain.Organization
@@ -1326,18 +1338,26 @@ func TestAppRoutes(t *testing.T) {
 	}{
 		{"Dashboard", "GET", "/", "", "", 200},
 		{"Tasks List", "GET", "/tasks", "", "", 200},
+		{"Tasks List Filtered", "GET", "/tasks?project_id=1", "", "", 200},
 		{"New Task Page", "GET", "/tasks/new", "", "", 200},
 		{"Edit Task Page", "GET", "/tasks/1/edit", "", "", 200},
 		{"Create Task Valid", "POST", "/tasks", "title=NewTask", "application/x-www-form-urlencoded", 303},
 		{"Create Task Invalid", "POST", "/tasks", "title=", "application/x-www-form-urlencoded", 422},
 		{"Persons List", "GET", "/persons", "", "", 200},
+		{"Persons List Filtered", "GET", "/persons?organization_id=1", "", "", 200},
 		{"New Person Page", "GET", "/persons/new", "", "", 200},
 		{"Edit Person Page", "GET", "/persons/1/edit", "", "", 200},
+		{"Person Detail Page", "GET", "/persons/1", "", "", 200},
+		{"Person Affiliations Fragment", "GET", "/persons/1/affiliations", "", "", 200},
+		{"Add Person Affiliation", "POST", "/persons/1/affiliations", "organization_id=1&role_or_title=Dev", "application/x-www-form-urlencoded", 303},
 		{"Create Person Invalid", "POST", "/persons", "first_name=&birth_date=1990-01-01", "application/x-www-form-urlencoded", 422},
 		{"Create Person Valid Only Names", "POST", "/persons", "first_name=John&last_name=Doe", "application/x-www-form-urlencoded", 303},
 		{"Organizations List", "GET", "/organizations", "", "", 200},
 		{"New Organization Page", "GET", "/organizations/new", "", "", 200},
 		{"Edit Organization Page", "GET", "/organizations/1/edit", "", "", 200},
+		{"Organization Detail Page", "GET", "/organizations/1", "", "", 200},
+		{"Organization Members Fragment", "GET", "/organizations/1/members", "", "", 200},
+		{"Add Organization Member", "POST", "/organizations/1/members", "person_id=1&role_or_title=Lead", "application/x-www-form-urlencoded", 303},
 		{"Organization Breadcrumb", "GET", "/identity/organizations/1/breadcrumb", "", "", 200},
 		{"Organization Breadcrumb Alias", "GET", "/organizations/1/breadcrumb", "", "", 200},
 		{"Organization Breadcrumb Query", "GET", "/identity/organizations/breadcrumb?organization_id=1", "", "", 200},
@@ -1509,6 +1529,30 @@ func TestUpdateAndDeleteEndpoints(t *testing.T) {
 	mux.ServeHTTP(wPersonDel, reqPersonDel)
 	if wPersonDel.Code != http.StatusOK {
 		t.Errorf("deletePerson HTMX expected 200, got %d", wPersonDel.Code)
+	}
+
+	// Test Tasks filter HTMX
+	reqTaskFilterHTMX := httptest.NewRequest("GET", "/tasks?project_id=1", nil)
+	reqTaskFilterHTMX.Header.Set("HX-Request", "true")
+	wTaskFilterHTMX := httptest.NewRecorder()
+	mux.ServeHTTP(wTaskFilterHTMX, reqTaskFilterHTMX)
+	if wTaskFilterHTMX.Code != http.StatusOK {
+		t.Errorf("tasks filter HTMX expected 200, got %d", wTaskFilterHTMX.Code)
+	}
+	if !strings.Contains(wTaskFilterHTMX.Body.String(), `id="task-list"`) {
+		t.Errorf("tasks filter HTMX expected task-list partial, got %s", wTaskFilterHTMX.Body.String())
+	}
+
+	// Test Persons filter HTMX
+	reqPersonFilterHTMX := httptest.NewRequest("GET", "/persons?organization_id=1", nil)
+	reqPersonFilterHTMX.Header.Set("HX-Request", "true")
+	wPersonFilterHTMX := httptest.NewRecorder()
+	mux.ServeHTTP(wPersonFilterHTMX, reqPersonFilterHTMX)
+	if wPersonFilterHTMX.Code != http.StatusOK {
+		t.Errorf("persons filter HTMX expected 200, got %d", wPersonFilterHTMX.Code)
+	}
+	if !strings.Contains(wPersonFilterHTMX.Body.String(), `id="person-list"`) {
+		t.Errorf("persons filter HTMX expected person-list partial, got %s", wPersonFilterHTMX.Body.String())
 	}
 
 	// Update Organization Form & Delete Organization HTMX

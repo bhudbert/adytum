@@ -4,6 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"adytum/internal/shared/contacts/domain"
 )
@@ -115,6 +119,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_persons_email_unique ON persons(email) WHE
 	if _, err := db.ExecContext(ctx, migrate); err != nil {
 		return fmt.Errorf("migrate persons schema: %w", err)
 	}
+
+	// 4. Table person_organizations
+	const personOrgsSchema = `
+CREATE TABLE IF NOT EXISTS person_organizations (
+    id TEXT PRIMARY KEY,
+    person_id BIGINT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+    organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    role_or_title TEXT NOT NULL DEFAULT '',
+    context_notes TEXT NOT NULL DEFAULT '',
+    start_date DATE,
+    end_date DATE,
+    is_current BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_person_org_person ON person_organizations(person_id);
+CREATE INDEX IF NOT EXISTS idx_person_org_organization ON person_organizations(organization_id);
+CREATE INDEX IF NOT EXISTS idx_person_org_current ON person_organizations(is_current);
+CREATE INDEX IF NOT EXISTS idx_person_org_deleted ON person_organizations(deleted_at);
+`
+	if _, err := db.ExecContext(ctx, personOrgsSchema); err != nil {
+		return fmt.Errorf("ensure person_organizations schema postgres: %w", err)
+	}
+
 	return nil
 }
 
@@ -173,13 +202,30 @@ ORDER BY p.created_at DESC, p.id DESC;
 
 func (r *PersonRepository) ListByOrganization(ctx context.Context, orgID string) ([]domain.Person, error) {
 	const query = `
+WITH RECURSIVE sub_orgs AS (
+    SELECT id, 0 AS depth
+    FROM organizations
+    WHERE id = $1 AND deleted_at IS NULL
+    UNION ALL
+    SELECT o.id, so.depth + 1
+    FROM organizations o
+    INNER JOIN sub_orgs so ON o.parent_id = so.id
+    WHERE o.deleted_at IS NULL AND so.depth < 50
+)
 SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), p.birth_date, COALESCE(p.email, ''), COALESCE(p.tel, ''),
-       COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
+       COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''),
+       COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
 FROM persons p
 LEFT JOIN organizations o ON p.organization_id = o.id
-WHERE p.organization_id = $1
+WHERE (
+    p.organization_id IN (SELECT id FROM sub_orgs)
+    OR p.id IN (
+        SELECT po.person_id FROM person_organizations po
+        WHERE po.organization_id IN (SELECT id FROM sub_orgs) AND po.deleted_at IS NULL AND po.is_current = TRUE
+    )
+)
 ORDER BY p.last_name ASC, p.first_name ASC;
 `
 	rows, err := r.db.QueryContext(ctx, query, orgID)
@@ -429,3 +475,192 @@ func (r *PersonRepository) Delete(ctx context.Context, id int64) error {
 
 	return nil
 }
+
+func (r *PersonRepository) GetAffiliationsByPerson(ctx context.Context, personID int64) ([]domain.PersonAffiliation, error) {
+	const query = `
+SELECT po.id, po.person_id, po.organization_id, COALESCE(o.name, ''), COALESCE(o.type, 'COMPANY'),
+       po.role_or_title, po.context_notes, po.start_date, po.end_date, po.is_current,
+       po.created_at, po.updated_at, po.deleted_at
+FROM person_organizations po
+LEFT JOIN organizations o ON po.organization_id = o.id
+WHERE po.person_id = $1 AND po.deleted_at IS NULL
+ORDER BY po.is_current DESC, po.start_date DESC NULLS LAST, po.created_at DESC;
+`
+	rows, err := r.db.QueryContext(ctx, query, personID)
+	if err != nil {
+		return nil, fmt.Errorf("get affiliations by person postgres: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]domain.PersonAffiliation, 0)
+	for rows.Next() {
+		var aff domain.PersonAffiliation
+		var startDate, endDate, deletedAt sql.NullTime
+		if err := rows.Scan(
+			&aff.ID,
+			&aff.PersonID,
+			&aff.OrganizationID,
+			&aff.OrganizationName,
+			&aff.OrganizationType,
+			&aff.RoleOrTitle,
+			&aff.ContextNotes,
+			&startDate,
+			&endDate,
+			&aff.IsCurrent,
+			&aff.CreatedAt,
+			&aff.UpdatedAt,
+			&deletedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan affiliation postgres: %w", err)
+		}
+		if startDate.Valid {
+			t := startDate.Time
+			aff.StartDate = &t
+		}
+		if endDate.Valid {
+			t := endDate.Time
+			aff.EndDate = &t
+		}
+		if deletedAt.Valid {
+			t := deletedAt.Time
+			aff.DeletedAt = &t
+		}
+		items = append(items, aff)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows affiliations postgres: %w", err)
+	}
+	return items, nil
+}
+
+func (r *PersonRepository) GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]domain.OrganizationMember, error) {
+	poCurrentCond := ""
+	pCurrentCond := ""
+	if currentOnly {
+		poCurrentCond = " AND po.is_current = TRUE"
+		pCurrentCond = " AND TRUE"
+	}
+
+	query := `
+WITH RECURSIVE sub_orgs AS (
+    SELECT id, name, 0 AS depth
+    FROM organizations
+    WHERE id = $1 AND deleted_at IS NULL
+    UNION ALL
+    SELECT o.id, o.name, so.depth + 1
+    FROM organizations o
+    INNER JOIN sub_orgs so ON o.parent_id = so.id
+    WHERE o.deleted_at IS NULL AND so.depth < 50
+)
+SELECT po.id, po.person_id, so.id AS org_id, so.name AS org_name,
+       p.first_name, p.last_name, COALESCE(p.nickname, ''),
+       COALESCE(p.email, ''), COALESCE(p.tel, ''),
+       po.role_or_title, po.context_notes, po.start_date, po.end_date, po.is_current
+FROM person_organizations po
+INNER JOIN sub_orgs so ON po.organization_id = so.id
+INNER JOIN persons p ON po.person_id = p.id
+WHERE po.deleted_at IS NULL` + poCurrentCond + `
+UNION ALL
+SELECT '' AS id, p.id AS person_id, so.id AS org_id, so.name AS org_name,
+       p.first_name, p.last_name, COALESCE(p.nickname, ''),
+       COALESCE(p.email, ''), COALESCE(p.tel, ''),
+       '' AS role_or_title, '' AS context_notes, NULL AS start_date, NULL AS end_date, TRUE AS is_current
+FROM persons p
+INNER JOIN sub_orgs so ON p.organization_id = so.id
+WHERE 1=1` + pCurrentCond + `
+  AND NOT EXISTS (
+      SELECT 1 FROM person_organizations po2
+      WHERE po2.person_id = p.id AND po2.organization_id = so.id AND po2.deleted_at IS NULL
+  )
+ORDER BY is_current DESC, start_date DESC NULLS LAST, last_name ASC, first_name ASC;
+`
+
+	rows, err := r.db.QueryContext(ctx, query, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("get members by organization postgres: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]domain.OrganizationMember, 0)
+	for rows.Next() {
+		var m domain.OrganizationMember
+		var startDate, endDate sql.NullTime
+		if err := rows.Scan(
+			&m.AffiliationID,
+			&m.PersonID,
+			&m.OrganizationID,
+			&m.OrganizationName,
+			&m.FirstName,
+			&m.LastName,
+			&m.NickName,
+			&m.Email,
+			&m.Tel,
+			&m.RoleOrTitle,
+			&m.ContextNotes,
+			&startDate,
+			&endDate,
+			&m.IsCurrent,
+		); err != nil {
+			return nil, fmt.Errorf("scan organization member postgres: %w", err)
+		}
+		if startDate.Valid {
+			t := startDate.Time
+			m.StartDate = &t
+		}
+		if endDate.Valid {
+			t := endDate.Time
+			m.EndDate = &t
+		}
+		items = append(items, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows organization members postgres: %w", err)
+	}
+	return items, nil
+}
+
+func (r *PersonRepository) AddAffiliation(ctx context.Context, aff domain.PersonAffiliation) error {
+	if strings.TrimSpace(aff.ID) == "" {
+		aff.ID = uuid.NewString()
+	}
+	const query = `
+INSERT INTO person_organizations (
+    id, person_id, organization_id, role_or_title, context_notes,
+    start_date, end_date, is_current, created_at, updated_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW());
+`
+	var startVal, endVal any
+	if aff.StartDate != nil {
+		startVal = *aff.StartDate
+	}
+	if aff.EndDate != nil {
+		endVal = *aff.EndDate
+	}
+
+	if _, err := r.db.ExecContext(ctx, query,
+		aff.ID,
+		aff.PersonID,
+		aff.OrganizationID,
+		aff.RoleOrTitle,
+		aff.ContextNotes,
+		startVal,
+		endVal,
+		aff.IsCurrent,
+	); err != nil {
+		return fmt.Errorf("add affiliation postgres: %w", err)
+	}
+	return nil
+}
+
+func (r *PersonRepository) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {
+	const query = `
+UPDATE person_organizations
+SET is_current = FALSE, end_date = COALESCE(end_date, $1), updated_at = NOW()
+WHERE person_id = $2 AND is_current = TRUE AND deleted_at IS NULL;
+`
+	if _, err := r.db.ExecContext(ctx, query, endDate, personID); err != nil {
+		return fmt.Errorf("end current affiliation postgres: %w", err)
+	}
+	return nil
+}
+

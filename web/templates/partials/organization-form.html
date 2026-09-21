@@ -2,7 +2,7 @@
 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
     <div class="mb-4">
         <h2 class="text-base font-semibold text-slate-900">Nouvelle organisation</h2>
-        <p class="mt-1 text-sm text-slate-500">Créer une entreprise, une filiale, un département ou une équipe.</p>
+        <p class="mt-1 text-sm text-slate-500">Créer une administration, une entreprise, un pôle, un service ou une équipe.</p>
     </div>
 
     <form class="grid gap-4 sm:grid-cols-2" action="/identity/organizations" method="post">
@@ -13,11 +13,11 @@
         <div class="space-y-2">
             <label class="text-sm font-medium text-slate-700" for="type">Type d'organisation</label>
             <select id="type" name="type" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                <option value="COMPANY" selected>Société / Entreprise</option>
-                <option value="SUBSIDIARY">Filiale</option>
-                <option value="DEPARTMENT">Département / Direction</option>
-                <option value="TEAM">Équipe / Pôle</option>
-                <option value="OTHER">Autre</option>
+                <option value="ADMINISTRATION">Administration</option>
+                <option value="COMPANY" selected>Entreprise</option>
+                <option value="POLE">Pôle</option>
+                <option value="SERVICE">Service</option>
+                <option value="TEAM">Équipe</option>
             </select>
         </div>
         <div class="space-y-2">

@@ -122,8 +122,52 @@ Le module `internal/shared/identity` gère la modélisation organisationnelle hi
   - Résolution du chemin hiérarchique ascendant par CTE récursive (`WITH RECURSIVE`) avec exclusion des entités supprimées (`deleted_at IS NULL`) et ordonnancement `ORDER BY depth DESC`.
 - **Application** (`application/organization_service.go`) :
   - `GetBreadcrumb(ctx, id)` et `ListOrganizationsForSelect(ctx)` fournissant la hiérarchie complète sous forme textuelle pour les formulaires.
-- **Web & HTMX** (`adapters/in/web`) :
-  - Endpoint `GET /identity/organizations/{id}/breadcrumb` (avec alias `/organizations/{id}/breadcrumb` et query param `organization_id`).
-  - Composant partiel `web/templates/components/org-breadcrumb.html` affichant séparateurs chevrons et mini-badges typologiques.
-  - Rafraîchissement dynamique HTMX sur sélection `<select name="organization_id">` et injection progressive sur les fiches de contacts.
+- **Typologie Hiérarchique des Organisations** :
+  - Les types d'organisations sont structurés selon des niveaux hiérarchiques formels :
+    1. **Niveau 1 (Racine / Sommet)** : **Administration** (`ADMINISTRATION`) et **Entreprise** (`COMPANY` / `ENTREPRISE`) au même niveau hiérarchique.
+    2. **Niveau 2** : **Pôle** (`POLE` / rétrocompatibilité `SUBSIDIARY`).
+    3. **Niveau 3** : **Service** (`SERVICE` / rétrocompatibilité `DEPARTMENT`).
+    4. **Niveau 4** : **Équipe** (`TEAM` / `EQUIPE`).
+  - Méthodes du domaine associées : `HierarchicalTypes()`, `HierarchyLevel() int`, `HierarchyLevelName() string`, `DisplayLabel() string`, `BadgeClass() string`.
+  - Ordonnancement systématique dans les listes de sélection (`organization-form.html`, `organization-edit-form.html`) et badges visuels distincts dans les tableaux et fiches détaillées.
+
+---
+
+## 7. Vues Listes et Filtrage Dynamique HTMX
+
+Afin de fluidifier la navigation sans rechargement lourd de page, les vues listes intègrent des filtres contextuels sous forme de menus déroulants (`<select>`) communicant via HTMX :
+
+1. **Tâches (`internal/core/projects`)** :
+   - **Filtre par Projet** : Menu déroulant intégré dans `web/templates/partials/task-list.html`.
+   - **Route** : `GET /tasks?project_id=<id>`.
+   - **Comportement HTMX** : Requête partielle `hx-get="/tasks"`, `hx-target="#task-list"`, `hx-swap="outerHTML"`, `hx-push-url="true"`.
+   - **Comportement Serveur** : Si `project_id > 0`, appel de `h.tasks.ListByProject(ctx, pid)` ; sinon `h.tasks.List(ctx)`. Détection `isHTMXRequest(r)` pour renvoyer uniquement le fragment `task-list`.
+
+2. **Personnes (`internal/shared/contacts`)** :
+   - **Filtre par Organisation** : Menu déroulant intégré dans `web/templates/partials/person-list.html` affichant le fil d'Ariane hiérarchique de chaque organisation (`ListOrganizationsForSelect`).
+   - **Route** : `GET /persons?organization_id=<id>`.
+   - **Comportement HTMX** : Requête partielle `hx-get="/persons"`, `hx-target="#person-list"`, `hx-swap="outerHTML"`, `hx-push-url="true"`.
+   - **Comportement Serveur** : Si `organization_id != ""`, appel de `h.persons.ListByOrganization(ctx, orgID)` ; sinon `h.persons.List(ctx)`. Détection `isHTMXRequest(r)` pour renvoyer le fragment `person-list`.
+   - **Allègement de la vue liste** : La colonne de l'adresse postale a été retirée du tableau récapitulatif `person-list.html` au profit d'un affichage aéré (Contact, Organisation avec badge breadcrumb, Coordonnées email/tél, Actions). L'adresse postale complète demeure persistée en base et administrable dans les formulaires d'édition et de création (`person-form.html`, `person-edit-form.html`).
+
+---
+
+## 8. Parcours & Historique Temporel des Affiliations
+
+Afin de retracer fidèlement le parcours d'une personne à travers différentes organisations dans le temps :
+
+- **Modèle relationnel (`person_organizations`)** :
+  - Clé primaire textuelle UUID `id TEXT PRIMARY KEY`.
+  - Clés étrangères `person_id` (BIGINT/INTEGER) et `organization_id` (TEXT) avec `ON DELETE CASCADE`.
+  - Attributs temporels et descriptifs : `role_or_title`, `context_notes`, `start_date`, `end_date`, `is_current`, `deleted_at`.
+- **Règles métier & Synchronisation** :
+  - `AddAffiliation(ctx, aff, endPrevious)` : si `endPrevious` et `is_current` sont activés, clôture automatiquement la précédente affiliation active (fixe `is_current = false` et `end_date`).
+  - Synchronise automatiquement le champ direct `persons.organization_id` avec l'affiliation active courante.
+- **Expérience Web & HTMX** :
+  - **Fiche Personne (`/persons/{id}`)** : En-tête avec organisation active résolue par fil d'Ariane (`/identity/organizations/{id}/breadcrumb`), timeline chronologique des affiliations (`person-affiliations-fragment.html`), bouton pour clôturer l'affiliation active. Le formulaire d'affiliation est masqué par défaut et accessible via le bouton d'action **"Associer"** dans l'en-tête (aux côtés de "Modifier" et "Supprimer").
+  - **Fiche Organisation (`/organizations/{id}`)** : En-tête avec fil d'Ariane hiérarchique récursif, panneau des collaborateurs (`org-members-fragment.html`) avec bascule instantanée HTMX ("Membres actuels" / "Historique complet").
+  - **Résolution hiérarchique récursive des membres** : `GetMembersByOrganization` et `ListByOrganization` parcourent récursivement (`WITH RECURSIVE sub_orgs`) l'organisation cible et l'ensemble de ses sous-organisations (arborescence complète). Un badge "🏢 Structure / Équipe" précise le rattachement direct lorsqu'un membre provient d'une sous-organisation.
+  - **Formulaire d'association à la demande** : Sur la fiche organisation comme sur la fiche personne, le formulaire d'association n'est plus affiché directement par défaut sur la page, mais accessible via le bouton **"Associer"** situé dans la barre d'actions de l'en-tête (aux côtés des boutons "Modifier" et "Supprimer"), avec bouton d'annulation repliable.
+
+
 

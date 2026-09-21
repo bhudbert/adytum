@@ -167,7 +167,7 @@ Pour simplifier et sécuriser l'administration hors-ligne ou initiale, deux scri
 Ce script permet d'autoriser une machine physique ou virtuelle dans la table `authorized_devices`.
 
 #### Fonctionnement interne :
-1. **Détection d'environnement** : Lit automatiquement `.env` (ou le fichier passé en paramètre), extrait le moteur (`DB_DRIVER=postgres` ou `sqlite`).
+1. **Détection d'environnement** : Lit automatiquement `../../.env.dev` (ou le fichier passé en paramètre), extrait le moteur (`DB_DRIVER=postgres` ou `sqlite`).
    - Pour **PostgreSQL** : injecte via `podman exec` dans le conteneur cible ou via `psql` avec `DATABASE_URL`.
    - Pour **SQLite** : utilise `sqlite3` CLI ou un script Go éphémère (`modernc.org/sqlite`).
 2. **Génération de la clé** : Si non fournie en argument, génère une clé pseudo-aléatoire cryptographique (hex 48 caractères via `openssl rand -hex 24` ou `/dev/urandom`).

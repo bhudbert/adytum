@@ -62,4 +62,10 @@ type PersonRepository interface {
 	FindByID(context.Context, int64) (Person, error)
 	Update(context.Context, Person) (Person, error)
 	Delete(context.Context, int64) error
+
+	// Affiliations et parcours organisationnel
+	GetAffiliationsByPerson(ctx context.Context, personID int64) ([]PersonAffiliation, error)
+	GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]OrganizationMember, error)
+	AddAffiliation(ctx context.Context, aff PersonAffiliation) error
+	EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error
 }

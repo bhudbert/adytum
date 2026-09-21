@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"adytum/internal/shared/contacts/domain"
 )
@@ -41,6 +42,15 @@ func (s *PersonService) Create(ctx context.Context, input domain.Person) (domain
 	if err != nil {
 		return domain.Person{}, fmt.Errorf("person service create: %w", err)
 	}
+	if person.OrganizationID != "" {
+		now := time.Now()
+		_ = s.repo.AddAffiliation(ctx, domain.PersonAffiliation{
+			PersonID:       person.ID,
+			OrganizationID: person.OrganizationID,
+			StartDate:      &now,
+			IsCurrent:      true,
+		})
+	}
 	return person, nil
 }
 
@@ -69,3 +79,80 @@ func (s *PersonService) Delete(ctx context.Context, id int64) error {
 	}
 	return nil
 }
+
+func (s *PersonService) GetAffiliationsByPerson(ctx context.Context, personID int64) ([]domain.PersonAffiliation, error) {
+	affs, err := s.repo.GetAffiliationsByPerson(ctx, personID)
+	if err != nil {
+		return nil, fmt.Errorf("person service get affiliations: %w", err)
+	}
+	return affs, nil
+}
+
+func (s *PersonService) GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]domain.OrganizationMember, error) {
+	members, err := s.repo.GetMembersByOrganization(ctx, orgID, currentOnly)
+	if err != nil {
+		return nil, fmt.Errorf("person service get members by organization: %w", err)
+	}
+	return members, nil
+}
+
+func (s *PersonService) AddAffiliation(ctx context.Context, aff domain.PersonAffiliation, endPrevious bool) error {
+	if err := aff.Validate(); err != nil {
+		return fmt.Errorf("person service add affiliation validation: %w", err)
+	}
+
+	// Clôturer l'affiliation active précédente si demandé et si la nouvelle est active
+	if endPrevious && aff.IsCurrent {
+		endDate := time.Now()
+		if aff.StartDate != nil && !aff.StartDate.IsZero() {
+			endDate = *aff.StartDate
+		}
+		if err := s.repo.EndCurrentAffiliation(ctx, aff.PersonID, endDate); err != nil {
+			return fmt.Errorf("person service end previous affiliation: %w", err)
+		}
+	}
+
+	if err := s.repo.AddAffiliation(ctx, aff); err != nil {
+		return fmt.Errorf("person service add affiliation: %w", err)
+	}
+
+	// Si l'affiliation est active, synchroniser le champ organization_id de la personne
+	if aff.IsCurrent {
+		person, err := s.repo.FindByID(ctx, aff.PersonID)
+		if err == nil {
+			person.OrganizationID = aff.OrganizationID
+			_, _ = s.repo.Update(ctx, person)
+		}
+	}
+
+	return nil
+}
+
+func (s *PersonService) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {
+	if endDate.IsZero() {
+		endDate = time.Now()
+	}
+	if err := s.repo.EndCurrentAffiliation(ctx, personID, endDate); err != nil {
+		return fmt.Errorf("person service end current affiliation: %w", err)
+	}
+
+	// Vérifier s'il reste une affiliation active, sinon réinitialiser organization_id
+	affs, err := s.repo.GetAffiliationsByPerson(ctx, personID)
+	if err == nil {
+		var activeOrgID string
+		for _, a := range affs {
+			if a.IsCurrent {
+				activeOrgID = a.OrganizationID
+				break
+			}
+		}
+		person, err := s.repo.FindByID(ctx, personID)
+		if err == nil && person.OrganizationID != activeOrgID {
+			person.OrganizationID = activeOrgID
+			_, _ = s.repo.Update(ctx, person)
+		}
+	}
+
+	return nil
+}
+

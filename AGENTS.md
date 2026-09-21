@@ -3,7 +3,7 @@
 ## RÈGLES OPÉRATOIRES FONDAMENTALES (STRICTES ET NON NÉGOCIABLES)
 
 ### 1. SÉCURITÉ ENVIRONNEMENT
-- **Utilise impérativement les paramètres de `.env` (développement). L'accès, la lecture, l'inspection et la manipulation de `.env.prod` sont strictement proscrits.**
+- **Utilise impérativement les paramètres de `.env.dev` (développement). L'accès, la lecture, l'inspection et la manipulation de `.env.prod` sont strictement proscrits.**
 - Aucune commande, requête ou connexion ne doit viser des hôtes, bases de données ou identifiants de production.
 
 ### 2. CYCLE D'ACTION OBLIGATOIRE EN 4 ÉTAPES
@@ -72,8 +72,8 @@ Tout agent intervenant sur ce dépôt doit appliquer sans dérogation ce cycle p
 - Pour ajouter une nouvelle ressource CRUD, le pattern attendu est: entité/interface `domain` -> service mince -> repository SQL -> routes/handlers dans `internal/app/app.go` -> partials list/form/edit -> ajout dans `TemplatesFiles()` -> tests unitaires analogues.
 
 ## Workflows utiles
-- Configuration locale: copier `.env.example` vers `.env`; `internal/config/config.go` charge `.env` via `godotenv.Load()` sans écraser les vraies variables d’environnement.
-- Lancer PostgreSQL localement: `./scripts/start-postgres.sh` (Podman, image `postgres:16-alpine`, lit `.env` si présent).
+- Configuration locale: copier `.env.example` vers `.env.dev`; `internal/config/config.go` charge `.env.dev` via `godotenv.Load()` sans écraser les vraies variables d’environnement.
+- Lancer PostgreSQL localement: `./scripts/start-postgres.sh` (Podman, image `postgres:16-alpine`, lit `.env.dev` si présent).
 - Lancer l’application: `go run ./cmd/web`
 - Tests rapides: `go test ./...`
 - Suite projet recommandée: `./scripts/test.sh` ou `./scripts/test.sh --ci` (race detector + couverture, génère `.coverage/coverage.out`). Utiliser `--no-cover` pour ignorer la couverture.

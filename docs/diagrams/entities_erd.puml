@@ -45,7 +45,7 @@ package "1. Identité, Sécurité & Contacts" {
     + id: TEXT {PK}
     --
     * name: TEXT
-    * type: TEXT
+    * type: TEXT -- ADMINISTRATION, COMPANY (Entreprise), POLE, SERVICE, TEAM (Équipe)
     parent_id: TEXT {FK}
     description: TEXT
     email: TEXT
@@ -77,6 +77,21 @@ package "1. Identité, Sécurité & Contacts" {
     city: TEXT
     country: TEXT
     * password: TEXT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
+  entity "person_organizations" as person_organizations {
+    + id: TEXT {PK}
+    --
+    * person_id: BIGINT {FK}
+    * organization_id: TEXT {FK}
+    * role_or_title: TEXT
+    context_notes: TEXT
+    start_date: DATE
+    end_date: DATE
+    * is_current: BOOLEAN
     * created_at: TIMESTAMPTZ
     * updated_at: TIMESTAMPTZ
     deleted_at: TIMESTAMPTZ
@@ -506,6 +521,8 @@ authorized_devices "0..1" -- "0..*" user_sessions : "émet"
 ' Identité & Contacts
 organizations "0..1" -- "0..*" organizations : "parent_id"
 organizations "0..1" -- "0..*" persons : "emploie"
+persons "1" *-- "0..*" person_organizations : "historique affiliations"
+organizations "1" *-- "0..*" person_organizations : "membres affiliés"
 
 ' Classification
 metadata_categories "0..1" -- "0..*" metadata_categories : "parent_id"

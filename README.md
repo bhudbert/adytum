@@ -78,7 +78,7 @@ go run ./cmd/tui
 
 ## ⚙️ Configuration & Variables d'Environnement
 
-L'application charge le fichier `.env` via `godotenv`. Les variables de processus ont la priorité sur les fichiers `.env`.
+L'application charge le fichier `.env.dev` via `godotenv`. Les variables de processus ont la priorité sur les fichiers `.env.dev`.
 
 | Variable | Valeur par défaut | Description |
 |---|---|---|

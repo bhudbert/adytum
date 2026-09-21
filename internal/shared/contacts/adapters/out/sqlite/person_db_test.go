@@ -124,4 +124,139 @@ func TestPersonRepository_SQLite(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error finding deleted person")
 	}
+
+	// --- Tests Affiliations & Membres ---
+	t.Run("AffiliationsAndMembers", func(t *testing.T) {
+		p, err := repo.Create(ctx, domain.Person{
+			FirstName: "Grace",
+			LastName:  "Hopper",
+		})
+		if err != nil {
+			t.Fatalf("failed to create person for affiliation: %v", err)
+		}
+
+		orgIDStr := fmt.Sprintf("%d", org.ID)
+		start1 := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+		end1 := time.Date(2022, 1, 1, 0, 0, 0, 0, time.UTC)
+
+		// 1. Affiliation passée
+		affPast := domain.PersonAffiliation{
+			PersonID:       p.ID,
+			OrganizationID: orgIDStr,
+			RoleOrTitle:    "Consultante",
+			ContextNotes:   "Projet initial",
+			StartDate:      &start1,
+			EndDate:        &end1,
+			IsCurrent:      false,
+		}
+		if err := repo.AddAffiliation(ctx, affPast); err != nil {
+			t.Fatalf("failed to add past affiliation: %v", err)
+		}
+
+		// 2. Affiliation active
+		start2 := time.Date(2022, 1, 2, 0, 0, 0, 0, time.UTC)
+		affCurrent := domain.PersonAffiliation{
+			PersonID:       p.ID,
+			OrganizationID: orgIDStr,
+			RoleOrTitle:    "Directrice R&D",
+			ContextNotes:   "Direction de programme",
+			StartDate:      &start2,
+			IsCurrent:      true,
+		}
+		if err := repo.AddAffiliation(ctx, affCurrent); err != nil {
+			t.Fatalf("failed to add current affiliation: %v", err)
+		}
+
+		// 3. GetAffiliationsByPerson
+		affs, err := repo.GetAffiliationsByPerson(ctx, p.ID)
+		if err != nil {
+			t.Fatalf("failed to get affiliations: %v", err)
+		}
+		if len(affs) != 2 {
+			t.Fatalf("expected 2 affiliations, got %d", len(affs))
+		}
+		if !affs[0].IsCurrent || affs[0].RoleOrTitle != "Directrice R&D" {
+			t.Errorf("expected first affiliation to be current Directrice R&D, got %+v", affs[0])
+		}
+		if affs[0].OrganizationName != "Cyberdyne Systems" {
+			t.Errorf("expected org name 'Cyberdyne Systems', got %q", affs[0].OrganizationName)
+		}
+
+		// 4. GetMembersByOrganization (currentOnly = true)
+		currentMembers, err := repo.GetMembersByOrganization(ctx, orgIDStr, true)
+		if err != nil {
+			t.Fatalf("failed to get current members: %v", err)
+		}
+		if len(currentMembers) != 1 {
+			t.Fatalf("expected 1 current member, got %d", len(currentMembers))
+		}
+		if currentMembers[0].PersonID != p.ID || currentMembers[0].RoleOrTitle != "Directrice R&D" {
+			t.Errorf("unexpected current member: %+v", currentMembers[0])
+		}
+
+		// 5. GetMembersByOrganization (currentOnly = false -> historique complet)
+		allMembers, err := repo.GetMembersByOrganization(ctx, orgIDStr, false)
+		if err != nil {
+			t.Fatalf("failed to get all members: %v", err)
+		}
+		if len(allMembers) != 2 {
+			t.Fatalf("expected 2 member records in history, got %d", len(allMembers))
+		}
+
+		// 6. EndCurrentAffiliation
+		endNow := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+		if err := repo.EndCurrentAffiliation(ctx, p.ID, endNow); err != nil {
+			t.Fatalf("failed to end current affiliation: %v", err)
+		}
+
+		currentAfterEnd, err := repo.GetMembersByOrganization(ctx, orgIDStr, true)
+		if err != nil {
+			t.Fatalf("failed to get current members after end: %v", err)
+		}
+		if len(currentAfterEnd) != 0 {
+			t.Fatalf("expected 0 current members after end, got %d", len(currentAfterEnd))
+		}
+
+		// 7. Test sous-organisation : les membres d'une sous-organisation doivent apparaître dans l'organisation parente
+		resSub, err := db.ExecContext(ctx, "INSERT INTO organizations (name, type, parent_id) VALUES (?, ?, ?)", "Cyberdyne R&D Lab", "DEPARTMENT", orgIDStr)
+		if err != nil {
+			t.Fatalf("failed to insert sub-org: %v", err)
+		}
+		subOrgRowID, err := resSub.LastInsertId()
+		if err != nil {
+			t.Fatalf("failed to get last insert id for sub-org: %v", err)
+		}
+		subOrgID := fmt.Sprintf("%d", subOrgRowID)
+
+		subPerson, err := repo.Create(ctx, domain.Person{
+			FirstName: "Miles",
+			LastName:  "Dyson",
+		})
+		if err != nil {
+			t.Fatalf("failed to create sub person: %v", err)
+		}
+
+		startSub := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
+		if err := repo.AddAffiliation(ctx, domain.PersonAffiliation{
+			PersonID:       subPerson.ID,
+			OrganizationID: subOrgID,
+			RoleOrTitle:    "Lead Scientist",
+			StartDate:      &startSub,
+			IsCurrent:      true,
+		}); err != nil {
+			t.Fatalf("failed to add sub-affiliation: %v", err)
+		}
+
+		// GetMembersByOrganization sur l'organisation PARENTE doit renvoyer Miles Dyson
+		parentMembers, err := repo.GetMembersByOrganization(ctx, orgIDStr, true)
+		if err != nil {
+			t.Fatalf("failed to get parent members: %v", err)
+		}
+		if len(parentMembers) != 1 {
+			t.Fatalf("expected 1 member from sub-org in parent, got %d", len(parentMembers))
+		}
+		if parentMembers[0].PersonID != subPerson.ID || parentMembers[0].OrganizationName != "Cyberdyne R&D Lab" {
+			t.Errorf("unexpected member in parent org: %+v", parentMembers[0])
+		}
+	})
 }

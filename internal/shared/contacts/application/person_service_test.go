@@ -82,6 +82,34 @@ func (m *mockPersonRepo) Delete(ctx context.Context, id int64) error {
 	return errors.New("not found")
 }
 
+func (m *mockPersonRepo) GetAffiliationsByPerson(ctx context.Context, personID int64) ([]domain.PersonAffiliation, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	return nil, nil
+}
+
+func (m *mockPersonRepo) GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]domain.OrganizationMember, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	return nil, nil
+}
+
+func (m *mockPersonRepo) AddAffiliation(ctx context.Context, aff domain.PersonAffiliation) error {
+	if m.err != nil {
+		return m.err
+	}
+	return nil
+}
+
+func (m *mockPersonRepo) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {
+	if m.err != nil {
+		return m.err
+	}
+	return nil
+}
+
 func TestPersonService(t *testing.T) {
 	ctx := context.Background()
 	repo := &mockPersonRepo{}

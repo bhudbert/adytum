@@ -36,6 +36,18 @@ func (m *mockPersonRepo) Update(ctx context.Context, p domain.Person) (domain.Pe
 func (m *mockPersonRepo) Delete(ctx context.Context, id int64) error {
 	return nil
 }
+func (m *mockPersonRepo) GetAffiliationsByPerson(ctx context.Context, personID int64) ([]domain.PersonAffiliation, error) {
+	return nil, nil
+}
+func (m *mockPersonRepo) GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]domain.OrganizationMember, error) {
+	return nil, nil
+}
+func (m *mockPersonRepo) AddAffiliation(ctx context.Context, aff domain.PersonAffiliation) error {
+	return nil
+}
+func (m *mockPersonRepo) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {
+	return nil
+}
 
 type mockOrgRepo struct {
 	orgs []domain.Organization

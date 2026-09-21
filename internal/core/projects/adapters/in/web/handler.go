@@ -21,6 +21,7 @@ type pageData struct {
 	Page               string
 	Tasks              []projectsdomain.Task
 	Projects           []projectsdomain.Project
+	SelectedProjectID  int64
 	MetadataTypes      []classificationdomain.MetadataType
 	MetadataCategories []classificationdomain.MetadataCategory
 	Project            projectsdomain.Project
@@ -56,14 +57,47 @@ func NewHandler(
 }
 
 func (h *Handler) TasksPage(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.tasks.List(r.Context())
+	projectIDStr := strings.TrimSpace(r.URL.Query().Get("project_id"))
+	var projectID int64
+	if projectIDStr != "" && projectIDStr != "0" {
+		projectID, _ = strconv.ParseInt(projectIDStr, 10, 64)
+	}
+
+	var tasks []projectsdomain.Task
+	var err error
+	if projectID > 0 {
+		tasks, err = h.tasks.ListByProject(r.Context(), projectID)
+	} else {
+		tasks, err = h.tasks.List(r.Context())
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "tasksPage: list tasks", "error", err)
 		http.Error(w, "unable to load tasks", http.StatusInternalServerError)
 		return
 	}
 
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "tasks", Tasks: tasks}); err != nil {
+	projects, err := h.projects.List(r.Context())
+	if err != nil {
+		slog.WarnContext(r.Context(), "tasksPage: list projects", "error", err)
+	}
+
+	data := pageData{
+		Title:             "Adytum",
+		Page:              "tasks",
+		Tasks:             tasks,
+		Projects:          projects,
+		SelectedProjectID: projectID,
+	}
+
+	if isHTMXRequest(r) {
+		if err := h.renderer.Render(w, "task-list", data); err != nil {
+			slog.ErrorContext(r.Context(), "tasksPage: render partial", "error", err)
+			http.Error(w, "unable to render task list", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
 		slog.ErrorContext(r.Context(), "tasksPage: render", "error", err)
 		http.Error(w, "unable to render tasks page", http.StatusInternalServerError)
 	}
@@ -450,15 +484,32 @@ func (h *Handler) ProjectTasksPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) renderTaskList(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.tasks.List(r.Context())
+	projectIDStr := strings.TrimSpace(r.URL.Query().Get("project_id"))
+	if projectIDStr == "" {
+		projectIDStr = strings.TrimSpace(r.FormValue("project_id"))
+	}
+	var projectID int64
+	if projectIDStr != "" && projectIDStr != "0" {
+		projectID, _ = strconv.ParseInt(projectIDStr, 10, 64)
+	}
+
+	var tasks []projectsdomain.Task
+	var err error
+	if projectID > 0 {
+		tasks, err = h.tasks.ListByProject(r.Context(), projectID)
+	} else {
+		tasks, err = h.tasks.List(r.Context())
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "renderTaskList: list tasks", "error", err)
 		http.Error(w, "unable to load tasks", http.StatusInternalServerError)
 		return
 	}
 
+	projects, _ := h.projects.List(r.Context())
+
 	if isHTMXRequest(r) {
-		if err := h.renderer.Render(w, "task-list", pageData{Title: "Adytum", Page: "tasks", Tasks: tasks}); err != nil {
+		if err := h.renderer.Render(w, "task-list", pageData{Title: "Adytum", Page: "tasks", Tasks: tasks, Projects: projects, SelectedProjectID: projectID}); err != nil {
 			slog.ErrorContext(r.Context(), "renderTaskList: render", "error", err)
 			http.Error(w, "unable to render task list", http.StatusInternalServerError)
 		}

@@ -47,8 +47,8 @@ func TestOrganizationValidate(t *testing.T) {
 				if o.ParentID == nil || *o.ParentID != parentID {
 					t.Errorf("expected parent %s, got %v", parentID, o.ParentID)
 				}
-				if o.DisplayType() != "Équipe / Pôle" {
-					t.Errorf("expected label Équipe / Pôle, got %s", o.DisplayType())
+				if o.DisplayType() != "Équipe" {
+					t.Errorf("expected label Équipe, got %s", o.DisplayType())
 				}
 			},
 		},
@@ -120,10 +120,13 @@ func TestOrganizationValidate(t *testing.T) {
 
 func TestOrganizationTypeLabelsAndBadges(t *testing.T) {
 	types := []domain.OrganizationType{
+		domain.OrgTypeAdministration,
 		domain.OrgTypeCompany,
+		domain.OrgTypePole,
+		domain.OrgTypeService,
+		domain.OrgTypeTeam,
 		domain.OrgTypeSubsidiary,
 		domain.OrgTypeDepartment,
-		domain.OrgTypeTeam,
 		domain.OrgTypeOther,
 	}
 
@@ -137,6 +140,74 @@ func TestOrganizationTypeLabelsAndBadges(t *testing.T) {
 		if oType.BadgeClass() == "" {
 			t.Errorf("type %s should have badge class", oType)
 		}
+	}
+}
+
+func TestOrganizationHierarchy(t *testing.T) {
+	hierarchical := domain.HierarchicalTypes()
+	expected := []domain.OrganizationType{
+		domain.OrgTypeAdministration,
+		domain.OrgTypeCompany,
+		domain.OrgTypePole,
+		domain.OrgTypeService,
+		domain.OrgTypeTeam,
+	}
+	if len(hierarchical) != len(expected) {
+		t.Fatalf("expected %d hierarchical types, got %d", len(expected), len(hierarchical))
+	}
+	for i, exp := range expected {
+		if hierarchical[i] != exp {
+			t.Errorf("expected type at index %d to be %s, got %s", i, exp, hierarchical[i])
+		}
+	}
+
+	// Niveaux hiérarchiques : Administration et Entreprise au même niveau 1
+	if domain.OrgTypeAdministration.HierarchyLevel() != 1 {
+		t.Errorf("expected Administration level 1, got %d", domain.OrgTypeAdministration.HierarchyLevel())
+	}
+	if domain.OrgTypeCompany.HierarchyLevel() != 1 {
+		t.Errorf("expected Company level 1, got %d", domain.OrgTypeCompany.HierarchyLevel())
+	}
+	if domain.OrgTypePole.HierarchyLevel() != 2 {
+		t.Errorf("expected Pole level 2, got %d", domain.OrgTypePole.HierarchyLevel())
+	}
+	if domain.OrgTypeService.HierarchyLevel() != 3 {
+		t.Errorf("expected Service level 3, got %d", domain.OrgTypeService.HierarchyLevel())
+	}
+	if domain.OrgTypeTeam.HierarchyLevel() != 4 {
+		t.Errorf("expected Team level 4, got %d", domain.OrgTypeTeam.HierarchyLevel())
+	}
+
+	// Libellés attendus
+	if domain.OrgTypeAdministration.DisplayLabel() != "Administration" {
+		t.Errorf("expected 'Administration', got %s", domain.OrgTypeAdministration.DisplayLabel())
+	}
+	if domain.OrgTypeCompany.DisplayLabel() != "Entreprise" {
+		t.Errorf("expected 'Entreprise', got %s", domain.OrgTypeCompany.DisplayLabel())
+	}
+	if domain.OrgTypePole.DisplayLabel() != "Pôle" {
+		t.Errorf("expected 'Pôle', got %s", domain.OrgTypePole.DisplayLabel())
+	}
+	if domain.OrgTypeService.DisplayLabel() != "Service" {
+		t.Errorf("expected 'Service', got %s", domain.OrgTypeService.DisplayLabel())
+	}
+	if domain.OrgTypeTeam.DisplayLabel() != "Équipe" {
+		t.Errorf("expected 'Équipe', got %s", domain.OrgTypeTeam.DisplayLabel())
+	}
+
+	// Validation et normalisation
+	org := domain.Organization{
+		Name: "Test Canonical",
+		Type: domain.OrganizationType("ENTREPRISE"),
+	}
+	if err := org.Validate(); err != nil {
+		t.Fatalf("validate error: %v", err)
+	}
+	if org.Type != domain.OrgTypeCompany {
+		t.Errorf("expected ENTREPRISE to normalize to COMPANY, got %s", org.Type)
+	}
+	if org.HierarchyLevel() != 1 {
+		t.Errorf("expected hierarchy level 1, got %d", org.HierarchyLevel())
 	}
 }
 
@@ -155,8 +226,8 @@ func TestOrgBreadcrumb(t *testing.T) {
 		if got := b.String(); got != "Acme Corp" {
 			t.Errorf("expected 'Acme Corp', got %q", got)
 		}
-		if b[0].DisplayType() != "Société / Entreprise" {
-			t.Errorf("expected 'Société / Entreprise', got %q", b[0].DisplayType())
+		if b[0].DisplayType() != "Entreprise" {
+			t.Errorf("expected 'Entreprise', got %q", b[0].DisplayType())
 		}
 		if b[0].BadgeClass() == "" {
 			t.Error("expected non-empty badge class")

@@ -13,11 +13,11 @@
         <div class="space-y-2">
             <label class="text-sm font-medium text-slate-700" for="type">Type d'organisation</label>
             <select id="type" name="type" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                <option value="COMPANY" {{if eq .Organization.Type "COMPANY"}}selected{{end}}>Société / Entreprise</option>
-                <option value="SUBSIDIARY" {{if eq .Organization.Type "SUBSIDIARY"}}selected{{end}}>Filiale</option>
-                <option value="DEPARTMENT" {{if eq .Organization.Type "DEPARTMENT"}}selected{{end}}>Département / Direction</option>
-                <option value="TEAM" {{if eq .Organization.Type "TEAM"}}selected{{end}}>Équipe / Pôle</option>
-                <option value="OTHER" {{if eq .Organization.Type "OTHER"}}selected{{end}}>Autre</option>
+                <option value="ADMINISTRATION" {{if eq .Organization.Type "ADMINISTRATION"}}selected{{end}}>Administration</option>
+                <option value="COMPANY" {{if or (eq .Organization.Type "COMPANY") (eq .Organization.Type "ENTREPRISE")}}selected{{end}}>Entreprise</option>
+                <option value="POLE" {{if or (eq .Organization.Type "POLE") (eq .Organization.Type "SUBSIDIARY")}}selected{{end}}>Pôle</option>
+                <option value="SERVICE" {{if or (eq .Organization.Type "SERVICE") (eq .Organization.Type "DEPARTMENT")}}selected{{end}}>Service</option>
+                <option value="TEAM" {{if or (eq .Organization.Type "TEAM") (eq .Organization.Type "EQUIPE")}}selected{{end}}>Équipe</option>
             </select>
         </div>
         <div class="space-y-2">

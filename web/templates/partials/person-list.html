@@ -5,7 +5,23 @@
             <h2 class="text-base font-semibold text-slate-900">Personnes</h2>
             <p class="mt-1 text-sm text-slate-500">Annuaire des contacts, coordonnées et rattachements organisationnels.</p>
         </div>
-        <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .Persons}} contact(s)</span>
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+                <label for="filter-person-org" class="text-xs font-medium text-slate-500 whitespace-nowrap">Organisation :</label>
+                <select id="filter-person-org" name="organization_id"
+                        hx-get="/persons"
+                        hx-target="#person-list"
+                        hx-swap="outerHTML"
+                        hx-push-url="true"
+                        class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                    <option value="">-- Toutes les organisations --</option>
+                    {{range .Organizations}}
+                    <option value="{{.ID}}" {{if eq .ID $.SelectedOrganizationID}}selected{{end}}>🏢 {{.BreadcrumbString}} ({{.DisplayKind}})</option>
+                    {{end}}
+                </select>
+            </div>
+            <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .Persons}} contact(s)</span>
+        </div>
     </div>
 
     {{if .Persons}}
@@ -16,7 +32,6 @@
                     <th class="px-5 py-3 font-medium">Contact</th>
                     <th class="px-5 py-3 font-medium">Organisation</th>
                     <th class="px-5 py-3 font-medium">Coordonnées</th>
-                    <th class="px-5 py-3 font-medium">Adresse</th>
                     <th class="px-5 py-3 text-right font-medium">Action</th>
                 </tr>
             </thead>
@@ -40,7 +55,7 @@
 <tr class="transition hover:bg-slate-50">
     <td class="px-5 py-4 align-top">
         <div class="flex flex-col gap-1">
-            <strong class="font-medium text-slate-900">{{.FirstName}} {{.LastName}}</strong>
+            <a href="/persons/{{.ID}}" class="font-semibold text-slate-900 hover:text-brand-600 hover:underline">{{.FirstName}} {{.LastName}}</a>
             {{if .NickName}}<span class="text-xs uppercase tracking-[0.12em] text-slate-500">{{.NickName}}</span>{{end}}
             <span class="text-xs text-slate-400">Né(e) le {{.BirthDate.Format "02/01/2006"}}</span>
         </div>
@@ -48,9 +63,9 @@
     <td class="px-5 py-4 align-top">
         {{if .OrganizationID}}
         <div hx-get="/identity/organizations/{{.OrganizationID}}/breadcrumb" hx-trigger="load" hx-swap="outerHTML">
-            <span class="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 border border-indigo-200/60">
+            <a href="/organizations/{{.OrganizationID}}" class="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 border border-indigo-200/60 hover:bg-indigo-100">
                 🏢 {{.OrganizationName}}
-            </span>
+            </a>
         </div>
         {{else if .OrganizationName}}
         <span class="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 border border-indigo-200/60">
@@ -67,19 +82,14 @@
             <p class="text-xs text-slate-400">Créé le {{.CreatedAt.Format "02/01/2006 15:04"}}</p>
         </div>
     </td>
-    <td class="px-5 py-4 align-top text-slate-600">
-        <div class="space-y-1">
-            <p>{{.AdressFirstLine}}</p>
-            {{if .AdressSecondLine}}<p>{{.AdressSecondLine}}</p>{{end}}
-            <p>{{.ZipCode}} {{.City}}</p>
-            <p>{{.Country}}</p>
-        </div>
-    </td>
     <td class="px-5 py-4 align-top text-right">
-        <a href="/persons/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200">
+        <a href="/persons/{{.ID}}" class="inline-flex items-center justify-center rounded-lg px-2.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-200">
+            Détails
+        </a>
+        <a href="/persons/{{.ID}}/edit" class="inline-flex items-center justify-center rounded-lg px-2.5 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200">
             Modifier
         </a>
-        <button class="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/persons/{{.ID}}" hx-target="#person-list" hx-swap="outerHTML" hx-confirm="Supprimer cette personne ?">
+        <button class="inline-flex items-center justify-center rounded-lg px-2.5 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200" hx-delete="/persons/{{.ID}}" hx-target="#person-list" hx-swap="outerHTML" hx-confirm="Supprimer cette personne ?">
             Supprimer
         </button>
     </td>

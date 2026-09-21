@@ -107,6 +107,10 @@
     </div>
     {{template "person-edit-form" .}}
 </section>
+{{else if eq .Page "person-detail"}}
+<section class="space-y-4">
+    {{template "person-detail" .}}
+</section>
 {{else if eq .Page "organizations"}}
 <section class="space-y-4">
     <div class="flex items-center justify-between gap-3">
@@ -132,6 +136,10 @@
         <h2 class="text-lg font-semibold text-slate-900">Modifier l'organisation</h2>
     </div>
     {{template "organization-edit-form" .}}
+</section>
+{{else if eq .Page "organization-detail"}}
+<section class="space-y-4">
+    {{template "organization-detail" .}}
 </section>
 {{else if eq .Page "projects"}}
 <section class="space-y-4">

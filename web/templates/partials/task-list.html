@@ -5,7 +5,23 @@
             <h2 class="text-base font-semibold text-slate-900">Tâches récentes</h2>
             <p class="mt-1 text-sm text-slate-500">Suivez et administrez les actions enregistrées.</p>
         </div>
-        <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .Tasks}} élément(s)</span>
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+                <label for="filter-task-project" class="text-xs font-medium text-slate-500 whitespace-nowrap">Projet :</label>
+                <select id="filter-task-project" name="project_id"
+                        hx-get="/tasks"
+                        hx-target="#task-list"
+                        hx-swap="outerHTML"
+                        hx-push-url="true"
+                        class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                    <option value="">-- Tous les projets --</option>
+                    {{range .Projects}}
+                    <option value="{{.ID}}" {{if eq .ID $.SelectedProjectID}}selected{{end}}>📁 {{.Name}}</option>
+                    {{end}}
+                </select>
+            </div>
+            <span class="inline-flex w-fit rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">{{len .Tasks}} élément(s)</span>
+        </div>
     </div>
 
     {{if .Tasks}}

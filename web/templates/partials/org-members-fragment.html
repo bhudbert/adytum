@@ -1,0 +1,129 @@
+{{define "org-members-fragment"}}
+<div id="org-members-container" class="space-y-4">
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+        <div class="flex flex-col gap-3 border-b border-slate-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h3 class="text-base font-semibold text-slate-900">Membres & Collaborateurs</h3>
+                <p class="text-xs text-slate-500">Personnes rattachées à cette structure organisationnelle.</p>
+            </div>
+
+            <!-- Filtre Actuels / Historique complet -->
+            <div class="flex items-center gap-3">
+                <div class="inline-flex rounded-xl bg-slate-100 p-1">
+                    <button type="button"
+                            hx-get="/organizations/{{.Organization.ID}}/members?history=false"
+                            hx-target="#org-members-container"
+                            hx-swap="outerHTML"
+                            class="rounded-lg px-3 py-1 text-xs font-semibold transition {{if not .ShowAllHistory}}bg-white text-slate-900 shadow-xs{{else}}text-slate-500 hover:text-slate-900{{end}}">
+                        Membres actuels
+                    </button>
+                    <button type="button"
+                            hx-get="/organizations/{{.Organization.ID}}/members?history=true"
+                            hx-target="#org-members-container"
+                            hx-swap="outerHTML"
+                            class="rounded-lg px-3 py-1 text-xs font-semibold transition {{if .ShowAllHistory}}bg-white text-slate-900 shadow-xs{{else}}text-slate-500 hover:text-slate-900{{end}}">
+                        Historique complet
+                    </button>
+                </div>
+                <span class="inline-flex rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
+                    {{len .Members}}
+                </span>
+            </div>
+        </div>
+
+        {{if .Members}}
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <thead class="bg-slate-50 text-xs uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-6 py-3 font-medium">Contact</th>
+                        <th class="px-6 py-3 font-medium">Structure / Équipe</th>
+                        <th class="px-6 py-3 font-medium">Rôle / Fonction</th>
+                        <th class="px-6 py-3 font-medium">Période</th>
+                        <th class="px-6 py-3 font-medium">Statut</th>
+                        <th class="px-6 py-3 font-medium">Notes</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                    {{range .Members}}
+                    <tr class="transition hover:bg-slate-50">
+                        <td class="px-6 py-4 align-top">
+                            <div class="flex flex-col gap-0.5">
+                                <a href="/persons/{{.PersonID}}" class="font-semibold text-slate-900 hover:text-brand-600 hover:underline">
+                                    {{.FirstName}} {{.LastName}}
+                                </a>
+                                {{if .Email}}<span class="text-xs text-slate-500">{{.Email}}</span>{{end}}
+                                {{if .Tel}}<span class="text-xs text-slate-400">{{.Tel}}</span>{{end}}
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 align-top">
+                            {{if .OrganizationName}}
+                                {{if eq .OrganizationID $.Organization.ID}}
+                                <span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                                    🏢 {{.OrganizationName}}
+                                </span>
+                                {{else}}
+                                <a href="/organizations/{{.OrganizationID}}" class="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200/60 hover:bg-indigo-100 transition">
+                                    🏢 {{.OrganizationName}}
+                                    <span class="rounded bg-indigo-200/60 px-1 py-0.2 text-[9px] font-medium text-indigo-800 uppercase tracking-wider">Sous-org</span>
+                                </a>
+                                {{end}}
+                            {{else}}
+                            <span class="text-xs text-slate-400 italic">Directe</span>
+                            {{end}}
+                        </td>
+                        <td class="px-6 py-4 align-top">
+                            {{if .RoleOrTitle}}
+                            <span class="inline-flex items-center rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 border border-indigo-200/60">
+                                {{.RoleOrTitle}}
+                            </span>
+                            {{else}}
+                            <span class="text-xs text-slate-400 italic">Non précisé</span>
+                            {{end}}
+                        </td>
+                        <td class="px-6 py-4 align-top text-xs text-slate-600">
+                            {{if .StartDate}}{{.StartDate.Format "02/01/2006"}}{{else}}Début non précisé{{end}} &rarr;
+                            {{if .IsCurrent}}
+                            <span class="font-medium text-emerald-700">Présent</span>
+                            {{else if .EndDate}}
+                            {{.EndDate.Format "02/01/2006"}}
+                            {{else}}
+                            Fin non précisée
+                            {{end}}
+                        </td>
+                        <td class="px-6 py-4 align-top">
+                            {{if .IsCurrent}}
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200/60">
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                En poste
+                            </span>
+                            {{else}}
+                            <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                                Passé
+                            </span>
+                            {{end}}
+                        </td>
+                        <td class="px-6 py-4 align-top text-xs text-slate-500 max-w-xs truncate">
+                            {{if .ContextNotes}}
+                            <span>{{.ContextNotes}}</span>
+                            {{else}}
+                            <span class="text-slate-400 italic">-</span>
+                            {{end}}
+                        </td>
+                    </tr>
+                    {{end}}
+                </tbody>
+            </table>
+        </div>
+        {{else}}
+        <div class="p-8 text-center">
+            <svg class="mx-auto h-8 w-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+            <p class="mt-2 text-sm font-medium text-slate-700">Aucun membre trouvé</p>
+            <p class="text-xs text-slate-500">{{if not .ShowAllHistory}}Aucun membre n'est actuellement actif dans cette structure. Essayez l'historique complet ou associez une personne ci-dessous.{{else}}Aucun membre n'a encore été associé à cette organisation.{{end}}</p>
+        </div>
+        {{end}}
+    </div>
+</div>
+{{end}}

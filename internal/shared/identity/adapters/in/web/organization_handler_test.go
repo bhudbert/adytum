@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	contactsdomain "adytum/internal/shared/contacts/domain"
 	identityweb "adytum/internal/shared/identity/adapters/in/web"
 	"adytum/internal/shared/identity/application"
 	"adytum/internal/shared/identity/domain"
@@ -119,7 +120,7 @@ func setupTestHandler(t *testing.T) (*identityweb.OrganizationHandler, *memOrgRe
 
 	repo := newMemOrgRepo()
 	service := application.NewOrganizationService(repo)
-	handler := identityweb.NewOrganizationHandler(service, renderer)
+	handler := identityweb.NewOrganizationHandler(service, renderer, nil)
 
 	return handler, repo
 }
@@ -381,6 +382,153 @@ func TestOrganizationBreadcrumb(t *testing.T) {
 
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("expected 404 for json not found, got %d", rec.Code)
+		}
+	})
+}
+
+type mockPersonMemberService struct {
+	members []contactsdomain.OrganizationMember
+	persons []contactsdomain.Person
+}
+
+func (m *mockPersonMemberService) GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]contactsdomain.OrganizationMember, error) {
+	var res []contactsdomain.OrganizationMember
+	for _, mbr := range m.members {
+		if currentOnly && !mbr.IsCurrent {
+			continue
+		}
+		res = append(res, mbr)
+	}
+	return res, nil
+}
+
+func (m *mockPersonMemberService) AddAffiliation(ctx context.Context, aff contactsdomain.PersonAffiliation, endPrevious bool) error {
+	m.members = append(m.members, contactsdomain.OrganizationMember{
+		AffiliationID: aff.ID,
+		PersonID:      aff.PersonID,
+		FirstName:     "Bob",
+		LastName:      "Dylan",
+		RoleOrTitle:   aff.RoleOrTitle,
+		IsCurrent:     aff.IsCurrent,
+	})
+	return nil
+}
+
+func (m *mockPersonMemberService) List(ctx context.Context) ([]contactsdomain.Person, error) {
+	return m.persons, nil
+}
+
+func TestOrganizationHandler_DetailAndMembers(t *testing.T) {
+	renderer, err := view.NewRenderer()
+	if err != nil {
+		t.Fatalf("failed to create renderer: %v", err)
+	}
+
+	repo := newMemOrgRepo()
+	service := application.NewOrganizationService(repo)
+	pMemberSvc := &mockPersonMemberService{
+		members: []contactsdomain.OrganizationMember{
+			{
+				AffiliationID: "aff-1",
+				PersonID:      1,
+				FirstName:     "Alice",
+				LastName:      "Wonderland",
+				RoleOrTitle:   "CTO",
+				IsCurrent:     true,
+			},
+			{
+				AffiliationID: "aff-2",
+				PersonID:      2,
+				FirstName:     "Charles",
+				LastName:      "Darwin",
+				RoleOrTitle:   "Biologist",
+				IsCurrent:     false,
+			},
+		},
+		persons: []contactsdomain.Person{
+			{ID: 1, FirstName: "Alice", LastName: "Wonderland"},
+			{ID: 2, FirstName: "Charles", LastName: "Darwin"},
+		},
+	}
+	handler := identityweb.NewOrganizationHandler(service, renderer, pMemberSvc)
+	ctx := context.Background()
+
+	org, _ := repo.Create(ctx, domain.Organization{
+		ID:   "org-1",
+		Name: "Global Tech Inc",
+		Type: domain.OrgTypeCompany,
+	})
+
+	t.Run("OrganizationDetailPage_HTML", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/organizations/org-1", nil)
+		req.SetPathValue("id", org.ID)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationDetailPage(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Global Tech Inc") {
+			t.Errorf("expected org name in body, got: %s", body)
+		}
+	})
+
+	t.Run("OrganizationMembersFragment_CurrentOnly", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/organizations/org-1/members?history=false", nil)
+		req.Header.Set("HX-Request", "true")
+		req.SetPathValue("id", org.ID)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationMembersFragment(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Alice Wonderland") {
+			t.Errorf("expected current member Alice Wonderland in body, got: %s", body)
+		}
+		if strings.Contains(body, "Charles Darwin") {
+			t.Errorf("expected past member Charles Darwin to NOT be in current-only body, got: %s", body)
+		}
+	})
+
+	t.Run("OrganizationMembersFragment_AllHistory", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/organizations/org-1/members?history=true", nil)
+		req.Header.Set("HX-Request", "true")
+		req.SetPathValue("id", org.ID)
+		rec := httptest.NewRecorder()
+
+		handler.OrganizationMembersFragment(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Alice Wonderland") || !strings.Contains(body, "Charles Darwin") {
+			t.Errorf("expected both Alice and Charles in history body, got: %s", body)
+		}
+	})
+
+	t.Run("AddOrganizationMember_HTMX", func(t *testing.T) {
+		form := url.Values{}
+		form.Set("person_id", "1")
+		form.Set("role_or_title", "VP Engineering")
+		form.Set("is_current", "true")
+		form.Set("end_previous", "true")
+
+		req := httptest.NewRequest(http.MethodPost, "/organizations/org-1/members", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("HX-Request", "true")
+		req.SetPathValue("id", org.ID)
+		rec := httptest.NewRecorder()
+
+		handler.AddOrganizationMember(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for HTMX member add, got %d: %s", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "Bob Dylan") {
+			t.Errorf("expected new member Bob Dylan in body, got: %s", body)
 		}
 	})
 }
