@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 | **019** | `019_classification_hierarchy.sql` | Hiérarchie infinie Classification | `parent_id` dans `metadata_types` et `metadata_categories` (`ON DELETE CASCADE`), index associés |
 | **020** | `020_person_organizations_history.sql` | Association temporelle & Historique d'Affiliations | `person_organizations` (`id TEXT PRIMARY KEY`, `person_id`, `organization_id`, `role_or_title`, `context_notes`, `start_date`, `end_date`, `is_current`, `deleted_at`) |
 | **021** | `021_organization_types.sql` | Typage Hiérarchique des Organisations | Alignement des types : `ADMINISTRATION`, `COMPANY` (Entreprise), `POLE` (Pôle), `SERVICE` (Service), `TEAM` (Équipe) |
+| **022** | `022_harmonize_category_field_definitions.sql` | Harmonisation des gabarits de champs | Alignement dual Postgres/SQLite des colonnes `data_type`, `required`, `enum_options`, `key` dans `category_field_definitions` |
 
 ---
 

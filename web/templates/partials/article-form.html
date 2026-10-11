@@ -1,0 +1,246 @@
+{{define "article-form"}}
+<div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-4 mb-6">
+        <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Connaissances</span>
+            <h2 class="text-lg font-bold text-slate-900 leading-tight">Modifier l'article / cours</h2>
+        </div>
+        <a href="/knowledge/books/{{.BookID}}/read/{{.Entry.ID}}" 
+           hx-get="/knowledge/books/{{.BookID}}/read/{{.Entry.ID}}"
+           hx-target="#main-content"
+           hx-push-url="true"
+           class="text-xs font-semibold text-slate-500 hover:text-slate-800 transition">
+            Annuler
+        </a>
+    </div>
+
+    <form id="knowledge-article-form"
+          action="/knowledge/pages/{{.Entry.ID}}/update" 
+          method="POST" 
+          hx-post="/knowledge/pages/{{.Entry.ID}}/update"
+          hx-target="#main-content"
+          hx-push-url="true"
+          class="space-y-4">
+        <input type="hidden" name="book_id" value="{{.BookID}}">
+
+        <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Titre de l'article</label>
+            <input type="text" name="title" value="{{.Entry.Title}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none shadow-2xs" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Type de document</label>
+                <select name="type_id" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none shadow-2xs">
+                    <option value="0">-- Aucun type particulier --</option>
+                    {{range .Types}}
+                    <option value="{{.ID}}" {{if eq .ID $.SelectedTypeID}}selected{{end}}>
+                        {{.Name}}
+                    </option>
+                    {{end}}
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Statut de maturité</label>
+                <select name="status" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none shadow-2xs">
+                    <option value="DRAFT" {{if eq .Entry.Status "DRAFT"}}selected{{end}}>📝 Brouillon (DRAFT)</option>
+                    <option value="REVIEW" {{if eq .Entry.Status "REVIEW"}}selected{{end}}>🔍 En relecture (REVIEW)</option>
+                    <option value="COMPLETED" {{if eq .Entry.Status "COMPLETED"}}selected{{end}}>✅ Finalisé / Validé (COMPLETED)</option>
+                </select>
+            </div>
+        </div>
+
+        <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Tags transversaux</label>
+            {{if .AllTags}}
+            <div class="flex flex-wrap gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 max-h-36 overflow-y-auto">
+                {{range .AllTags}}
+                <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer transition select-none {{if index $.HasTag .ID}}bg-indigo-50 border-indigo-300 text-indigo-700 font-semibold{{else}}bg-white border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-100/50{{end}}">
+                    <input type="checkbox" name="tag_ids[]" value="{{.ID}}" {{if index $.HasTag .ID}}checked{{end}} class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5">
+                    <span>{{.Name}}</span>
+                </label>
+                {{end}}
+            </div>
+            {{else}}
+            <p class="text-xs text-slate-400 italic">Aucun tag transversal disponible dans la classification.</p>
+            {{end}}
+        </div>
+
+        <!-- ZONE ÉDITEUR WYSIWYG RICHE COMPATIBLE HTMX & GFM MARKDOWN -->
+        <div class="space-y-1.5 pt-2">
+            <div class="flex items-center justify-between">
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">Contenu de l'article</label>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="btn-toggle-raw text-[11px] font-medium text-slate-500 hover:text-indigo-600 transition cursor-pointer">
+                        Bascule Source Markdown
+                    </button>
+                    <span class="text-[10px] text-slate-400 font-mono">WYSIWYG ↔ Markdown</span>
+                </div>
+            </div>
+
+            <!-- Conteneur piloté par data-wysiwyg-editor -->
+            <div data-wysiwyg-editor class="rounded-xl border border-slate-300 bg-white shadow-2xs focus-within:border-indigo-500 transition overflow-hidden">
+                <!-- Barre d'outils Tailwind moderne -->
+                <div class="tiptap-toolbar flex flex-col bg-slate-50 border-b border-slate-200 text-slate-700">
+                    <!-- Ligne 1 : Outils généraux de texte, style et code -->
+                    <div class="flex flex-wrap items-center gap-1.5 p-2">
+                        <!-- Formatage de base -->
+                        <button type="button" data-action="bold" class="rounded p-1.5 text-xs font-bold hover:bg-slate-200 transition cursor-pointer" title="Gras (Ctrl+B)">B</button>
+                        <button type="button" data-action="italic" class="rounded p-1.5 text-xs italic hover:bg-slate-200 transition cursor-pointer" title="Italique (Ctrl+I)">I</button>
+                        <button type="button" data-action="strike" class="rounded p-1.5 text-xs line-through hover:bg-slate-200 transition cursor-pointer" title="Barré">S</button>
+                        
+                        <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
+
+                        <!-- Niveaux de titres -->
+                        <button type="button" data-action="h1" class="rounded px-2 py-1 text-xs font-bold hover:bg-slate-200 transition cursor-pointer" title="Titre 1">H1</button>
+                        <button type="button" data-action="h2" class="rounded px-2 py-1 text-xs font-bold hover:bg-slate-200 transition cursor-pointer" title="Titre 2">H2</button>
+                        <button type="button" data-action="h3" class="rounded px-2 py-1 text-xs font-bold hover:bg-slate-200 transition cursor-pointer" title="Titre 3">H3</button>
+
+                        <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
+
+                        <!-- Palette de couleurs de texte (TextStyle & Color) -->
+                        <div class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-0.5 shadow-2xs">
+                            <span class="tiptap-color-indicator h-3 w-3 rounded-full border border-slate-300 bg-slate-900 shrink-0" title="Couleur actuelle"></span>
+                            <div class="flex items-center gap-0.5">
+                                <button type="button" data-color="#0f172a" class="h-4 w-4 rounded-full bg-slate-900 hover:scale-110 transition cursor-pointer" title="Noir / Texte"></button>
+                                <button type="button" data-color="#2563eb" class="h-4 w-4 rounded-full bg-blue-600 hover:scale-110 transition cursor-pointer" title="Bleu"></button>
+                                <button type="button" data-color="#4f46e5" class="h-4 w-4 rounded-full bg-indigo-600 hover:scale-110 transition cursor-pointer" title="Indigo"></button>
+                                <button type="button" data-color="#059669" class="h-4 w-4 rounded-full bg-emerald-600 hover:scale-110 transition cursor-pointer" title="Émeraude"></button>
+                                <button type="button" data-color="#d97706" class="h-4 w-4 rounded-full bg-amber-600 hover:scale-110 transition cursor-pointer" title="Ambre"></button>
+                                <button type="button" data-color="#dc2626" class="h-4 w-4 rounded-full bg-rose-600 hover:scale-110 transition cursor-pointer" title="Rouge"></button>
+                                <button type="button" data-color="#7c3aed" class="h-4 w-4 rounded-full bg-purple-600 hover:scale-110 transition cursor-pointer" title="Violet"></button>
+                            </div>
+                            <input type="color" class="tiptap-color-picker h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0" title="Couleur personnalisée" />
+                            <button type="button" data-color="reset" class="rounded px-1 text-[10px] text-slate-400 hover:text-slate-700 transition" title="Effacer la couleur">✕</button>
+                        </div>
+
+                        <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
+
+                        <!-- Listes et citations -->
+                        <button type="button" data-action="bulletList" class="rounded p-1.5 text-xs hover:bg-slate-200 transition cursor-pointer" title="Liste à puces">• Liste</button>
+                        <button type="button" data-action="orderedList" class="rounded p-1.5 text-xs hover:bg-slate-200 transition cursor-pointer" title="Liste numérotée">1. Liste</button>
+                        <button type="button" data-action="blockquote" class="rounded p-1.5 text-xs hover:bg-slate-200 transition cursor-pointer" title="Citation">” Citation</button>
+
+                        <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
+
+                        <!-- Bloc de code avec sélection de langage (CodeBlockLowlight) -->
+                        <div class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
+                            <button type="button" data-action="codeBlock" class="rounded p-1 text-xs font-mono font-semibold hover:bg-slate-100 transition cursor-pointer" title="Insérer / Basculer bloc de code">&lt;/&gt;</button>
+                            <select class="tiptap-code-lang rounded border-0 bg-transparent px-1.5 py-0.5 text-[11px] font-medium text-slate-700 outline-none cursor-pointer">
+                                <option value="plaintext">Texte brut</option>
+                                <option value="go">Go</option>
+                                <option value="python">Python</option>
+                                <option value="javascript">JavaScript</option>
+                                <option value="typescript">TypeScript</option>
+                                <option value="sql">SQL</option>
+                                <option value="html">HTML / XML</option>
+                                <option value="css">CSS</option>
+                                <option value="bash">Bash / Shell</option>
+                                <option value="json">JSON</option>
+                                <option value="yaml">YAML</option>
+                                <option value="rust">Rust</option>
+                            </select>
+                        </div>
+
+                        <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
+
+                        <!-- Bouton Insertion Tableau -->
+                        <button type="button" data-table-action="insertTable" class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 transition shadow-2xs cursor-pointer" title="Insérer un tableau (3x3)">
+                            <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18M10 3v18M14 3v18M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/>
+                            </svg>
+                            <span>+ Tableau</span>
+                        </button>
+
+                        <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
+
+                        <!-- Historique -->
+                        <button type="button" data-action="undo" class="rounded p-1.5 text-xs hover:bg-slate-200 transition cursor-pointer" title="Annuler">↩</button>
+                        <button type="button" data-action="redo" class="rounded p-1.5 text-xs hover:bg-slate-200 transition cursor-pointer" title="Rétablir">↪</button>
+                    </div>
+
+                    <!-- Ligne 2 : Panneau contextuel de gestion des tableaux (Lignes, Colonnes, Cellules, Couleurs, Calculs) -->
+                    <div class="tiptap-table-tools opacity-40 pointer-events-none flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 bg-slate-100/70 px-2 py-1.5 text-xs transition-opacity">
+                        <span class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">Tableau :</span>
+
+                        <!-- Gestion des lignes -->
+                        <div class="inline-flex items-center rounded border border-slate-200 bg-white p-0.5 shadow-2xs">
+                            <button type="button" data-table-action="addRowBefore" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Ajouter une ligne au-dessus">+Ligne ↑</button>
+                            <button type="button" data-table-action="addRowAfter" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Ajouter une ligne en-dessous">+Ligne ↓</button>
+                            <button type="button" data-table-action="deleteRow" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-rose-50 text-rose-600 transition cursor-pointer" title="Supprimer la ligne">-Ligne</button>
+                        </div>
+
+                        <!-- Gestion des colonnes -->
+                        <div class="inline-flex items-center rounded border border-slate-200 bg-white p-0.5 shadow-2xs">
+                            <button type="button" data-table-action="addColumnBefore" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Ajouter une colonne à gauche">+Col ←</button>
+                            <button type="button" data-table-action="addColumnAfter" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Ajouter une colonne à droite">+Col →</button>
+                            <button type="button" data-table-action="deleteColumn" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-rose-50 text-rose-600 transition cursor-pointer" title="Supprimer la colonne">-Col</button>
+                        </div>
+
+                        <!-- Fusion & En-tête -->
+                        <div class="inline-flex items-center rounded border border-slate-200 bg-white p-0.5 shadow-2xs">
+                            <button type="button" data-table-action="mergeCells" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Fusionner les cellules sélectionnées">Fusionner</button>
+                            <button type="button" data-table-action="splitCell" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Scinder la cellule">Scinder</button>
+                            <button type="button" data-table-action="toggleHeaderCell" class="rounded px-1.5 py-0.5 text-[11px] hover:bg-slate-100 text-slate-700 transition cursor-pointer" title="Basculer cellule d'en-tête">En-tête</button>
+                        </div>
+
+                        <!-- Fond de cellule (Cell Background Color) -->
+                        <div class="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 shadow-2xs">
+                            <span class="text-[10px] text-slate-500 font-medium">Fond :</span>
+                            <div class="flex items-center gap-0.5">
+                                <button type="button" data-cell-bg="#f8fafc" class="h-3.5 w-3.5 rounded border border-slate-300 bg-slate-50 hover:scale-110 transition cursor-pointer" title="Gris clair"></button>
+                                <button type="button" data-cell-bg="#dbeafe" class="h-3.5 w-3.5 rounded border border-blue-200 bg-blue-100 hover:scale-110 transition cursor-pointer" title="Bleu clair"></button>
+                                <button type="button" data-cell-bg="#d1fae5" class="h-3.5 w-3.5 rounded border border-emerald-200 bg-emerald-100 hover:scale-110 transition cursor-pointer" title="Émeraude clair"></button>
+                                <button type="button" data-cell-bg="#fef3c7" class="h-3.5 w-3.5 rounded border border-amber-200 bg-amber-100 hover:scale-110 transition cursor-pointer" title="Ambre clair"></button>
+                                <button type="button" data-cell-bg="#ffe4e6" class="h-3.5 w-3.5 rounded border border-rose-200 bg-rose-100 hover:scale-110 transition cursor-pointer" title="Rose clair"></button>
+                                <button type="button" data-cell-bg="#ede9fe" class="h-3.5 w-3.5 rounded border border-purple-200 bg-purple-100 hover:scale-110 transition cursor-pointer" title="Violet clair"></button>
+                                <button type="button" data-cell-bg="#0f172a" class="h-3.5 w-3.5 rounded border border-slate-900 bg-slate-900 hover:scale-110 transition cursor-pointer" title="En-tête foncé"></button>
+                            </div>
+                            <input type="color" class="tiptap-cell-color-picker h-3.5 w-3.5 cursor-pointer rounded border-0 bg-transparent p-0" title="Couleur de fond personnalisée" />
+                            <button type="button" data-cell-bg="reset" class="rounded px-1 text-[10px] text-slate-400 hover:text-slate-700 transition cursor-pointer" title="Réinitialiser le fond">✕</button>
+                        </div>
+
+                        <!-- Formules de calcul simples -->
+                        <div class="inline-flex items-center rounded border border-slate-200 bg-white p-0.5 shadow-2xs">
+                            <button type="button" data-table-calc="sum" class="rounded px-1.5 py-0.5 text-[11px] font-mono hover:bg-indigo-50 text-indigo-700 transition cursor-pointer" title="Calculer la somme de la colonne au-dessus">Σ Somme</button>
+                            <button type="button" data-table-calc="avg" class="rounded px-1.5 py-0.5 text-[11px] font-mono hover:bg-indigo-50 text-indigo-700 transition cursor-pointer" title="Calculer la moyenne de la colonne au-dessus">x̄ Moyenne</button>
+                        </div>
+
+                        <!-- Supprimer tout le tableau -->
+                        <button type="button" data-table-action="deleteTable" class="ml-auto rounded px-2 py-0.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition cursor-pointer" title="Supprimer le tableau entier">Suppr. Tableau</button>
+                    </div>
+                </div>
+
+                <!-- Surface éditable visuelle (Prose Tailwind) -->
+                <div class="tiptap-editor-surface prose max-w-none p-4 min-h-[320px] outline-none text-slate-800 text-sm"></div>
+
+                <!-- Textarea synchronisé (source Markdown pour envoi HTMX/Go) -->
+                <textarea id="content_markdown" 
+                          name="content_markdown" 
+                          rows="16" 
+                          class="hidden w-full font-mono text-xs p-4 bg-slate-900 text-slate-100 border-t border-slate-200 outline-none leading-relaxed">{{.Entry.ContentMarkdown}}</textarea>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-2">
+            <a href="/knowledge/books/{{.BookID}}/read/{{.Entry.ID}}" 
+               hx-get="/knowledge/books/{{.BookID}}/read/{{.Entry.ID}}"
+               hx-target="#main-content"
+               hx-push-url="true"
+               class="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">
+                Annuler
+            </a>
+            <button type="submit" class="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 transition cursor-pointer">
+                Enregistrer les modifications
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+    if (typeof autoInitWysiwygEditors === 'function') {
+        autoInitWysiwygEditors(document.getElementById('knowledge-article-form'));
+    }
+</script>
+{{end}}

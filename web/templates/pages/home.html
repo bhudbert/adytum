@@ -316,9 +316,9 @@
 <section class="space-y-4">
     {{template "knowledge-toc-manage-content" .}}
 </section>
-{{else if eq .Page "knowledge-page-edit"}}
+{{else if or (eq .Page "knowledge-page-edit") (eq .Page "article-form")}}
 <section class="space-y-4">
-    {{template "knowledge-page-edit" .}}
+    {{template "article-form" .}}
 </section>
 {{else if eq .Page "course-reader"}}
 <section class="space-y-4">

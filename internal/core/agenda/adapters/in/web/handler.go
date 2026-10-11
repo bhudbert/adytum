@@ -295,61 +295,202 @@ func (h *Handler) UpdateTimeBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var input agendadomain.TimeBlock
-	input.ID = id
+	existing, err := h.timeblocks.GetByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
+			http.NotFound(w, r)
+			return
+		}
+		slog.ErrorContext(r.Context(), "updateTimeBlock: get", "id", id, "error", err)
+		http.Error(w, "unable to load time block", http.StatusInternalServerError)
+		return
+	}
 
 	if isJSONRequest(r) {
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+		type timeBlockJSONInput struct {
+			Title       *string  `json:"title"`
+			Description *string  `json:"description"`
+			Start       *string  `json:"start"`
+			End         *string  `json:"end"`
+			StartTime   *string  `json:"start_time"`
+			EndTime     *string  `json:"end_time"`
+			AllDay      *bool    `json:"allDay"`
+			IsAllDay    *bool    `json:"is_all_day"`
+			IsCompleted *bool    `json:"is_completed"`
+			ProjectID   *int64   `json:"project_id"`
+			PersonIDs   *[]int64 `json:"person_ids"`
+		}
+
+		var payload timeBlockJSONInput
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			http.Error(w, "invalid json payload", http.StatusBadRequest)
 			return
 		}
-		input.ID = id
+
+		if payload.Title != nil {
+			existing.Title = *payload.Title
+		}
+		if payload.Description != nil {
+			existing.Description = *payload.Description
+		}
+		if payload.AllDay != nil {
+			existing.IsAllDay = *payload.AllDay
+		} else if payload.IsAllDay != nil {
+			existing.IsAllDay = *payload.IsAllDay
+		}
+		if payload.IsCompleted != nil {
+			existing.IsCompleted = *payload.IsCompleted
+		}
+		if payload.ProjectID != nil {
+			existing.ProjectID = *payload.ProjectID
+		}
+		if payload.PersonIDs != nil {
+			existing.PersonIDs = *payload.PersonIDs
+		}
+
+		startVal := ""
+		if payload.Start != nil {
+			startVal = *payload.Start
+		} else if payload.StartTime != nil {
+			startVal = *payload.StartTime
+		}
+		if startVal != "" {
+			existing.StartTime = parseDateTimeOrDate(startVal, false)
+		}
+
+		endVal := ""
+		if payload.End != nil {
+			endVal = *payload.End
+		} else if payload.EndTime != nil {
+			endVal = *payload.EndTime
+		}
+		if endVal != "" {
+			existing.EndTime = parseDateTimeOrDate(endVal, true)
+		}
+
+		if existing.EndTime.Before(existing.StartTime) || existing.EndTime.Equal(existing.StartTime) {
+			existing.EndTime = existing.StartTime.Add(1 * time.Hour)
+		}
 	} else {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "invalid form payload", http.StatusBadRequest)
 			return
 		}
-		input.Title = r.FormValue("title")
-		input.Description = r.FormValue("description")
-		input.IsAllDay = r.FormValue("is_all_day") == "true" || r.FormValue("is_all_day") == "on" || r.FormValue("is_all_day") == "1"
-		input.IsCompleted = r.FormValue("is_completed") == "true" || r.FormValue("is_completed") == "on" || r.FormValue("is_completed") == "1"
+		existing.Title = r.FormValue("title")
+		existing.Description = r.FormValue("description")
+		existing.IsAllDay = r.FormValue("is_all_day") == "true" || r.FormValue("is_all_day") == "on" || r.FormValue("is_all_day") == "1"
+		existing.IsCompleted = r.FormValue("is_completed") == "true" || r.FormValue("is_completed") == "on" || r.FormValue("is_completed") == "1"
 
-		if input.IsAllDay {
+		if existing.IsAllDay {
 			dateStr := r.FormValue("all_day_date")
 			if dateStr == "" {
 				dateStr = r.FormValue("start_time")
 			}
-			input.StartTime = parseDateTimeOrDate(dateStr, false)
-			input.EndTime = parseDateTimeOrDate(dateStr, true)
+			existing.StartTime = parseDateTimeOrDate(dateStr, false)
+			existing.EndTime = parseDateTimeOrDate(dateStr, true)
 		} else {
-			input.StartTime = parseDateTimeOrDate(r.FormValue("start_time"), false)
-			input.EndTime = parseDateTimeOrDate(r.FormValue("end_time"), true)
+			existing.StartTime = parseDateTimeOrDate(r.FormValue("start_time"), false)
+			existing.EndTime = parseDateTimeOrDate(r.FormValue("end_time"), true)
 		}
 
 		if raw := r.FormValue("project_id"); raw != "" {
 			if v, err := strconv.ParseInt(raw, 10, 64); err == nil {
-				input.ProjectID = v
+				existing.ProjectID = v
 			}
 		}
 
+		existing.PersonIDs = nil
 		for _, pidStr := range r.Form["person_ids"] {
 			if pid, err := strconv.ParseInt(pidStr, 10, 64); err == nil {
-				input.PersonIDs = append(input.PersonIDs, pid)
+				existing.PersonIDs = append(existing.PersonIDs, pid)
 			}
 		}
 	}
 
-	if err := h.timeblocks.Update(r.Context(), &input); err != nil {
+	if err := h.timeblocks.Update(r.Context(), existing); err != nil {
 		slog.ErrorContext(r.Context(), "updateTimeBlock: update", "error", err)
 		http.Error(w, "unable to update time block", http.StatusInternalServerError)
 		return
 	}
 
 	if r.Method == http.MethodPut || isJSONRequest(r) {
-		writeJSON(w, http.StatusOK, input)
+		writeJSON(w, http.StatusOK, existing)
 		return
 	}
 	http.Redirect(w, r, "/timeblocks", http.StatusSeeOther)
+}
+
+type moveTimeBlockRequest struct {
+	Start  string `json:"start"`
+	End    string `json:"end"`
+	AllDay bool   `json:"allDay"`
+}
+
+func (h *Handler) MoveTimeBlockJSON(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid identifier", http.StatusBadRequest)
+		return
+	}
+
+	var req moveTimeBlockRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid json payload", http.StatusBadRequest)
+		return
+	}
+
+	tb, err := h.timeblocks.GetByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) || strings.Contains(err.Error(), "not found") {
+			http.NotFound(w, r)
+			return
+		}
+		slog.ErrorContext(r.Context(), "MoveTimeBlockJSON: get", "id", id, "error", err)
+		http.Error(w, "unable to load time block", http.StatusInternalServerError)
+		return
+	}
+
+	tb.IsAllDay = req.AllDay
+	if tb.IsAllDay {
+		startDate := parseDateTimeOrDate(req.Start, false)
+		tb.StartTime = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 0, 0, 0, 0, time.UTC)
+		if req.End != "" && req.End != req.Start {
+			endDate := parseDateTimeOrDate(req.End, false)
+			if endDate.After(startDate) {
+				endInclusive := endDate.AddDate(0, 0, -1)
+				if endInclusive.Before(startDate) {
+					endInclusive = startDate
+				}
+				tb.EndTime = time.Date(endInclusive.Year(), endInclusive.Month(), endInclusive.Day(), 23, 59, 59, 0, time.UTC)
+			} else {
+				tb.EndTime = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 23, 59, 59, 0, time.UTC)
+			}
+		} else {
+			tb.EndTime = time.Date(startDate.Year(), startDate.Month(), startDate.Day(), 23, 59, 59, 0, time.UTC)
+		}
+	} else {
+		tb.StartTime = parseDateTimeOrDate(req.Start, false)
+		if req.End != "" {
+			tb.EndTime = parseDateTimeOrDate(req.End, false)
+		}
+		if tb.EndTime.Before(tb.StartTime) || tb.EndTime.Equal(tb.StartTime) {
+			tb.EndTime = tb.StartTime.Add(1 * time.Hour)
+		}
+	}
+
+	if err := h.timeblocks.Update(r.Context(), tb); err != nil {
+		slog.ErrorContext(r.Context(), "MoveTimeBlockJSON: update", "id", id, "error", err)
+		http.Error(w, "unable to update time block", http.StatusInternalServerError)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"id":      tb.ID,
+		"start":   tb.StartTime.Format("2006-01-02T15:04:05"),
+		"end":     tb.EndTime.Format("2006-01-02T15:04:05"),
+		"allDay":  tb.IsAllDay,
+	})
 }
 
 func (h *Handler) ToggleCompleteTimeBlock(w http.ResponseWriter, r *http.Request) {

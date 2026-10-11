@@ -87,7 +87,12 @@ func (m *mockKnowledgeEntryRepo) GetByID(ctx context.Context, id int64) (*notesd
 	return &notesdomain.KnowledgeEntry{ID: id, Title: "Knowledge 1", Summary: "Summary 1", EntryType: notesdomain.EntryTypeCourse}, nil
 }
 func (m *mockKnowledgeEntryRepo) GetBySlug(ctx context.Context, slug string) (*notesdomain.KnowledgeEntry, error) {
-	return &notesdomain.KnowledgeEntry{ID: 1, Title: "Knowledge 1", Slug: slug}, nil
+	for _, e := range m.entries {
+		if e.Slug == slug {
+			return &e, nil
+		}
+	}
+	return nil, sql.ErrNoRows
 }
 func (m *mockKnowledgeEntryRepo) List(ctx context.Context) ([]notesdomain.KnowledgeEntry, error) {
 	return m.entries, nil
@@ -1414,6 +1419,7 @@ func TestAppRoutes(t *testing.T) {
 		{"Edit TimeBlock Page", "GET", "/timeblocks/1/edit", "", "", 200},
 		{"Create TimeBlock Valid", "POST", "/timeblocks", "title=NewTB&start_time=2026-09-02T10:00&end_time=2026-09-02T11:00&is_all_day=on&is_completed=on", "application/x-www-form-urlencoded", 303},
 		{"Toggle Complete TimeBlock", "POST", "/timeblocks/1/toggle-complete", "", "application/x-www-form-urlencoded", 303},
+		{"Move TimeBlock API", "POST", "/api/timeblocks/1/move", `{"start":"2026-10-10T14:00:00","end":"2026-10-10T15:00:00","allDay":false}`, "application/json", 200},
 		{"Revision Hub", "GET", "/knowledge/revisions", "", "", 200},
 		{"New Revision Subject Page", "GET", "/knowledge/revisions/subjects/new", "", "", 200},
 		{"Create Revision Subject", "POST", "/knowledge/revisions/subjects", "title=NewSubj&color=%234f46e5", "application/x-www-form-urlencoded", 303},

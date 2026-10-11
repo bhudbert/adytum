@@ -385,6 +385,8 @@ func buildMux(
 	mux.HandleFunc("GET /timeblocks", agendaHandler.TimeBlocksPage)
 	mux.HandleFunc("GET /agenda", agendaHandler.AgendaPage)
 	mux.HandleFunc("GET /api/timeblocks", agendaHandler.GetTimeBlocksJSON)
+	mux.HandleFunc("POST /api/timeblocks/{id}/move", agendaHandler.MoveTimeBlockJSON)
+	mux.HandleFunc("PATCH /api/timeblocks/{id}", agendaHandler.MoveTimeBlockJSON)
 	mux.HandleFunc("GET /timeblocks/new", agendaHandler.TimeBlockNewPage)
 	mux.HandleFunc("GET /timeblocks/{id}/edit", agendaHandler.TimeBlockEditPage)
 	mux.HandleFunc("POST /timeblocks", agendaHandler.CreateTimeBlock)

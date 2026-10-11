@@ -41,6 +41,7 @@
     </script>
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     <style>
         /* Typographie & Rendu Markdown Moderne */
         .prose {
@@ -404,6 +405,123 @@
         .animate-fadeIn {
             animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
+
+        /* Styles pour l'éditeur WYSIWYG TipTap */
+        .tiptap-editor-surface {
+            min-height: 320px;
+            outline: none;
+        }
+        .tiptap-editor-surface .tiptap.ProseMirror {
+            outline: none;
+            min-height: 300px;
+        }
+        .tiptap-editor-surface .tiptap.ProseMirror p.is-editor-empty:first-child::before {
+            color: #94a3b8;
+            content: attr(data-placeholder);
+            float: left;
+            height: 0;
+            pointer-events: none;
+        }
+
+        /* Styles pour Tableaux TipTap & Resizing */
+        .tiptap-editor-surface table,
+        .prose table {
+            border-collapse: collapse;
+            table-layout: fixed;
+            width: 100%;
+            margin: 1.5rem 0;
+            overflow: hidden;
+            border-radius: 0.75rem;
+            border: 1px solid #cbd5e1;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+        .tiptap-editor-surface th,
+        .prose th {
+            background-color: #f8fafc;
+            color: #1e293b;
+            font-weight: 700;
+            text-align: left;
+            padding: 0.625rem 0.875rem;
+            border: 1px solid #cbd5e1;
+            font-size: 0.8125rem;
+            letter-spacing: 0.025em;
+            position: relative;
+        }
+        .tiptap-editor-surface td,
+        .prose td {
+            padding: 0.625rem 0.875rem;
+            border: 1px solid #cbd5e1;
+            color: #334155;
+            font-size: 0.875rem;
+            vertical-align: top;
+            box-sizing: border-box;
+            position: relative;
+        }
+        .tiptap-editor-surface .selectedCell:after {
+            background: rgba(99, 102, 241, 0.15);
+            content: "";
+            left: 0; right: 0; top: 0; bottom: 0;
+            pointer-events: none;
+            position: absolute;
+            z-index: 2;
+        }
+        .tiptap-editor-surface .column-resize-handle {
+            background-color: #6366f1;
+            bottom: -2px;
+            position: absolute;
+            right: -2px;
+            top: 0;
+            width: 4px;
+            pointer-events: none;
+        }
+        .tiptap-editor-surface .tableWrapper {
+            overflow-x: auto;
+            margin: 1.25rem 0;
+        }
+        .resize-cursor {
+            cursor: col-resize;
+        }
+
+        /* Coloration syntaxique pour code blocks (Highlight.js / Lowlight) */
+        .prose pre,
+        .tiptap-editor-surface pre {
+            background-color: #0f172a !important; /* slate-900 */
+            color: #e2e8f0 !important;
+            border-radius: 0.75rem;
+            padding: 1rem 1.25rem;
+            margin: 1.25rem 0;
+            overflow-x: auto;
+            border: 1px solid #1e293b;
+            font-family: '"JetBrains Mono"', monospace;
+        }
+        .prose pre code,
+        .tiptap-editor-surface pre code {
+            background-color: transparent !important;
+            padding: 0 !important;
+            border-radius: 0 !important;
+            color: inherit !important;
+            font-size: 0.85rem;
+            line-height: 1.65;
+            display: block;
+        }
+
+        /* Thème sombre moderne pour tokens de syntaxe */
+        .hljs { color: #e2e8f0; background: #0f172a; }
+        .hljs-comment, .hljs-quote { color: #64748b; font-style: italic; }
+        .hljs-keyword, .hljs-selector-tag, .hljs-subst { color: #f472b6; font-weight: 600; }
+        .hljs-number, .hljs-literal, .hljs-variable, .hljs-template-variable, .hljs-tag .hljs-attr { color: #38bdf8; }
+        .hljs-string, .hljs-doctag { color: #a3e635; }
+        .hljs-title, .hljs-section, .hljs-selector-id { color: #818cf8; font-weight: 600; }
+        .hljs-type, .hljs-class .hljs-title { color: #facc15; }
+        .hljs-tag, .hljs-name, .hljs-attribute { color: #60a5fa; }
+        .hljs-regexp, .hljs-link { color: #fb923c; }
+        .hljs-symbol, .hljs-bullet { color: #c084fc; }
+        .hljs-built_in, .hljs-builtin-name { color: #2dd4bf; }
+        .hljs-meta { color: #94a3b8; }
+        .hljs-deletion { background: #450a0a; color: #fca5a5; }
+        .hljs-addition { background: #052e16; color: #86efac; }
+        .hljs-emphasis { font-style: italic; }
+        .hljs-strong { font-weight: 700; }
     </style>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
@@ -451,6 +569,13 @@
 
 <script>
     function enhanceMarkdown() {
+        // 0. Coloration syntaxique automatique des blocs de code
+        document.querySelectorAll('.prose pre code').forEach(block => {
+            if (window.hljs && !block.dataset.highlighted) {
+                hljs.highlightElement(block);
+            }
+        });
+
         // 1. Bouton de copie sur les blocs de code <pre>
         document.querySelectorAll('.prose pre').forEach(pre => {
             if (pre.querySelector('.code-copy-btn')) return;
@@ -636,6 +761,9 @@
         syncNavState();
     });
 </script>
+
+<!-- Éditeur WYSIWYG Universel TipTap & cycle de vie HTMX -->
+<script type="module" src="/static/js/editor.js"></script>
 </body>
 </html>
 {{end}}

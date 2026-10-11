@@ -95,6 +95,7 @@ CREATE INDEX IF NOT EXISTS idx_note_links_target ON note_links(target_type, targ
 
 ### 3.3 Couche Application (`internal/core/notes/application`)
 - `KnowledgeService` : Orchestration de la création, mise à jour, prévisualisation Markdown et filtres de notes.
+  - **Dédoublonnage automatique des slugs** : La méthode `ensureUniqueSlug` garantit l'unicité du slug sur `notes(slug)` (`idx_notes_slug`). En cas de collision (titres identiques ou slug déjà alloué), un suffixe numérique séquentiel (`-2`, `-3`, etc.) est automatiquement attribué.
 - `RevisionService` : Logique d'apprentissage, tirage de cartes, incrémentation de statistiques de rétention.
 
 ### 3.4 Adaptateurs d'Entrée

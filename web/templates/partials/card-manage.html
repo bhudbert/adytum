@@ -90,9 +90,9 @@
                         </label>
                         <span class="text-[11px] text-slate-400">Révélé au 1er clic</span>
                     </div>
-                    <textarea id="step1_content" name="step1_content" rows="3" required
+                    <textarea id="step1_content" name="step1_content" rows="3" required data-editor
                               placeholder="Rédigez la réponse ou le premier indice..."
-                              class="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Card.Step1Content}}</textarea>
+                              class="wysiwyg-editor w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Card.Step1Content}}</textarea>
                 </div>
 
                 <div id="step2-wrapper" class="space-y-2 {{if ne .Card.Format "THREE_STEPS"}}hidden{{end}}">
@@ -102,9 +102,9 @@
                         </label>
                         <span class="text-[11px] text-slate-400">Révélé au 2ème clic</span>
                     </div>
-                    <textarea id="step2_content" name="step2_content" rows="3"
+                    <textarea id="step2_content" name="step2_content" rows="3" data-editor
                               placeholder="Rédigez l'explication finale détaillée..."
-                              class="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Card.Step2Content}}</textarea>
+                              class="wysiwyg-editor w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Card.Step2Content}}</textarea>
                 </div>
             </div>
 

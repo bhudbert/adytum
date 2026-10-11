@@ -238,6 +238,29 @@ func TestKnowledgeWebHandler(t *testing.T) {
 		if updated.Status != "COMPLETED" || updated.TypeID == nil || *updated.TypeID != docType.ID {
 			t.Fatalf("unexpected updated fields: status=%s typeID=%v", updated.Status, updated.TypeID)
 		}
+
+		// POST Update Page via HTMX (HX-Redirect header)
+		formHTMX := url.Values{
+			"title":            {"Gamme Pentatonique Avancée"},
+			"content_markdown": {"# Gamme Pentatonique Avancée\n\nMise à jour par requête HTMX."},
+			"type_id":          {fmt.Sprintf("%d", docType.ID)},
+			"status":           {"COMPLETED"},
+			"tag_ids[]":        {fmt.Sprintf("%d", tag.ID)},
+			"book_id":          {book.ID},
+		}
+		reqUpdateHTMX := httptest.NewRequest(http.MethodPost, "/knowledge/pages/"+page.ID+"/update", strings.NewReader(formHTMX.Encode()))
+		reqUpdateHTMX.SetPathValue("id", page.ID)
+		reqUpdateHTMX.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		reqUpdateHTMX.Header.Set("HX-Request", "true")
+		wUpdateHTMX := httptest.NewRecorder()
+		handler.UpdatePage(wUpdateHTMX, reqUpdateHTMX)
+
+		if wUpdateHTMX.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on HTMX update, got %d", wUpdateHTMX.Result().StatusCode)
+		}
+		if redirectHeader := wUpdateHTMX.Header().Get("HX-Redirect"); !strings.Contains(redirectHeader, page.ID) {
+			t.Errorf("expected HX-Redirect header containing page ID, got %q", redirectHeader)
+		}
 	})
 
 	// 4. Test ReaderPage endpoint with badges

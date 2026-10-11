@@ -15,9 +15,58 @@
         <div id="calendar" class="min-h-[600px]"></div>
     </div>
 
+    <!-- Notification Toast pour les actions de glisser-déposer -->
+    <div id="calendar-toast" class="fixed bottom-5 right-5 z-50 transform transition-all duration-300 opacity-0 translate-y-3 pointer-events-none flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg"></div>
+
     <!-- Script to load and initialize FullCalendar -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
     <script>
+        function showCalendarToast(message, isError) {
+            var toast = document.getElementById('calendar-toast');
+            if (!toast) return;
+            toast.textContent = message;
+            if (isError) {
+                toast.className = 'fixed bottom-5 right-5 z-50 transform transition-all duration-300 opacity-100 translate-y-0 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg bg-rose-600 text-white';
+            } else {
+                toast.className = 'fixed bottom-5 right-5 z-50 transform transition-all duration-300 opacity-100 translate-y-0 flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg bg-emerald-600 text-white';
+            }
+            clearTimeout(toast._timeout);
+            toast._timeout = setTimeout(function() {
+                toast.className = 'fixed bottom-5 right-5 z-50 transform transition-all duration-300 opacity-0 translate-y-3 pointer-events-none flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg';
+            }, 3000);
+        }
+
+        function handleEventChange(info) {
+            var payload = {
+                start: info.event.startStr,
+                end: info.event.endStr || info.event.startStr,
+                allDay: info.event.allDay
+            };
+
+            fetch('/api/timeblocks/' + info.event.id + '/move', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            })
+            .then(function(res) {
+                if (!res.ok) {
+                    throw new Error('Erreur HTTP ' + res.status);
+                }
+                return res.json();
+            })
+            .then(function(data) {
+                showCalendarToast('Créneau mis à jour', false);
+            })
+            .catch(function(err) {
+                console.error('Erreur déplacement créneau:', err);
+                info.revert();
+                showCalendarToast('Impossible de déplacer le créneau', true);
+            });
+        }
+
         function initCalendar() {
             var calendarEl = document.getElementById('calendar');
             if(calendarEl && typeof FullCalendar !== 'undefined') {
@@ -43,7 +92,11 @@
                     slotMaxTime: '21:00:00',
                     allDaySlot: true,
                     allDayText: 'Journée',
-                    nowIndicator: true
+                    nowIndicator: true,
+                    editable: true,
+                    eventResizableFromStart: true,
+                    eventDrop: handleEventChange,
+                    eventResize: handleEventChange
                 });
                 calendar.render();
             } else {
@@ -60,6 +113,9 @@
         .fc .fc-button-active { background-color: #1d4ed8 !important; }
         .fc-theme-standard td, .fc-theme-standard th { border-color: #e2e8f0; }
         .fc-theme-standard .fc-scrollgrid { border-color: #e2e8f0; border-radius: 0.5rem; overflow: hidden; }
+        .fc-event { cursor: grab; }
+        .fc-event:active { cursor: grabbing; }
+        .fc-event-resizer { cursor: ns-resize; }
     </style>
 </section>
 {{end}}

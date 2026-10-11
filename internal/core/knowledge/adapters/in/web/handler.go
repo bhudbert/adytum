@@ -413,12 +413,14 @@ func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
 		bookID, _ = h.knowledge.GetBookIDForEntry(r.Context(), parentID)
 	}
 
+	targetURL := "/knowledge/books/" + bookID + "/read/" + page.ID
 	if r.Header.Get("HX-Request") == "true" {
-		http.Redirect(w, r, "/knowledge/books/"+bookID+"/read/"+page.ID, http.StatusSeeOther)
+		w.Header().Set("HX-Redirect", targetURL)
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 
-	http.Redirect(w, r, "/knowledge/books/"+bookID+"/read/"+page.ID, http.StatusSeeOther)
+	http.Redirect(w, r, targetURL, http.StatusSeeOther)
 }
 
 // EditPageForm displays the form to edit a page's markdown content and classification
@@ -574,7 +576,14 @@ func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
 		bookID, _ = h.knowledge.GetBookIDForEntry(r.Context(), pageID)
 	}
 
-	http.Redirect(w, r, "/knowledge/books/"+bookID+"/read/"+pageID, http.StatusSeeOther)
+	targetURL := "/knowledge/books/" + bookID + "/read/" + pageID
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Redirect", targetURL)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	http.Redirect(w, r, targetURL, http.StatusSeeOther)
 }
 
 // DeleteEntry deletes an entry (book, chapter, or page)

@@ -169,5 +169,32 @@ Afin de retracer fidèlement le parcours d'une personne à travers différentes 
   - **Résolution hiérarchique récursive des membres** : `GetMembersByOrganization` et `ListByOrganization` parcourent récursivement (`WITH RECURSIVE sub_orgs`) l'organisation cible et l'ensemble de ses sous-organisations (arborescence complète). Un badge "🏢 Structure / Équipe" précise le rattachement direct lorsqu'un membre provient d'une sous-organisation.
   - **Formulaire d'association à la demande** : Sur la fiche organisation comme sur la fiche personne, le formulaire d'association n'est plus affiché directement par défaut sur la page, mais accessible via le bouton **"Associer"** situé dans la barre d'actions de l'en-tête (aux côtés des boutons "Modifier" et "Supprimer"), avec bouton d'annulation repliable.
 
+---
 
+## 9. Agenda & Interaction Calendrier (Drag & Drop, Redimensionnement)
 
+- **Composant Calendrier (`timeblock-calendar.html`)** :
+  - Intégration FullCalendar v6 avec activation du mode interactif (`editable: true`, `eventResizableFromStart: true`).
+  - Déplacement de créneau horaire / changement de date (`eventDrop`) et ajustement direct de la durée (`eventResize`).
+  - Tolérance réseau et intégrité UX : réinitialisation automatique de la position du créneau (`info.revert()`) en cas de rejet serveur ou d'incident réseau, avec notification toast d'état.
+- **API & Persistance** :
+  - Endpoint `POST /api/timeblocks/{id}/move` (et `PATCH /api/timeblocks/{id}`) recevant `{ "start": "...", "end": "...", "allDay": bool }`.
+  - Chargement du créneau existant, mise à jour des bornes temporelles et du statut `is_all_day` tout en préservant le titre, la description, les rattachements de projets et la liste des participants (`person_ids`).
+
+---
+
+## 10. Éditeur WYSIWYG Universel TipTap & Intégration HTMX
+
+L'éditeur riche visuel TipTap 2 est centralisé et généralisé à l'ensemble des formulaires de l'application via un module JavaScript partagé (`web/static/js/editor.js`) :
+
+- **Script partagé & Import modulaire (`web/static/js/editor.js`)** :
+  - Inclus une seule fois dans le layout maître `base.html` via `<script type="module" src="/static/js/editor.js"></script>`.
+  - Embarque toutes les extensions nécessaires : `StarterKit`, `TextStyle`, `Color`, `CodeBlockLowlight` (`lowlight`), `Table` (`resizable: true`, `TableRow`, `TableHeader`, `TableCell` étendu avec attribut `backgroundColor`), et `tiptap-markdown`.
+  - Expose globalement les fonctions d'initialisation : `window.initWysiwygEditor(element)` et `window.autoInitWysiwygEditors(root)`.
+- **Détection & Transformation automatique** :
+  - Tout élément `<textarea class="wysiwyg-editor">`, `<textarea data-editor>` ou conteneur `[data-wysiwyg-editor]` est automatiquement converti en éditeur TipTap avec barre d'outils responsive (mise en forme, couleurs, blocs de code multi-langages, gestion avancée des tableaux, calculs de formules, bascule source).
+  - La valeur initiale du textarea est chargée dans TipTap, et le textarea d'origine est masqué avec conservation de son identifiant et de son attribut `name`.
+- **Synchronisation bidirectionnelle & Cycle de vie HTMX** :
+  - À chaque frappe (`onUpdate`), la sérialisation Markdown est injectée dans le `<textarea>` sous-jacent et un événement DOM `input` est déclenché.
+  - Interception des événements de soumission classique `submit` et HTMX `htmx:configRequest` sur le `<form>` englobant pour garantir une synchronisation préalable au transit réseau (`hx-post` / `hx-put`).
+  - Détection automatique sur chargement de page (`DOMContentLoaded`), injection HTMX (`htmx.onLoad`, `htmx:afterSwap`), et destruction propre des instances ProseMirror lors du démontage DOM (`htmx:beforeCleanupElement`).

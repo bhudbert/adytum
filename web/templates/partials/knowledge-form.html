@@ -49,26 +49,16 @@
             <textarea id="summary" name="summary" rows="2" placeholder="Description courte de la fiche..." class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-brand-500"></textarea>
         </div>
 
-        <!-- Éditeur Markdown avec prévisualisation HTMX -->
+        <!-- Éditeur WYSIWYG TipTap -->
         <div class="space-y-2 pt-2">
             <div class="flex items-center justify-between">
-                <label for="content_markdown" class="text-sm font-medium text-slate-700">Corps du contenu (Markdown)</label>
-                <span class="text-xs text-slate-400 font-mono">Format Markdown GFM supporté</span>
+                <label for="content_markdown" class="text-sm font-medium text-slate-700">Corps du contenu (Note / Fiche)</label>
+                <span class="text-xs text-slate-400 font-mono">Format Markdown GFM & Éditeur visuel</span>
             </div>
 
-            <div class="grid gap-4 lg:grid-cols-2">
-                <div>
-                    <textarea id="content_markdown" name="content_markdown" rows="10"
-                              placeholder="# Titre de section&#10;&#10;Rédigez votre contenu en Markdown ici...&#10;&#10;- Liste à puces&#10;- **Gras** et *Italique*&#10;&#10;| Colonne 1 | Colonne 2 |&#10;|---|---|&#10;| Valeur | Valeur |"
-                              hx-post="/knowledge/preview-markdown"
-                              hx-target="#markdown-preview-container"
-                              hx-trigger="keyup changed delay:350ms"
-                              class="w-full rounded-xl border border-slate-300 bg-white p-3.5 text-xs font-mono text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"></textarea>
-                </div>
-                <div>
-                    {{template "knowledge-markdown-preview" .}}
-                </div>
-            </div>
+            <textarea id="content_markdown" name="content_markdown" rows="12" data-editor
+                      placeholder="# Titre de section&#10;&#10;Rédigez votre contenu ici...&#10;&#10;- Liste à puces&#10;- **Gras** et *Italique*&#10;&#10;| Colonne 1 | Colonne 2 |&#10;|---|---|&#10;| Valeur | Valeur |"
+                      class="wysiwyg-editor w-full rounded-xl border border-slate-300 bg-white p-3.5 text-xs font-mono text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100"></textarea>
         </div>
 
         <div class="flex items-center justify-between pt-4 border-t border-slate-200">

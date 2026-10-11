@@ -434,3 +434,54 @@ func TestKnowledgeService_CourseAndMarkdown(t *testing.T) {
 		t.Errorf("expected h1 tag in output, got %s", mdOutput)
 	}
 }
+
+func TestKnowledgeService_SlugDeduplication(t *testing.T) {
+	ctx := context.Background()
+	entryRepo := newInMemoryEntryRepo()
+	fieldDefRepo := newInMemoryFieldDefRepo()
+	propRepo := newInMemoryPropertyRepo()
+	linkRepo := newInMemoryLinkRepo()
+	courseRepo := newInMemoryCourseRepo(entryRepo.entries)
+	svc := application.NewKnowledgeService(entryRepo, fieldDefRepo, propRepo, linkRepo, courseRepo)
+
+	// Create first entry with title "Ma Note"
+	entry1 := &domain.KnowledgeEntry{
+		Title: "Ma Note",
+	}
+	if err := svc.CreateEntry(ctx, entry1); err != nil {
+		t.Fatalf("CreateEntry 1 failed: %v", err)
+	}
+	if entry1.Slug != "ma-note" {
+		t.Errorf("expected slug 'ma-note', got '%s'", entry1.Slug)
+	}
+
+	// Create second entry with same title "Ma Note"
+	entry2 := &domain.KnowledgeEntry{
+		Title: "Ma Note",
+	}
+	if err := svc.CreateEntry(ctx, entry2); err != nil {
+		t.Fatalf("CreateEntry 2 failed: %v", err)
+	}
+	if entry2.Slug != "ma-note-2" {
+		t.Errorf("expected deduplicated slug 'ma-note-2', got '%s'", entry2.Slug)
+	}
+
+	// Create third entry with same title
+	entry3 := &domain.KnowledgeEntry{
+		Title: "Ma Note",
+	}
+	if err := svc.CreateEntry(ctx, entry3); err != nil {
+		t.Fatalf("CreateEntry 3 failed: %v", err)
+	}
+	if entry3.Slug != "ma-note-3" {
+		t.Errorf("expected deduplicated slug 'ma-note-3', got '%s'", entry3.Slug)
+	}
+
+	// Update entry1 without changing title shouldn't change its slug
+	if err := svc.UpdateEntry(ctx, entry1); err != nil {
+		t.Fatalf("UpdateEntry 1 failed: %v", err)
+	}
+	if entry1.Slug != "ma-note" {
+		t.Errorf("expected slug 'ma-note' after update, got '%s'", entry1.Slug)
+	}
+}

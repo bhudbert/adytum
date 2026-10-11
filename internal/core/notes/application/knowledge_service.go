@@ -2,9 +2,12 @@ package application
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"html/template"
 	"strings"
+	"time"
 
 	"adytum/internal/core/notes/domain"
 )
@@ -81,9 +84,40 @@ func (s *KnowledgeService) ListFieldDefinitionsByCategory(ctx context.Context, c
 
 // --- Knowledge Entries & Property Values ---
 
+func (s *KnowledgeService) ensureUniqueSlug(ctx context.Context, entry *domain.KnowledgeEntry) error {
+	if entry.Slug == "" {
+		return nil
+	}
+	baseSlug := entry.Slug
+	candidate := baseSlug
+	counter := 1
+	for counter <= 50 {
+		existing, err := s.entryRepo.GetBySlug(ctx, candidate)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) || errors.Is(err, domain.ErrNotFound) || strings.Contains(err.Error(), "not found") {
+				entry.Slug = candidate
+				return nil
+			}
+			return fmt.Errorf("knowledge service check unique slug: %w", err)
+		}
+		if entry.ID > 0 && existing.ID == entry.ID {
+			entry.Slug = candidate
+			return nil
+		}
+		counter++
+		candidate = fmt.Sprintf("%s-%d", baseSlug, counter)
+	}
+	entry.Slug = fmt.Sprintf("%s-%d", baseSlug, time.Now().Unix())
+	return nil
+}
+
 func (s *KnowledgeService) CreateEntry(ctx context.Context, entry *domain.KnowledgeEntry) error {
 	if err := entry.Validate(); err != nil {
 		return fmt.Errorf("knowledge service create: validation: %w", err)
+	}
+
+	if err := s.ensureUniqueSlug(ctx, entry); err != nil {
+		return fmt.Errorf("knowledge service create: %w", err)
 	}
 
 	// Validate properties if category has field definitions
@@ -194,6 +228,10 @@ func (s *KnowledgeService) ListEntriesByType(ctx context.Context, entryType doma
 func (s *KnowledgeService) UpdateEntry(ctx context.Context, entry *domain.KnowledgeEntry) error {
 	if err := entry.Validate(); err != nil {
 		return fmt.Errorf("knowledge service update: validation: %w", err)
+	}
+
+	if err := s.ensureUniqueSlug(ctx, entry); err != nil {
+		return fmt.Errorf("knowledge service update: %w", err)
 	}
 
 	if entry.CategoryID > 0 && len(entry.PropertyValues) > 0 {

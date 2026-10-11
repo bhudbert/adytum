@@ -32,9 +32,9 @@
             <!-- Description -->
             <div class="space-y-2">
                 <label for="description" class="text-sm font-semibold text-slate-700">Description / Objectifs</label>
-                <textarea id="description" name="description" rows="3"
+                <textarea id="description" name="description" rows="3" data-editor
                           placeholder="Ex: Révision des concepts clés pour l'examen du mois prochain..."
-                          class="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Subject.Description}}</textarea>
+                          class="wysiwyg-editor w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Subject.Description}}</textarea>
             </div>
 
             <!-- Couleur d'identification -->
