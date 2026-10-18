@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -426,6 +427,20 @@ func (h *DocumentHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if isJSONRequest(r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id":           doc.ID,
+			"title":        doc.Title,
+			"url":          fmt.Sprintf("/documents/%s/raw?size=medium", doc.ID),
+			"original_url": fmt.Sprintf("/documents/%s/raw?size=original", doc.ID),
+			"thumb_url":    fmt.Sprintf("/documents/%s/raw?size=thumb", doc.ID),
+			"file_type":    doc.FileType,
+		})
+		return
+	}
+
 	redirectURL := "/documents/images"
 	if doc.FileType == documentsdomain.FileTypePDF {
 		redirectURL = fmt.Sprintf("/documents/pdf?selected_id=%s", doc.ID)
@@ -555,6 +570,11 @@ func (h *DocumentHandler) PickerFragment(w http.ResponseWriter, r *http.Request)
 
 func isHTMXRequest(r *http.Request) bool {
 	return r.Header.Get("HX-Request") == "true"
+}
+
+func isJSONRequest(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Content-Type"), "application/json") ||
+		strings.Contains(r.Header.Get("Accept"), "application/json")
 }
 
 func extractID(r *http.Request, key string) string {

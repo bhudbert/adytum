@@ -1,5 +1,5 @@
 /**
- * Adytum - Éditeur WYSIWYG Universel (TipTap 2 + Markdown + Highlight.js + Tables)
+ * Adytum - Éditeur WYSIWYG Universel (TipTap 2 + Markdown + Highlight.js + Tables + Images)
  * Initialisation automatique compatible avec le cycle de vie HTMX.
  */
 
@@ -14,6 +14,7 @@ import Table from 'https://esm.sh/@tiptap/extension-table@2.2.4';
 import TableRow from 'https://esm.sh/@tiptap/extension-table-row@2.2.4';
 import TableHeader from 'https://esm.sh/@tiptap/extension-table-header@2.2.4';
 import TableCell from 'https://esm.sh/@tiptap/extension-table-cell@2.2.4';
+import Image from 'https://esm.sh/@tiptap/extension-image@2.2.4';
 
 const lowlight = createLowlight(common);
 
@@ -63,6 +64,7 @@ window.TipTap = {
     TableRow,
     TableHeader: CustomTableHeader,
     TableCell: CustomTableCell,
+    Image,
 };
 window.dispatchEvent(new CustomEvent('tiptap:ready'));
 
@@ -114,6 +116,96 @@ window.computeTableFormula = function(editor, type) {
     const formatted = Number.isInteger(result) ? result.toString() : result.toFixed(2);
     editor.chain().focus().insertContent(formatted).run();
 };
+
+/**
+ * Insertion programmatique d'image dans l'éditeur TipTap actif
+ */
+window.insertImageIntoActiveEditor = function(url, title) {
+    if (window._activeTipTapEditor) {
+        window._activeTipTapEditor.chain().focus().setImage({
+            src: url,
+            alt: title || '',
+            title: title || '',
+        }).run();
+        return true;
+    }
+    return false;
+};
+
+/**
+ * Ouvre la modale réutilisable de médiathèque d'images (/documents/picker)
+ */
+window.openImagePickerModal = async function() {
+    let container = document.getElementById('image-picker-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'image-picker-container';
+        document.body.appendChild(container);
+    }
+    try {
+        const res = await fetch('/documents/picker');
+        if (!res.ok) throw new Error('Impossible de charger la médiathèque (statut ' + res.status + ')');
+        const html = await res.text();
+        container.innerHTML = html;
+        container.querySelectorAll('script').forEach(oldScript => {
+            const newScript = document.createElement('script');
+            Array.from(oldScript.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));
+            newScript.appendChild(document.createTextNode(oldScript.innerHTML));
+            oldScript.parentNode.replaceChild(newScript, oldScript);
+        });
+    } catch (err) {
+        console.error("Erreur ouverture médiathèque:", err);
+        alert("Erreur lors de l'ouverture de la médiathèque : " + err.message);
+    }
+};
+
+/**
+ * Visionneuse plein écran / Lightbox interactive
+ */
+window.openImageLightbox = function(src, alt) {
+    const existing = document.getElementById('adytum-lightbox');
+    if (existing) existing.remove();
+
+    let fullSrc = src;
+    if (src.includes('/documents/') && src.includes('/raw?size=')) {
+        fullSrc = src.replace(/size=(thumb|medium)/, 'size=original');
+    }
+
+    const lightbox = document.createElement('div');
+    lightbox.id = 'adytum-lightbox';
+    lightbox.className = 'adytum-image-lightbox';
+    lightbox.innerHTML = `
+        <button type="button" class="adytum-lightbox-close" aria-label="Fermer" title="Fermer (Échap)">&times;</button>
+        <img src="${fullSrc}" alt="${alt || ''}" class="adytum-lightbox-img" />
+        ${alt ? `<div class="adytum-lightbox-caption">${alt}</div>` : ''}
+    `;
+
+    function closeLightbox() {
+        lightbox.remove();
+        document.removeEventListener('keydown', handleKey);
+    }
+
+    function handleKey(e) {
+        if (e.key === 'Escape') closeLightbox();
+    }
+
+    lightbox.querySelector('.adytum-lightbox-close').addEventListener('click', closeLightbox);
+    lightbox.addEventListener('click', (e) => {
+        if (e.target === lightbox) closeLightbox();
+    });
+    document.addEventListener('keydown', handleKey);
+
+    document.body.appendChild(lightbox);
+};
+
+// Écouteur global pour ouvrir la Lightbox au clic sur toute image de contenu
+document.addEventListener('click', (e) => {
+    const img = e.target.closest('.knowledge-content img, .prose img, .editor-image');
+    if (!img) return;
+    if (img.closest('.picker-image-card') || img.closest('.tiptap-toolbar')) return;
+    e.preventDefault();
+    window.openImageLightbox(img.src, img.alt || img.title || '');
+});
 
 /**
  * Génère le balisage HTML de la barre d'outils TipTap
@@ -183,13 +275,29 @@ function getToolbarHTML() {
 
             <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
 
-            <!-- Bouton Insertion Tableau -->
+            <!-- Insertion Tableau -->
             <button type="button" data-table-action="insertTable" class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-300 transition shadow-2xs cursor-pointer" title="Insérer un tableau (3x3)">
                 <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18M10 3v18M14 3v18M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/>
                 </svg>
                 <span>+ Tableau</span>
             </button>
+
+            <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
+
+            <!-- Actions d'Insertion d'Image (Upload direct & Médiathèque) -->
+            <div class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white p-0.5 shadow-2xs">
+                <label data-image-action="upload" class="tiptap-upload-label inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-600 transition cursor-pointer select-none" title="Importer une image depuis votre appareil">
+                    <svg class="w-3.5 h-3.5 text-sky-600 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                    </svg>
+                    <span class="tiptap-upload-text pointer-events-none">+ Image</span>
+                    <input type="file" accept="image/*" class="tiptap-image-file-input sr-only" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;" />
+                </label>
+                <button type="button" data-image-action="picker" class="rounded px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer" title="Choisir dans la médiathèque existante">
+                    📚 Médiathèque
+                </button>
+            </div>
 
             <span class="h-4 w-[1px] bg-slate-300 mx-0.5"></span>
 
@@ -283,7 +391,6 @@ function wrapTextareaInWysiwyg(textarea) {
     }
     container.appendChild(surface);
 
-    // Insérer le container juste avant le textarea et déplacer le textarea à l'intérieur en le masquant
     textarea.parentNode.insertBefore(container, textarea);
     textarea.classList.add('hidden');
     container.appendChild(textarea);
@@ -337,6 +444,13 @@ export async function initWysiwygEditor(target) {
             window.TipTap.TableRow,
             window.TipTap.TableHeader,
             window.TipTap.TableCell,
+            window.TipTap.Image.configure({
+                inline: false,
+                allowBase64: true,
+                HTMLAttributes: {
+                    class: 'editor-image rounded-xl border border-slate-200 shadow-sm my-4 max-w-full cursor-zoom-in transition-transform hover:scale-[1.01]',
+                },
+            }),
             window.TipTap.Markdown.configure({
                 html: true,
                 transformPastedText: true,
@@ -344,6 +458,9 @@ export async function initWysiwygEditor(target) {
             }),
         ],
         content: textarea.value || '',
+        onFocus() {
+            window._activeTipTapEditor = editor;
+        },
         onUpdate({ editor }) {
             textarea.value = editor.storage.markdown.getMarkdown();
             textarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -410,9 +527,81 @@ export async function initWysiwygEditor(target) {
     });
 
     container._tiptapInstance = editor;
+    window._activeTipTapEditor = editor;
 
     if (toolbar) {
+        // Sélecteur de fichier d'image upload
+        const fileInput = toolbar.querySelector('.tiptap-image-file-input');
+        if (fileInput) {
+            fileInput.addEventListener('change', async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+
+                const uploadLabel = toolbar.querySelector('[data-image-action="upload"]');
+                const textSpan = uploadLabel ? uploadLabel.querySelector('.tiptap-upload-text') : null;
+                const origText = textSpan ? textSpan.textContent : '+ Image';
+                if (textSpan) {
+                    textSpan.textContent = 'Envoi...';
+                }
+
+                try {
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('title', file.name.replace(/\.[^/.]+$/, ''));
+
+                    const res = await fetch('/documents/upload', {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                        },
+                        body: formData,
+                    });
+
+                    if (!res.ok) {
+                        const errText = await res.text();
+                        throw new Error(errText || 'Statut HTTP ' + res.status);
+                    }
+
+                    const data = await res.json();
+                    const imgUrl = data.url || `/documents/${data.id}/raw?size=medium`;
+                    const imgTitle = data.title || file.name;
+
+                    editor.chain().focus().setImage({
+                        src: imgUrl,
+                        alt: imgTitle,
+                        title: imgTitle,
+                    }).run();
+                } catch (err) {
+                    console.error("Erreur upload image:", err);
+                    alert("Erreur lors de l'import de l'image : " + err.message);
+                } finally {
+                    fileInput.value = '';
+                    if (textSpan) {
+                        textSpan.textContent = origText;
+                    }
+                }
+            });
+        }
+
         toolbar.addEventListener('click', (e) => {
+            // Actions d'Image
+            const imgBtn = e.target.closest('[data-image-action]');
+            if (imgBtn) {
+                window._activeTipTapEditor = editor;
+                const act = imgBtn.dataset.imageAction;
+                if (act === 'upload') {
+                    // Si c'est un <label>, on laisse l'action native du navigateur ouvrir le dialogue !
+                    if (imgBtn.tagName !== 'LABEL') {
+                        e.preventDefault();
+                        if (fileInput) fileInput.click();
+                    }
+                } else if (act === 'picker') {
+                    e.preventDefault();
+                    window.openImagePickerModal();
+                }
+                return;
+            }
+
             // Couleurs de texte
             const colorBtn = e.target.closest('[data-color]');
             if (colorBtn) {
@@ -555,7 +744,6 @@ export async function initWysiwygEditor(target) {
  */
 export function autoInitWysiwygEditors(root) {
     const scope = root || document;
-    // Détecte les conteneurs explicites et les textareas avec les classes/attributs cibles
     const selectors = [
         '[data-wysiwyg-editor]',
         '[data-editor]',
@@ -564,7 +752,6 @@ export function autoInitWysiwygEditors(root) {
     ];
 
     scope.querySelectorAll(selectors.join(', ')).forEach(el => {
-        // Si c'est un wrapper qui contient un textarea, on l'initialise
         if (el.tagName === 'TEXTAREA' || el.querySelector('textarea')) {
             initWysiwygEditor(el);
         }
@@ -582,9 +769,13 @@ if (typeof htmx !== 'undefined') {
     });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+if (document.readyState === 'complete' || document.readyState === 'interactive') {
     autoInitWysiwygEditors(document);
-});
+} else {
+    document.addEventListener('DOMContentLoaded', () => {
+        autoInitWysiwygEditors(document);
+    });
+}
 
 document.addEventListener('htmx:afterSwap', (evt) => {
     if (evt.detail && evt.detail.target) {

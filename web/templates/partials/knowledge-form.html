@@ -155,6 +155,12 @@
 <script>
     if (typeof autoInitWysiwygEditors === 'function') {
         autoInitWysiwygEditors(document.getElementById('content_markdown')?.closest('form'));
+    } else {
+        window.addEventListener('tiptap:ready', () => {
+            if (typeof autoInitWysiwygEditors === 'function') {
+                autoInitWysiwygEditors(document.getElementById('content_markdown')?.closest('form'));
+            }
+        }, { once: true });
     }
 </script>
 {{end}}

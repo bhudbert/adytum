@@ -39,7 +39,7 @@
                 {{range .Documents}}
                 <div class="group picker-image-card relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white hover:border-blue-500 hover:shadow-md transition cursor-pointer"
                      data-gallery-id="{{.GalleryID}}"
-                     onclick="selectPickerImage('/documents/{{.ID}}/raw?size=original', '{{.Title}}', '{{$.TargetInputID}}')">
+                     onclick="selectPickerImage('/documents/{{.ID}}/raw?size=medium', '{{.Title}}', '{{$.TargetInputID}}')">
                     <div class="aspect-square w-full overflow-hidden bg-slate-100">
                         <img src="/documents/{{.ID}}/raw?size=thumb" alt="{{.Title}}" loading="lazy"
                              class="h-full w-full object-cover transition-transform group-hover:scale-105">
@@ -100,24 +100,32 @@ function filterPickerByGallery(galID) {
 }
 
 function selectPickerImage(url, title, targetInputID) {
+    // 1. Insertion prioritaire dans l'éditeur TipTap WYSIWYG actif
+    if (typeof window.insertImageIntoActiveEditor === 'function' && window.insertImageIntoActiveEditor(url, title)) {
+        closeImagePickerModal();
+        return;
+    }
+
     const mdSnippet = `![${title}](${url})\n`;
     
-    // Si un ID de textarea ou input cible a été passé en paramètre
+    // 2. Si un ID de textarea ou input cible a été passé en paramètre
     if (targetInputID) {
         const target = document.getElementById(targetInputID);
         if (target) {
             const start = target.selectionStart || target.value.length;
             const end = target.selectionEnd || target.value.length;
             target.value = target.value.substring(0, start) + mdSnippet + target.value.substring(end);
+            target.dispatchEvent(new Event('input', { bubbles: true }));
             target.focus();
         }
     } else {
-        // Recherche d'un textarea principal de fiche Markdown (ex: content ou question)
-        const activeTextarea = document.querySelector('textarea[name="content"], textarea[name="body"], textarea[name="question"], textarea[name="step1_content"]');
+        // 3. Recherche d'un textarea principal de fiche Markdown (ex: content ou question)
+        const activeTextarea = document.querySelector('textarea[name="content"], textarea[name="body"], textarea[name="question"], textarea[name="content_markdown"], textarea[name="step1_content"]');
         if (activeTextarea) {
             const start = activeTextarea.selectionStart || activeTextarea.value.length;
             const end = activeTextarea.selectionEnd || activeTextarea.value.length;
             activeTextarea.value = activeTextarea.value.substring(0, start) + mdSnippet + activeTextarea.value.substring(end);
+            activeTextarea.dispatchEvent(new Event('input', { bubbles: true }));
             activeTextarea.focus();
         } else {
             navigator.clipboard.writeText(mdSnippet);

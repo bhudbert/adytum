@@ -255,8 +255,9 @@ type AudioRepository interface {
 | Méthode | Route / URL | Type / Rendu | Rôle et Comportement |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/documents` | Page `home` (`documents`) | Hub principal documents (filtrable Image, PDF, Audio) |
-| `POST` | `/documents/upload` | Redirect `303` | Upload multipart d'un fichier binaire |
-| `GET` | `/documents/{id}/view` | Binaire / HTTP stream | Rendu de la variante média (`?variant=thumb/medium/original`) |
+| `POST` | `/documents/upload` | Redirect `303` ou JSON `201` | Upload multipart d'un fichier binaire. Répond en JSON `{id, title, url, original_url, thumb_url}` si `Accept: application/json` |
+| `GET` | `/documents/{id}/raw` | Binaire / HTTP stream | Rendu de la variante média (`?size=thumb/medium/original`) |
+| `GET` | `/documents/picker` | Fragment `image-picker` | Modale réutilisable pour sélection et insertion directe d'image |
 | `GET` | `/documents/audio/stream/{id}` | HTTP `206 Partial Content` | Streaming audio avec support seekable via header `Range` |
 | `GET` | `/documents/api/images` | JSON / Fragment | API de sélection d'images pour le sélecteur partagé |
 | `GET` | `/documents/audio` | Page `home` (`audio-list`) | Lecteur audio et bibliothèque musicale |
@@ -270,9 +271,15 @@ type AudioRepository interface {
    - Les fichiers uploadés sont stockés dans le répertoire configuré (`UPLOAD_BASE_DIR`), cloisonnés par sous-dossiers (`images/`, `images/variants/`, `audio/`, `pdf/`).
    - L'identifiant physique est basé sur un UUID/Text unique, décorrélé du nom original de fichier pour empêcher toute collision ou traversée de répertoire (*Path Traversal*).
 
-2. **Support Obligatoire du Header HTTP `Range` pour l'Audio** :
+2. **Intégration WYSIWYG TipTap & Médiathèque Fluide** :
+   - L'éditeur TipTap intègre `@tiptap/extension-image` pour l'insertion directe d'images avec persistance automatique en Markdown standard (`![alt](url)`).
+   - Bouton "+ Image" : permet l'import direct de fichiers locaux via `POST /documents/upload` (variante `medium`) ou le choix dans la médiathèque via `/documents/picker`.
+   - Les images insérées dans le contenu bénéficient d'un style unifié (`knowledges.css`) et d'une visionneuse interactive plein écran (Lightbox) au clic, résolvant automatiquement la variante originale haute résolution.
+
+3. **Support Obligatoire du Header HTTP `Range` pour l'Audio** :
    - Le streaming des pistes audio délègue à `http.ServeContent` qui analyse automatiquement les en-têtes `Range: bytes=start-end` et répond avec un code HTTP `206 Partial Content`.
    - Permet aux lecteurs Web et TUI de naviguer librement dans la timeline sans télécharger l'intégralité du fichier.
 
-3. **Intégrité des Variantes et Suppression en Cascade** :
+4. **Intégrité des Variantes et Suppression en Cascade** :
    - La suppression d'un document (`documents`) purge physiquement et logiquement ses variantes générées (`document_variants`) via `ON DELETE CASCADE`.
+
