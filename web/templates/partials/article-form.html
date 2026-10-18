@@ -1,21 +1,21 @@
 {{define "article-form"}}
-<div class="split-form-container">
+<div class="split-layout-container is-form">
     <form id="knowledge-article-form"
           action="/knowledge/pages/{{.Entry.ID}}/update" 
           method="POST" 
           hx-post="/knowledge/pages/{{.Entry.ID}}/update"
           hx-target="#main-content"
           hx-push-url="true"
-          class="split-form-grid">
+          class="split-layout-grid">
         <input type="hidden" name="book_id" value="{{.BookID}}">
 
         <!-- ========================================================================= -->
         <!-- COLONNE GAUCHE : BANDEAU VERTICAL BLEU CIEL (MÉTADONNÉES & CHAMPS SIMPLES) -->
         <!-- ========================================================================= -->
-        <aside class="split-form-sidebar">
-            <div class="split-form-sidebar-fields">
+        <aside class="split-layout-sidebar">
+            <div class="split-layout-sidebar-body">
                 <!-- En-tête du volet latéral -->
-                <div class="split-form-sidebar-header">
+                <div class="split-layout-sidebar-header">
                     <div class="flex items-center gap-2">
                         <span class="inline-flex h-2.5 w-2.5 rounded-full bg-sky-500 animate-pulse"></span>
                         <h2 class="text-xs font-bold uppercase tracking-wider text-sky-900">Métadonnées Note</h2>
@@ -94,7 +94,7 @@
             </div>
 
             <!-- Boutons d'action de soumission ancrés au bas du volet -->
-            <div class="split-form-sidebar-footer">
+            <div class="split-layout-sidebar-footer">
                 <button type="submit" 
                         class="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -116,9 +116,9 @@
         <!-- ========================================================================= -->
         <!-- COLONNE DROITE : ESPACE PRINCIPAL (ÉDITEUR RICHE / PLEINE HAUTEUR)         -->
         <!-- ========================================================================= -->
-        <main class="split-form-main">
+        <main class="split-layout-main">
             <!-- Barre supérieure d'état & bascule Markdown -->
-            <div class="split-form-main-header">
+            <div class="split-layout-main-header">
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Corps du contenu</span>
                     <span class="text-[11px] text-slate-400 hidden sm:inline">• Markdown GFM & Éditeur visuel</span>
@@ -135,7 +135,7 @@
             </div>
 
             <!-- Conteneur piloté par data-wysiwyg-editor s'étirant sur 100% de la hauteur -->
-            <div data-wysiwyg-editor class="split-form-main-body">
+            <div data-wysiwyg-editor class="split-layout-main-body">
                 <!-- Barre d'outils Tailwind moderne -->
                 <div class="tiptap-toolbar flex flex-col bg-slate-50 border-b border-slate-200 text-slate-700 shrink-0">
                     <!-- Ligne 1 : Outils généraux de texte, style et code -->

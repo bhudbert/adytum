@@ -218,12 +218,16 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
   - **Affichage conditionnel du message vide** : Le message *"Aucun livre dans ce domaine"* ne s'affiche que si le domaine ET l'ensemble de ses sous-catégories sont dépourvus de livre (`not .Books` et `not .HasSubcategoryBooks`). Si une sous-catégorie contient au moins un manuel, la mention est omise.
   - **Compteur global par domaine** : L'en-tête de chaque domaine affiche le nombre total de manuels (`.TotalBooksCount`), incluant les manuels des sous-catégories directes et indirectes.
 - **Formulaires d'édition (`/knowledge/pages/{id}/edit`, etc.)** : Les types de document et tags transversaux proposés dans les sélecteurs sont restreints via `ListForEntity(ctx, "knowledge")`. Si une fiche existante référence déjà un type ou tag historique non tagué "knowledge", celui-ci est maintenu dans la liste pour éviter toute perte d'assignation.
-  - **Structure en Deux Colonnes (Master-Detail) & Classes Centralisées (`.split-form-*`)** : Le formulaire (`article-form.html` / `knowledge-page-edit.html`) utilise le composant centralisé défini dans `web/static/styles.css` :
-    - `.split-form-container` : Cadre arrondi avec ombre et hauteur complète `calc(100vh - 8rem)`.
-    - `.split-form-grid` : Grille flexible Master-Detail `lg:grid-cols-[320px_1fr]`.
-    - `.split-form-sidebar` : Volet latéral bleu ciel de largeur $x = 320px$ (`w-80`), structuré en `.split-form-sidebar-fields`, `.split-form-sidebar-header` et `.split-form-sidebar-footer`.
-    - `.split-form-main` : Espace principal droite de largeur $x + y = 1280px$ (`80rem`), structuré en `.split-form-main-header` et `.split-form-main-body` (`flex-1 min-h-0`).
-    - *Largeur globale* : Encadrée par `.note-layout-width` ($x + x + y = 1600px$) dans `base.html`.
+  - **Lecteur de Manuel (Vue "Book" `knowledge-reader.html`) & Composant Split Layout (`.split-layout-*`)** :
+    - La vue de lecture d'un livre/manuel adopte le composant universel `.split-layout-container.is-view` de largeur $x + x + y = 1600px$ (`.split-layout-width`).
+    - Volet latéral gauche (`.split-layout-sidebar`, $x = 320px$, dégradé bleu ciel `#f0f9ff` vers `#e0f2fe`) : navigation arborescente TOC (chapitres et pages) avec scroll dédié, mise en exergue du document actif et raccourci de réorganisation.
+    - Espace principal droit (`.split-layout-main`, $x + y = 1280px$) : fil d'Ariane, badges transversaux, boutons d'action (édition), rendu Goldmark stylisé (`.knowledge-content`) et pagination séquentielle (Précédent / Suivant).
+  - **Structure en Deux Colonnes (Master-Detail) des Formulaires & Classes Centralisées (`.split-form-*` / `.split-layout-*`)** : Le formulaire (`article-form.html` / `knowledge-page-edit.html`) utilise le composant centralisé défini dans `web/static/styles.css` :
+    - `.split-form-container` / `.split-layout-container.is-form` : Cadre arrondi avec ombre et hauteur complète `calc(100vh - 8rem)`.
+    - `.split-form-grid` / `.split-layout-grid` : Grille flexible Master-Detail `lg:grid-cols-[320px_1fr]`.
+    - `.split-form-sidebar` / `.split-layout-sidebar` : Volet latéral bleu ciel de largeur $x = 320px$ (`w-80`), structuré en `.split-layout-sidebar-fields`, `.split-layout-sidebar-header` et `.split-layout-sidebar-footer`.
+    - `.split-form-main` / `.split-layout-main` : Espace principal droite de largeur $x + y = 1280px$ (`80rem`), structuré en `.split-layout-main-header` et `.split-layout-main-body` (`flex-1 min-h-0`).
+    - *Largeur globale* : Encadrée par `.split-layout-width` ($x + x + y = 1600px$) dans `base.html`.
     - *Intégrité HTMX* : La balise `<form>` enveloppe les deux colonnes de façon à soumettre l'intégralité des données en une seule requête `hx-post="/knowledge/pages/{id}/update"`.
   - **Éditeur WYSIWYG & Synchronisation Markdown** : Le formulaire intègre un éditeur riche visuel (TipTap 2 via CDN ESM `esm.sh` avec l'extension `tiptap-markdown`). Le conteneur visuel synchronise automatiquement le contenu avec le champ `<textarea name="content_markdown">` masqué.
   - **Styles de texte & Couleurs (`TextStyle` & `Color`)** : Palette de couleurs prédéfinies et sélecteur couleur libre intégrés à la barre d'outils. Les couleurs appliquées sont sérialisées en balises HTML `<span style="color: ...">` acceptées par Goldmark (`html.WithUnsafe()`).

@@ -198,3 +198,22 @@ L'éditeur riche visuel TipTap 2 est centralisé et généralisé à l'ensemble 
   - À chaque frappe (`onUpdate`), la sérialisation Markdown est injectée dans le `<textarea>` sous-jacent et un événement DOM `input` est déclenché.
   - Interception des événements de soumission classique `submit` et HTMX `htmx:configRequest` sur le `<form>` englobant pour garantir une synchronisation préalable au transit réseau (`hx-post` / `hx-put`).
   - Détection automatique sur chargement de page (`DOMContentLoaded`), injection HTMX (`htmx.onLoad`, `htmx:afterSwap`), et destruction propre des instances ProseMirror lors du démontage DOM (`htmx:beforeCleanupElement`).
+
+---
+
+## 11. Composant de Mise en Page Universel 2 Colonnes (`.split-layout-*`)
+
+Afin d'uniformiser l'expérience utilisateur et d'offrir une ergonomie "Master-Detail" cohérente et aérée sur les écrans larges ($x + x + y = 1600\text{px}$), le composant CSS `.split-layout-*` (`web/static/styles.css`) standardise la découpe verticale en 2 colonnes :
+
+- **Architecture visuelle & Proportions** :
+  - **Largeur conteneur (`.split-layout-width`)** : Largeur maximale portée à $1600\text{px}$ (contre $1280\text{px}$ par défaut pour le reste du backoffice).
+  - **Colonne de gauche / Sidebar (`.split-layout-sidebar`)** : Largeur fixe de $x = 320\text{px}$ (`flex: 0 0 320px`), habillée d'un fond dégradé bleu ciel (`#f0f9ff` vers `#e0f2fe`) avec bordure droite (`#bae6fd`). Elle regroupe les informations génériques, métadonnées, navigation ou profil.
+  - **Zone principale droite (`.split-layout-main`)** : Espace étendu prenant le reste de la largeur disponible ($x + y \approx 1280\text{px}$, `flex: 1 1 0%`), avec fond blanc ou neutre, optimisé pour les contenus volumineux et éditeurs.
+- **Modes d'utilisation (`.is-form` vs `.is-view`)** :
+  - **Mode Formulaire / Édition (`.split-layout-container.is-form`)** : Hauteur fixe calculée `calc(100vh - 8.5rem)` avec zone de saisie principale (éditeur WYSIWYG / Markdown textarea) étirée à 100% sans ascenseur global de page. Appliqué aux formulaires de notes (`knowledge-form.html`, `knowledge-edit-form.html`, alias `.split-form-*`).
+  - **Mode Consultation / Visualisation (`.split-layout-container.is-view`)** : Hauteur minimale `min-height: calc(100vh - 8rem)` et ascenseurs indépendants sur chaque volet (`overflow-y: auto`).
+- **Cas d'application transversaux** :
+  1. **Prise de notes & fiches** : Volet gauche pour le titre, statut, catégorie, tags et attributs dynamiques ; volet droit pour l'éditeur plein écran.
+  2. **Lecteur de livre / Connaissances (`knowledge-reader.html`)** : Volet gauche pour le livre, titre de chapitre et arborescence du sommaire (TOC cliquable) ; volet droit pour le fil d'Ariane, badges, contenu Markdown stylisé (`.knowledge-content`) et pagination séquentielle.
+  3. **Fiche Personne (`person-detail.html`)** : Volet gauche pour l'identité, avatar, coordonnées (email, tél, anniversaire, adresse postale), organisation active et boutons d'action ; volet droit pour la section unique **Parcours** (timeline des affiliations organisationnelles et historique des affectations).
+

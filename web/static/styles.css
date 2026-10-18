@@ -7,23 +7,25 @@
    1. Largeur globale de page étendue (x + x + y = 1600px / 100rem)
    Permet d'ajouter le volet latéral (x = 320px) sans réduire la zone de corps (x+y = 1280px).
    -------------------------------------------------------------------------- */
+.split-layout-width,
 .note-layout-width {
     max-width: calc(80rem + 320px) !important; /* 1600px */
     width: 100%;
 }
 
 /* --------------------------------------------------------------------------
-   2. Composant Universel : Formulaire en Deux Colonnes (Master-Detail / Split)
-   Utilisable pour tout écran de création ou d'édition nécessitant un volet latéral
-   de métadonnées (gauche) et un espace de travail étiré à 100% (droite).
+   2. Composant Universel : Deux Colonnes (Master-Detail / Split)
+   Composant universel réutilisable pour :
+   - Les formulaires d'édition/création (volet de propriétés à gauche, textarea/éditeur à droite)
+   - Les vues de lecture (sommaire du livre à gauche, contenu à droite)
+   - Les fiches profil/entité (coordonnées/identité à gauche, projets/parcours à droite)
    -------------------------------------------------------------------------- */
 
-/* Cadre principal englobant plein écran */
+/* Cadre principal englobant */
+.split-layout-container,
 .split-form-container {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 8rem);
-    min-height: 640px;
     background-color: #ffffff;
     border-radius: 1rem;
     border: 1px solid #e2e8f0;
@@ -31,7 +33,20 @@
     overflow: hidden;
 }
 
+/* Formulaires plein écran à hauteur fixe */
+.split-form-container,
+.split-layout-container.is-form {
+    height: calc(100vh - 8rem);
+    min-height: 640px;
+}
+
+/* Vues de consultation à hauteur adaptable */
+.split-layout-container.is-view {
+    min-height: calc(100vh - 8rem);
+}
+
 /* Grille interne 2 colonnes (x = 320px pour le volet, 1fr pour le corps) */
+.split-layout-grid,
 .split-form-grid {
     flex: 1 1 0%;
     display: flex;
@@ -41,13 +56,15 @@
 }
 
 @media (min-width: 1024px) {
+    .split-layout-grid,
     .split-form-grid {
         display: grid;
         grid-template-columns: 320px 1fr;
     }
 }
 
-/* Volet vertical gauche bleu ciel (Master / Métadonnées) */
+/* Volet vertical gauche bleu ciel (Master / Informations génériques / Métadonnées) */
+.split-layout-sidebar,
 .split-form-sidebar {
     width: 100%;
     display: flex;
@@ -58,10 +75,10 @@
     padding: 1.25rem;
     overflow-y: auto;
     flex-shrink: 0;
-    user-select: none;
 }
 
 @media (min-width: 1024px) {
+    .split-layout-sidebar,
     .split-form-sidebar {
         width: 320px;
         border-bottom: none;
@@ -70,6 +87,7 @@
 }
 
 /* En-tête du volet latéral */
+.split-layout-sidebar-header,
 .split-form-sidebar-header {
     display: flex;
     align-items: center;
@@ -79,14 +97,18 @@
     margin-bottom: 1rem;
 }
 
-/* Liste des champs du volet latéral */
+/* Corps / Liste des champs du volet latéral */
+.split-layout-sidebar-body,
+.split-layout-sidebar-fields,
 .split-form-sidebar-fields {
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    flex: 1 1 0%;
 }
 
-/* Pied d'actions du volet latéral (Enregistrer, Annuler) */
+/* Pied d'actions du volet latéral */
+.split-layout-sidebar-footer,
 .split-form-sidebar-footer {
     padding-top: 1.25rem;
     margin-top: 1.25rem;
@@ -96,7 +118,8 @@
     gap: 0.625rem;
 }
 
-/* Espace principal droite (Detail / Éditeur) */
+/* Espace principal droite (Detail / Éditeur / Contenus empilés) */
+.split-layout-main,
 .split-form-main {
     flex: 1 1 0%;
     min-height: 0;
@@ -104,10 +127,11 @@
     display: flex;
     flex-direction: column;
     background-color: #ffffff;
-    overflow: hidden;
+    overflow-y: auto;
 }
 
 /* Barre supérieure de l'espace principal */
+.split-layout-main-header,
 .split-form-main-header {
     display: flex;
     align-items: center;
@@ -116,19 +140,19 @@
     border-bottom: 1px solid #e2e8f0;
     background-color: rgba(248, 250, 252, 0.75);
     flex-shrink: 0;
-    user-select: none;
 }
 
-/* Corps du texte / Zone d'édition pleine hauteur */
+/* Corps du texte / Zone d'édition ou d'empilement droite */
+.split-layout-main-body,
 .split-form-main-body {
     flex: 1 1 0%;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
 }
 
 /* Zone textarea étirée à 100% de la hauteur */
+.split-layout-textarea,
 .split-form-textarea {
     flex: 1 1 0%;
     width: 100%;
@@ -147,6 +171,7 @@
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.split-layout-textarea:focus,
 .split-form-textarea:focus {
     border-color: #0ea5e9;
     box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);

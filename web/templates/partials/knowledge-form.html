@@ -1,16 +1,16 @@
 {{define "knowledge-form"}}
-<div class="split-form-container">
-    <form class="split-form-grid" 
+<div class="split-layout-container is-form">
+    <form class="split-layout-grid" 
           action="/knowledge" 
           method="post">
 
         <!-- ========================================================================= -->
         <!-- COLONNE GAUCHE : BANDEAU VERTICAL BLEU CIEL (MÉTADONNÉES DE LA FICHE/NOTE) -->
         <!-- ========================================================================= -->
-        <aside class="split-form-sidebar">
-            <div class="split-form-sidebar-fields">
+        <aside class="split-layout-sidebar">
+            <div class="split-layout-sidebar-body">
                 <!-- En-tête du volet -->
-                <div class="split-form-sidebar-header">
+                <div class="split-layout-sidebar-header">
                     <div class="flex items-center gap-2">
                         <span class="inline-flex h-2.5 w-2.5 rounded-full bg-sky-500 animate-pulse"></span>
                         <h2 class="text-xs font-bold uppercase tracking-wider text-sky-900">Nouvelle note</h2>
@@ -111,7 +111,7 @@
             </div>
 
             <!-- Pied de page du volet gauche : Boutons d'action -->
-            <div class="split-form-sidebar-footer">
+            <div class="split-layout-sidebar-footer">
                 <button type="submit" 
                         class="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -129,9 +129,9 @@
         <!-- ========================================================================= -->
         <!-- COLONNE DROITE : ESPACE PRINCIPAL (CORPS DE LA NOTE / PLEINE HAUTEUR)     -->
         <!-- ========================================================================= -->
-        <main class="split-form-main">
+        <main class="split-layout-main">
             <!-- Barre supérieure de titre -->
-            <div class="split-form-main-header">
+            <div class="split-layout-main-header">
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Corps du contenu (Note / Fiche)</span>
                 </div>
@@ -141,12 +141,12 @@
             </div>
 
             <!-- Zone de saisie s'étirant sur 100% de la hauteur -->
-            <div class="split-form-main-body knowledge-content p-4">
+            <div class="split-layout-main-body knowledge-content p-4">
                 <textarea id="content_markdown" 
                           name="content_markdown" 
                           data-editor
                           placeholder="# Titre de section&#10;&#10;Rédigez votre contenu ici en Markdown...&#10;&#10;- Liste à puces&#10;- **Gras** et *Italique*&#10;&#10;| Colonne 1 | Colonne 2 |&#10;|---|---|&#10;| Valeur | Valeur |"
-                          class="split-form-textarea shadow-2xs"></textarea>
+                          class="split-layout-textarea shadow-2xs"></textarea>
             </div>
         </main>
     </form>
