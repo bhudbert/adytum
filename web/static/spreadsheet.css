@@ -1,0 +1,81 @@
+/* Conteneur général avec une bordure externe propre */
+.table-container {
+  display: inline-block;
+  border: 1px solid #b0b0b0;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.spreadsheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: Arial, sans-serif;
+  /* Police neutre proche d'un tableur */
+  font-size: 0.9rem;
+  color: #222;
+  background-color: #ffffff;
+  text-align: left;
+}
+
+/* En-tête coloré (modifiable en rouge, vert, etc.) */
+.spreadsheet-table th {
+  background-color: #2563eb;
+  /* Bleu tableur moderne (ou #dc2626 pour du rouge, #16a34a pour du vert) */
+  color: #ffffff;
+  font-weight: bold;
+  padding: 10px 14px;
+  border: 1px solid #1d4ed8;
+  /* Bordure assortie légèrement plus sombre */
+  text-align: center;
+}
+
+/* Cellules avec le quadrillage typique d'un tableur */
+.spreadsheet-table td {
+  padding: 8px 14px;
+  border: 1px solid #d1d5db;
+  /* Grille visible mais discrète */
+}
+
+/* Alternance des lignes : une sur deux légèrement grisée (zébrage) */
+.spreadsheet-table tbody tr:nth-child(even) {
+  background-color: #f9fafb;
+}
+
+.spreadsheet-table tbody tr:nth-child(odd) {
+  background-color: #ffffff;
+}
+
+/* Effet au survol de la ligne */
+.spreadsheet-table tbody tr:hover {
+  background-color: #f3f4f6;
+}
+
+/* Alignement numérique standard pour les prix/quantités */
+.spreadsheet-table td:nth-child(2),
+.spreadsheet-table td:nth-child(3),
+.spreadsheet-table td:nth-child(4) {
+  text-align: right;
+}
+
+/* Cellule de résultat unitaire (ex: un calcul de ligne) */
+.cell-result {
+  background-color: #fefce8;
+  /* Jaune très pâle, style "cellule calculée" */
+  font-family: monospace;
+}
+
+/* Ligne de total */
+.row-total {
+  font-weight: bold;
+  background-color: #f3f4f6 !important;
+}
+
+/* Cellule de résultat final mise en valeur */
+.cell-highlight {
+  background-color: #dcfce7;
+  /* Vert très clair de validation */
+  color: #166534;
+  font-weight: bold;
+  font-family: monospace;
+}

@@ -291,10 +291,6 @@
 </section>
 {{else if or (eq .Page "notes-new") (eq .Page "knowledge-new")}}
 <section class="space-y-4">
-    <div>
-        <h2 class="text-lg font-semibold text-slate-900">Nouvelle note</h2>
-        <p class="text-sm text-slate-500">Créez une note simple ou un brouillon.</p>
-    </div>
     {{template "knowledge-form" .}}
 </section>
 {{else if or (eq .Page "notes-detail") (eq .Page "knowledge-detail")}}
@@ -303,9 +299,6 @@
 </section>
 {{else if or (eq .Page "notes-edit") (eq .Page "knowledge-edit")}}
 <section class="space-y-4">
-    <div>
-        <h2 class="text-lg font-semibold text-slate-900">Modifier la note</h2>
-    </div>
     {{template "knowledge-edit-form" .}}
 </section>
 {{else if eq .Page "knowledge-reader"}}

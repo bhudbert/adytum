@@ -1,82 +1,161 @@
 {{define "knowledge-edit-form"}}
-<section class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-soft w-full">
-    <form class="space-y-5" action="/knowledge/{{.KnowledgeEntry.ID}}/update" method="post">
-        <div class="grid gap-4 sm:grid-cols-12">
-            <div class="sm:col-span-8 space-y-2">
-                <label for="title" class="text-sm font-medium text-slate-700">Titre de la fiche <span class="text-rose-500">*</span></label>
-                <input id="title" name="title" type="text" value="{{.KnowledgeEntry.Title}}" required class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+<div class="split-form-container">
+    <form class="split-form-grid" 
+          action="/knowledge/{{.KnowledgeEntry.ID}}/update" 
+          method="post">
+
+        <!-- ========================================================================= -->
+        <!-- COLONNE GAUCHE : BANDEAU VERTICAL BLEU CIEL (MÉTADONNÉES DE LA FICHE/NOTE) -->
+        <!-- ========================================================================= -->
+        <aside class="split-form-sidebar">
+            <div class="split-form-sidebar-fields">
+                <!-- En-tête du volet -->
+                <div class="split-form-sidebar-header">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex h-2.5 w-2.5 rounded-full bg-sky-500 animate-pulse"></span>
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-sky-900">Propriétés de la note</h2>
+                    </div>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-sky-100 text-sky-700 font-semibold border border-sky-200">
+                        #{{.KnowledgeEntry.ID}}
+                    </span>
+                </div>
+
+                <!-- Titre -->
+                <div>
+                    <label for="title" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                        Titre de la fiche <span class="text-rose-500">*</span>
+                    </label>
+                    <input id="title" 
+                           name="title" 
+                           type="text" 
+                           value="{{.KnowledgeEntry.Title}}" 
+                           required 
+                           class="w-full rounded-xl border border-sky-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-200 shadow-2xs">
+                </div>
+
+                <!-- Type de fiche & Catégorie -->
+                <div class="space-y-3">
+                    <div>
+                        <label for="type_id" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Type de fiche
+                        </label>
+                        <select id="type_id" 
+                                name="type_id" 
+                                class="w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-200 shadow-2xs">
+                            <option value="">-- Aucun type --</option>
+                            {{$currentType := .KnowledgeEntry.TypeID}}
+                            {{range .MetadataTypes}}
+                            <option value="{{.ID}}" {{if eq .ID $currentType}}selected{{end}}>{{.Name}}</option>
+                            {{end}}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="category_id" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                            Catégorie
+                        </label>
+                        <select id="category_id" 
+                                name="category_id"
+                                hx-get="/knowledge/fields-template?entry_id={{.KnowledgeEntry.ID}}"
+                                hx-target="#category-fields-container"
+                                hx-swap="outerHTML"
+                                hx-trigger="change"
+                                class="w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-200 shadow-2xs">
+                            <option value="">-- Aucune catégorie --</option>
+                            {{$currentCat := .KnowledgeEntry.CategoryID}}
+                            {{range .MetadataCategories}}
+                            <option value="{{.ID}}" {{if eq .ID $currentCat}}selected{{end}}>{{.Name}}</option>
+                            {{end}}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Slug URL -->
+                <div>
+                    <label for="slug" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                        Slug URL
+                    </label>
+                    <input id="slug" 
+                           name="slug" 
+                           type="text" 
+                           value="{{.KnowledgeEntry.Slug}}" 
+                           class="w-full rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 outline-none transition focus:border-sky-500 shadow-2xs">
+                </div>
+
+                <!-- Conteneur dynamique des attributs de la catégorie -->
+                <div class="bg-white/80 p-3 rounded-xl border border-sky-200/80 shadow-2xs">
+                    {{template "knowledge-fields-template" .}}
+                </div>
+
+                <!-- Résumé synthétique -->
+                <div>
+                    <label for="summary" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
+                        Résumé synthétique
+                    </label>
+                    <textarea id="summary" 
+                              name="summary" 
+                              rows="2" 
+                              class="w-full rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none transition focus:border-sky-500 shadow-2xs">{{.KnowledgeEntry.Summary}}</textarea>
+                </div>
+
+                <!-- Case Publié -->
+                <div class="pt-1">
+                    <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                        <input type="checkbox" 
+                               name="is_published" 
+                               value="true" 
+                               {{if .KnowledgeEntry.IsPublished}}checked{{end}} 
+                               class="rounded border-sky-300 text-sky-600 focus:ring-sky-400 h-4 w-4">
+                        <span>Publié (visible)</span>
+                    </label>
+                </div>
             </div>
 
-            <div class="sm:col-span-4 space-y-2">
-                <label for="type_id" class="text-sm font-medium text-slate-700">Type de fiche</label>
-                <select id="type_id" name="type_id" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                    <option value="">-- Aucun type --</option>
-                    {{$currentType := .KnowledgeEntry.TypeID}}
-                    {{range .MetadataTypes}}
-                    <option value="{{.ID}}" {{if eq .ID $currentType}}selected{{end}}>{{.Name}}</option>
-                    {{end}}
-                </select>
-            </div>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-12">
-            <div class="sm:col-span-6 space-y-2">
-                <label for="category_id" class="text-sm font-medium text-slate-700">Catégorie</label>
-                <select id="category_id" name="category_id"
-                        hx-get="/knowledge/fields-template?entry_id={{.KnowledgeEntry.ID}}"
-                        hx-target="#category-fields-container"
-                        hx-swap="outerHTML"
-                        hx-trigger="change"
-                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                    <option value="">-- Aucune catégorie --</option>
-                    {{$currentCat := .KnowledgeEntry.CategoryID}}
-                    {{range .MetadataCategories}}
-                    <option value="{{.ID}}" {{if eq .ID $currentCat}}selected{{end}}>{{.Name}}</option>
-                    {{end}}
-                </select>
-            </div>
-
-            <div class="sm:col-span-6 space-y-2">
-                <label for="slug" class="text-sm font-medium text-slate-700">Slug URL</label>
-                <input id="slug" name="slug" type="text" value="{{.KnowledgeEntry.Slug}}" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none font-mono text-xs transition focus:border-brand-500">
-            </div>
-        </div>
-
-        <!-- Conteneur dynamique des attributs de la catégorie -->
-        {{template "knowledge-fields-template" .}}
-
-        <div class="space-y-2">
-            <label for="summary" class="text-sm font-medium text-slate-700">Résumé synthétique</label>
-            <textarea id="summary" name="summary" rows="2" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-brand-500">{{.KnowledgeEntry.Summary}}</textarea>
-        </div>
-
-        <!-- Éditeur WYSIWYG TipTap -->
-        <div class="space-y-2 pt-2">
-            <div class="flex items-center justify-between">
-                <label for="content_markdown" class="text-sm font-medium text-slate-700">Corps du contenu (Note / Fiche)</label>
-                <span class="text-xs text-slate-400 font-mono">Format Markdown GFM & Éditeur visuel</span>
-            </div>
-
-            <textarea id="content_markdown" name="content_markdown" rows="14" data-editor
-                      placeholder="Rédigez votre contenu ici..."
-                      class="wysiwyg-editor w-full rounded-xl border border-slate-300 bg-white p-3.5 text-xs font-mono text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">{{.KnowledgeEntry.ContentMarkdown}}</textarea>
-        </div>
-
-        <div class="flex items-center justify-between pt-4 border-t border-slate-200">
-            <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
-                <input type="checkbox" name="is_published" value="true" {{if .KnowledgeEntry.IsPublished}}checked{{end}} class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
-                Publié (visible)
-            </label>
-
-            <div class="flex items-center gap-3">
-                <button type="submit" class="inline-flex items-center justify-center rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600">
-                    Enregistrer les modifications
+            <!-- Pied de page du volet gauche : Boutons d'action -->
+            <div class="split-form-sidebar-footer">
+                <button type="submit" 
+                        class="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>Enregistrer</span>
                 </button>
-                <a href="/knowledge/{{.KnowledgeEntry.ID}}" class="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+                <a href="/knowledge/{{.KnowledgeEntry.ID}}" 
+                   class="w-full flex items-center justify-center rounded-xl border border-sky-200 bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-sky-50 hover:text-slate-800 transition">
                     Retour à la fiche
                 </a>
             </div>
-        </div>
+        </aside>
+
+        <!-- ========================================================================= -->
+        <!-- COLONNE DROITE : ESPACE PRINCIPAL (CORPS DE LA NOTE / PLEINE HAUTEUR)     -->
+        <!-- ========================================================================= -->
+        <main class="split-form-main">
+            <!-- Barre supérieure de titre -->
+            <div class="split-form-main-header">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Corps du contenu (Note / Fiche)</span>
+                </div>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
+                    Format Markdown GFM & Éditeur visuel
+                </span>
+            </div>
+
+            <!-- Zone de saisie s'étirant sur 100% de la hauteur -->
+            <div class="split-form-main-body knowledge-content p-4">
+                <textarea id="content_markdown" 
+                          name="content_markdown" 
+                          data-editor
+                          placeholder="Rédigez votre contenu ici en Markdown..."
+                          class="split-form-textarea shadow-2xs">{{.KnowledgeEntry.ContentMarkdown}}</textarea>
+            </div>
+        </main>
     </form>
-</section>
+</div>
+
+<script>
+    if (typeof autoInitWysiwygEditors === 'function') {
+        autoInitWysiwygEditors(document.getElementById('content_markdown')?.closest('form'));
+    }
+</script>
 {{end}}

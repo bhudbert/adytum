@@ -1,3 +1,165 @@
-/* Legacy stylesheet kept for future assets.
-   The interface is now styled with Tailwind CDN templates. */
+/* ==========================================================================
+   Adytum - Styles Centralisés & Composants Réutilisables
+   ========================================================================== */
+@import url('/static/knowledges.css');
 
+/* --------------------------------------------------------------------------
+   1. Largeur globale de page étendue (x + x + y = 1600px / 100rem)
+   Permet d'ajouter le volet latéral (x = 320px) sans réduire la zone de corps (x+y = 1280px).
+   -------------------------------------------------------------------------- */
+.note-layout-width {
+    max-width: calc(80rem + 320px) !important; /* 1600px */
+    width: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   2. Composant Universel : Formulaire en Deux Colonnes (Master-Detail / Split)
+   Utilisable pour tout écran de création ou d'édition nécessitant un volet latéral
+   de métadonnées (gauche) et un espace de travail étiré à 100% (droite).
+   -------------------------------------------------------------------------- */
+
+/* Cadre principal englobant plein écran */
+.split-form-container {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 8rem);
+    min-height: 640px;
+    background-color: #ffffff;
+    border-radius: 1rem;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 10px 30px rgba(2, 6, 23, 0.08);
+    overflow: hidden;
+}
+
+/* Grille interne 2 colonnes (x = 320px pour le volet, 1fr pour le corps) */
+.split-form-grid {
+    flex: 1 1 0%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+    .split-form-grid {
+        display: grid;
+        grid-template-columns: 320px 1fr;
+    }
+}
+
+/* Volet vertical gauche bleu ciel (Master / Métadonnées) */
+.split-form-sidebar {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: linear-gradient(180deg, #f0f9ff 0%, rgba(240, 249, 255, 0.85) 50%, rgba(224, 242, 254, 0.65) 100%);
+    border-bottom: 1px solid #bae6fd;
+    padding: 1.25rem;
+    overflow-y: auto;
+    flex-shrink: 0;
+    user-select: none;
+}
+
+@media (min-width: 1024px) {
+    .split-form-sidebar {
+        width: 320px;
+        border-bottom: none;
+        border-right: 1px solid #bae6fd;
+    }
+}
+
+/* En-tête du volet latéral */
+.split-form-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(186, 230, 253, 0.7);
+    padding-bottom: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+/* Liste des champs du volet latéral */
+.split-form-sidebar-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* Pied d'actions du volet latéral (Enregistrer, Annuler) */
+.split-form-sidebar-footer {
+    padding-top: 1.25rem;
+    margin-top: 1.25rem;
+    border-top: 1px solid rgba(186, 230, 253, 0.7);
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
+/* Espace principal droite (Detail / Éditeur) */
+.split-form-main {
+    flex: 1 1 0%;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background-color: #ffffff;
+    overflow: hidden;
+}
+
+/* Barre supérieure de l'espace principal */
+.split-form-main-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid #e2e8f0;
+    background-color: rgba(248, 250, 252, 0.75);
+    flex-shrink: 0;
+    user-select: none;
+}
+
+/* Corps du texte / Zone d'édition pleine hauteur */
+.split-form-main-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* Zone textarea étirée à 100% de la hauteur */
+.split-form-textarea {
+    flex: 1 1 0%;
+    width: 100%;
+    min-height: 0;
+    border-radius: 0.75rem;
+    border: 1px solid #e2e8f0;
+    background-color: #ffffff;
+    padding: 1.25rem;
+    font-size: 0.875rem;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    color: #0f172a;
+    outline: none;
+    line-height: 1.625;
+    resize: none;
+    overflow-y: auto;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.split-form-textarea:focus {
+    border-color: #0ea5e9;
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+}
+
+/* --------------------------------------------------------------------------
+   3. Extension TipTap / Éditeur WYSIWYG
+   -------------------------------------------------------------------------- */
+.tiptap-editor-surface .ProseMirror {
+    min-height: 100%;
+    outline: none;
+}
+
+.tiptap-editor-surface .ProseMirror > *:first-child {
+    margin-top: 0;
+}

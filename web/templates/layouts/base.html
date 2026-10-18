@@ -42,314 +42,9 @@
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="/static/knowledges.css">
     <style>
-        /* Typographie & Rendu Markdown Moderne */
-        .prose {
-            color: #334155;
-            font-size: 0.95rem;
-            line-height: 1.75;
-        }
-        .prose h1 {
-            font-size: 1.875rem;
-            line-height: 2.25rem;
-            font-weight: 800;
-            letter-spacing: -0.025em;
-            margin-top: 2rem;
-            margin-bottom: 1rem;
-            color: #0f172a;
-        }
-        .prose h1:first-child {
-            margin-top: 0;
-        }
-        .prose h2 {
-            font-size: 1.4rem;
-            line-height: 2rem;
-            font-weight: 700;
-            letter-spacing: -0.02em;
-            margin-top: 2.25rem;
-            margin-bottom: 0.875rem;
-            color: #0f172a;
-            padding-bottom: 0.5rem;
-            border-bottom: 1px solid #e2e8f0;
-            position: relative;
-        }
-        .prose h2::after {
-            content: '';
-            position: absolute;
-            bottom: -1px;
-            left: 0;
-            width: 48px;
-            height: 2px;
-            background: linear-gradient(90deg, #4f46e5, #06b6d4);
-            border-radius: 9999px;
-        }
-        .prose h3 {
-            font-size: 1.18rem;
-            line-height: 1.75rem;
-            font-weight: 600;
-            margin-top: 1.75rem;
-            margin-bottom: 0.625rem;
-            color: #1e293b;
-        }
-        .prose h4 {
-            font-size: 1.05rem;
-            line-height: 1.5rem;
-            font-weight: 600;
-            margin-top: 1.25rem;
-            margin-bottom: 0.5rem;
-            color: #334155;
-        }
-        .prose p {
-            margin-top: 1rem;
-            margin-bottom: 1rem;
-            color: #334155;
-        }
-        .prose strong {
-            font-weight: 700;
-            color: #0f172a;
-        }
-        .prose a {
-            color: #4f46e5;
-            text-decoration: underline;
-            text-underline-offset: 3px;
-            text-decoration-color: #a5b4fc;
-            font-weight: 500;
-            transition: color 0.15s ease, text-decoration-color 0.15s ease;
-        }
-        .prose a:hover {
-            color: #3730a3;
-            text-decoration-color: #4f46e5;
-        }
-        .prose ul:not(.task-list) {
-            list-style-type: none;
-            padding-left: 0.25rem;
-            margin-top: 0.875rem;
-            margin-bottom: 0.875rem;
-        }
-        .prose ul:not(.task-list) > li {
-            position: relative;
-            padding-left: 1.5rem;
-            margin-top: 0.375rem;
-            margin-bottom: 0.375rem;
-            color: #334155;
-        }
-        .prose ul:not(.task-list) > li::before {
-            content: '';
-            position: absolute;
-            left: 0.35rem;
-            top: 0.65rem;
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background-color: #6366f1;
-        }
-        .prose ol {
-            list-style-type: decimal;
-            padding-left: 1.5rem;
-            margin-top: 0.875rem;
-            margin-bottom: 0.875rem;
-        }
-        .prose ol > li {
-            margin-top: 0.375rem;
-            margin-bottom: 0.375rem;
-            padding-left: 0.25rem;
-            color: #334155;
-        }
-        .prose ul.task-list {
-            list-style-type: none;
-            padding-left: 0;
-            margin-top: 0.75rem;
-            margin-bottom: 0.75rem;
-        }
-        .prose li.task-list-item {
-            display: flex;
-            align-items: flex-start;
-            gap: 0.625rem;
-            margin-top: 0.4rem;
-            margin-bottom: 0.4rem;
-        }
-        .prose li.task-list-item input[type="checkbox"] {
-            margin-top: 0.25rem;
-            width: 1.1rem;
-            height: 1.1rem;
-            border-radius: 0.35rem;
-            border: 1.5px solid #94a3b8;
-            accent-color: #4f46e5;
-            cursor: default;
-        }
-        .prose blockquote {
-            position: relative;
-            border-left: 4px solid #6366f1;
-            background: linear-gradient(135deg, rgba(238, 242, 255, 0.7) 0%, rgba(248, 250, 252, 0.9) 100%);
-            border-radius: 0 0.875rem 0.875rem 0;
-            padding: 1rem 1.25rem;
-            margin: 1.5rem 0;
-            color: #334155;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-        }
-        .prose blockquote p {
-            margin: 0;
-            line-height: 1.65;
-        }
-        .prose blockquote p:not(:last-child) {
-            margin-bottom: 0.5rem;
-        }
-        .prose code:not(pre code) {
-            background-color: #f1f5f9;
-            color: #4338ca;
-            font-size: 0.86em;
-            font-weight: 600;
-            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-            padding: 0.2em 0.45em;
-            border-radius: 0.375rem;
-            border: 1px solid rgba(203, 213, 225, 0.7);
-        }
-        .prose pre {
-            position: relative;
-            background: #0d1117;
-            color: #e6edf3;
-            border: 1px solid #30363d;
-            border-radius: 0.875rem;
-            padding: 1.25rem;
-            padding-top: 2.25rem;
-            overflow-x: auto;
-            margin: 1.5rem 0;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-            font-size: 0.875rem;
-            line-height: 1.6;
-        }
-        .prose pre::before {
-            content: '';
-            position: absolute;
-            top: 0.85rem;
-            left: 1rem;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background-color: #ef4444;
-            box-shadow: 16px 0 0 #f59e0b, 32px 0 0 #10b981;
-        }
-        .prose pre code {
-            background-color: transparent !important;
-            color: inherit !important;
-            border: none !important;
-            padding: 0 !important;
-            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: inherit;
-        }
-        .code-copy-btn {
-            position: absolute;
-            top: 0.6rem;
-            right: 0.75rem;
-            display: flex;
-            align-items: center;
-            gap: 0.35rem;
-            font-size: 0.75rem;
-            font-weight: 500;
-            color: #94a3b8;
-            background: rgba(30, 41, 59, 0.75);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 0.4rem;
-            padding: 0.25rem 0.5rem;
-            cursor: pointer;
-            transition: all 0.15s ease;
-            backdrop-filter: blur(4px);
-        }
-        .code-copy-btn:hover {
-            color: #f8fafc;
-            background: rgba(51, 65, 85, 0.9);
-        }
-        .code-copy-btn.copied {
-            color: #34d399;
-            border-color: rgba(52, 211, 153, 0.4);
-        }
-        .prose table {
-            width: 100%;
-            border-collapse: separate;
-            border-spacing: 0;
-            margin: 1.75rem 0;
-            border: 1px solid #e2e8f0;
-            border-radius: 0.75rem;
-            overflow: hidden;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-        }
-        .prose th {
-            background: #f8fafc;
-            color: #1e293b;
-            font-weight: 700;
-            text-transform: uppercase;
-            font-size: 0.75rem;
-            letter-spacing: 0.05em;
-            padding: 0.75rem 1rem;
-            border-bottom: 1px solid #e2e8f0;
-            text-align: left;
-        }
-        .prose td {
-            padding: 0.75rem 1rem;
-            border-bottom: 1px solid #f1f5f9;
-            color: #334155;
-            font-size: 0.875rem;
-        }
-        .prose tr:last-child td {
-            border-bottom: none;
-        }
-        .prose tbody tr:hover {
-            background-color: #f8fafc;
-        }
-        .prose hr {
-            border: 0;
-            height: 1px;
-            background: linear-gradient(90deg, transparent, #cbd5e1 30%, #cbd5e1 70%, transparent);
-            margin: 2.5rem 0;
-        }
-        .prose img {
-            border-radius: 0.75rem;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-            border: 1px solid #e2e8f0;
-            max-width: 100%;
-            margin: 1.5rem auto;
-            display: block;
-        }
-        /* Callouts / Alert Boxes */
-        .markdown-alert {
-            position: relative;
-            padding: 1rem 1.25rem;
-            border-radius: 0.75rem;
-            margin: 1.5rem 0;
-            border-left: 4px solid;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.03);
-        }
-        .markdown-alert-note {
-            background-color: #f0f7ff;
-            border-left-color: #3b82f6;
-            color: #1e3a8a;
-        }
-        .markdown-alert-tip {
-            background-color: #f0fdf4;
-            border-left-color: #10b981;
-            color: #064e3b;
-        }
-        .markdown-alert-warning {
-            background-color: #fffbeb;
-            border-left-color: #f59e0b;
-            color: #78350f;
-        }
-        .markdown-alert-important {
-            background-color: #faf5ff;
-            border-left-color: #a855f7;
-            color: #581c87;
-        }
-        .alert-title {
-            display: flex;
-            align-items: center;
-            gap: 0.4rem;
-            font-size: 0.875rem;
-            font-weight: 700;
-            margin-bottom: 0.35rem;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-        }
-
         /* Styles Master-Detail Navigation (Niveau 1 compactable + Niveau 2 coulissant) */
         #sidebar-primary.is-compact {
             width: 4rem !important; /* 64px */
@@ -522,6 +217,140 @@
         .hljs-addition { background: #052e16; color: #86efac; }
         .hljs-emphasis { font-style: italic; }
         .hljs-strong { font-weight: 700; }
+
+        /* Largeur intermédiaire pour l'agenda : moyenne exacte entre max-w-7xl (80rem / 1280px) et pleine largeur (100%) */
+        .agenda-layout-width {
+            max-width: calc(50% + 40rem) !important;
+        }
+
+        /* Largeur étendue pour les formulaires de note (x + x + y) :
+           Le bandeau latéral conserve sa largeur x (320px / 20rem),
+           et l'espace principal du corps dispose de la pleine largeur x+y (1280px / 80rem).
+           L'ensemble totalise donc x + x + y = 1600px (100rem). */
+        .note-layout-width {
+            max-width: calc(80rem + 320px) !important;
+        }
+
+        /* Composant Universel : Formulaire en Deux Colonnes (Master-Detail / Split) */
+        .split-form-container {
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 8rem);
+            min-height: 640px;
+            background-color: #ffffff;
+            border-radius: 1rem;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 30px rgba(2, 6, 23, 0.08);
+            overflow: hidden;
+        }
+        .split-form-grid {
+            flex: 1 1 0%;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+        @media (min-width: 1024px) {
+            .split-form-grid {
+                display: grid;
+                grid-template-columns: 320px 1fr;
+            }
+        }
+        .split-form-sidebar {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            background: linear-gradient(180deg, #f0f9ff 0%, rgba(240, 249, 255, 0.85) 50%, rgba(224, 242, 254, 0.65) 100%);
+            border-bottom: 1px solid #bae6fd;
+            padding: 1.25rem;
+            overflow-y: auto;
+            flex-shrink: 0;
+            user-select: none;
+        }
+        @media (min-width: 1024px) {
+            .split-form-sidebar {
+                width: 320px;
+                border-bottom: none;
+                border-right: 1px solid #bae6fd;
+            }
+        }
+        .split-form-sidebar-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(186, 230, 253, 0.7);
+            padding-bottom: 0.75rem;
+            margin-bottom: 1rem;
+        }
+        .split-form-sidebar-fields {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .split-form-sidebar-footer {
+            padding-top: 1.25rem;
+            margin-top: 1.25rem;
+            border-top: 1px solid rgba(186, 230, 253, 0.7);
+            display: flex;
+            flex-direction: column;
+            gap: 0.625rem;
+        }
+        .split-form-main {
+            flex: 1 1 0%;
+            min-height: 0;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            background-color: #ffffff;
+            overflow: hidden;
+        }
+        .split-form-main-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem 1.25rem;
+            border-bottom: 1px solid #e2e8f0;
+            background-color: rgba(248, 250, 252, 0.75);
+            flex-shrink: 0;
+            user-select: none;
+        }
+        .split-form-main-body {
+            flex: 1 1 0%;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .split-form-textarea {
+            flex: 1 1 0%;
+            width: 100%;
+            min-height: 0;
+            border-radius: 0.75rem;
+            border: 1px solid #e2e8f0;
+            background-color: #ffffff;
+            padding: 1.25rem;
+            font-size: 0.875rem;
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            color: #0f172a;
+            outline: none;
+            line-height: 1.625;
+            resize: none;
+            overflow-y: auto;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .split-form-textarea:focus {
+            border-color: #0ea5e9;
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.15);
+        }
+
+        .tiptap-editor-surface .ProseMirror {
+            min-height: 100%;
+            outline: none;
+        }
+        .tiptap-editor-surface .ProseMirror > *:first-child {
+            margin-top: 0;
+        }
     </style>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
@@ -539,7 +368,7 @@
     <!-- Conteneur de contenu principal avec marge réactive -->
     <div id="content-wrapper" class="min-w-0 transition-all duration-300 ease-in-out lg:pl-64">
         <header class="sticky top-0 z-10 border-b border-blue-200 bg-blue-100/90 backdrop-blur">
-            <div class="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+            <div class="mx-auto flex h-16 w-full {{if or (eq .Page "agenda-calendar") (eq .Page "timeblocks") (eq .Page "timeblocks-new") (eq .Page "timeblocks-edit")}}agenda-layout-width{{else if or (eq .Page "notes-edit") (eq .Page "knowledge-edit") (eq .Page "knowledge-page-edit") (eq .Page "article-form") (eq .Page "notes-new") (eq .Page "knowledge-new")}}note-layout-width{{else}}max-w-7xl{{end}} items-center justify-between px-4 sm:px-6 lg:px-8">
                 <div class="flex items-center gap-2 text-xs font-semibold text-blue-900">
                     <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
                     <span>Session sécurisée (2h)</span>
@@ -561,7 +390,7 @@
             </div>
         </header>
 
-        <main id="main-content" class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main-content" class="mx-auto flex w-full {{if or (eq .Page "agenda-calendar") (eq .Page "timeblocks") (eq .Page "timeblocks-new") (eq .Page "timeblocks-edit")}}agenda-layout-width{{else if or (eq .Page "notes-edit") (eq .Page "knowledge-edit") (eq .Page "knowledge-page-edit") (eq .Page "article-form") (eq .Page "notes-new") (eq .Page "knowledge-new")}}note-layout-width{{else}}max-w-7xl{{end}} flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
             {{template "content" .}}
         </main>
     </div>

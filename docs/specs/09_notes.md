@@ -110,16 +110,21 @@ CREATE INDEX IF NOT EXISTS idx_note_links_target ON note_links(target_type, targ
 | Méthode | Route | Description | Rendu / Réponse |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/notes` | Liste des notes filtrable par catégorie | Page complète ou partial `knowledge-list` |
-| `GET` | `/notes/new` | Formulaire de création d'une note | Page `home` avec partial `knowledge-form` |
-| `POST` | `/notes` | Enregistrement d'une nouvelle note | Redirection `303 /notes` |
+| `GET` | `/notes/new` | Formulaire de création d'une note (composant centralisé `.split-form-*` : bandeau bleu ciel $x=320px$ et éditeur pleine hauteur $x+y=1280px$) | Page `home` avec partial `knowledge-form` |
+| `POST` | `/notes` | Enregistrement d'une nouvelle note (soumission unifiée formulaire 2 colonnes) | Redirection `303 /notes` |
 | `GET` | `/notes/{id}` | Détail d'une note et ses propriétés | Page `home` avec partial `knowledge-detail` |
-| `GET` | `/notes/{id}/edit` | Formulaire d'édition d'une note | Partial `knowledge-edit-form` |
-| `POST` | `/notes/{id}/update` | Mise à jour des données d'une note | Redirection `303 /notes/{id}` |
+| `GET` | `/notes/{id}/edit` | Formulaire d'édition d'une note (composant centralisé `.split-form-*` : bandeau bleu ciel $x=320px$ et éditeur pleine hauteur $x+y=1280px$) | Partial `knowledge-edit-form` |
+| `POST` | `/notes/{id}/update` | Mise à jour des données d'une note (soumission unifiée formulaire 2 colonnes) | Redirection `303 /notes/{id}` |
 | `DELETE` | `/notes/{id}` | Suppression d'une note | Redirection ou fragment vide HTMX |
 | `GET` | `/notes/fields-template` | Schéma dynamique de formulaire selon catégorie | Partial `knowledge-fields-template` |
-| `POST` | `/notes/preview-markdown`| Prévisualisation instantanée Markdown | Fragment HTML rendu |
+| `POST` | `/notes/preview-markdown`| Prévisualisation instantanée Markdown (classe `.knowledge-content`) | Fragment HTML rendu |
 | `GET` | `/notes/revisions` | Tableau de bord des paquets de révision | Partial `revision-hub` |
 | `GET` | `/notes/revisions/play` | Session interactive de flashcards | Partial `revision-player` |
+
+### 4.1 Rendu Typographique & Feuille de Style (`knowledges.css`)
+- **Feuille de style dédiée** : `web/static/knowledges.css` définit les styles du composant de lecture et d'édition `.knowledge-content`.
+- **Composants stylisés** : Titres H1 à H6 avec séparateurs dégradés, listes de tâches (`ul.task-list`), tableaux bordés et zébrés (`table`), blocs de code dark (`pre code`), callouts Markdown (`.markdown-alert-*`) et typographie enrichie.
+- **Points d'application** : `knowledge-detail.html`, `knowledge-markdown-preview.html`, `knowledge-reader.html`, `course-reader.html` et éditeur TipTap (`article-form.html`).
 
 ---
 

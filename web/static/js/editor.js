@@ -259,15 +259,25 @@ function wrapTextareaInWysiwyg(textarea) {
     const minHeight = textarea.dataset.minHeight || (textarea.rows ? `${Math.max(textarea.rows * 28, 140)}px` : '180px');
     const placeholder = textarea.placeholder || '';
 
+    const isSplitForm = textarea.classList.contains('split-form-textarea') || textarea.closest('.split-form-main-body');
+
     const container = document.createElement('div');
     container.setAttribute('data-wysiwyg-editor', 'true');
-    container.className = 'wysiwyg-container rounded-xl border border-slate-300 bg-white shadow-2xs focus-within:border-indigo-500 transition overflow-hidden';
+    if (isSplitForm) {
+        container.className = 'wysiwyg-container flex-1 h-full min-h-0 flex flex-col rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden';
+    } else {
+        container.className = 'wysiwyg-container rounded-xl border border-slate-300 bg-white shadow-2xs focus-within:border-indigo-500 transition overflow-hidden';
+    }
 
     container.innerHTML = getToolbarHTML();
 
     const surface = document.createElement('div');
-    surface.className = 'tiptap-editor-surface prose max-w-none p-4 outline-none text-slate-800 text-sm';
-    surface.style.minHeight = minHeight;
+    if (isSplitForm) {
+        surface.className = 'tiptap-editor-surface knowledge-content prose max-w-none p-6 flex-1 min-h-0 overflow-y-auto outline-none text-slate-800 text-sm';
+    } else {
+        surface.className = 'tiptap-editor-surface knowledge-content prose max-w-none p-4 outline-none text-slate-800 text-sm';
+        surface.style.minHeight = minHeight;
+    }
     if (placeholder) {
         surface.setAttribute('data-placeholder', placeholder);
     }
