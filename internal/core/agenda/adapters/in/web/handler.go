@@ -169,15 +169,63 @@ func (h *Handler) GetTimeBlocksJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) TimeBlockNewPage(w http.ResponseWriter, r *http.Request) {
-	projects, _ := h.projects.List(r.Context())
-	persons, _ := h.persons.List(r.Context())
+	var projects []projectsdomain.Project
+	if h.projects != nil {
+		projects, _ = h.projects.List(r.Context())
+	}
+	var persons []contactsdomain.Person
+	if h.persons != nil {
+		persons, _ = h.persons.List(r.Context())
+	}
 
-	if err := h.renderer.Render(w, "home", pageData{
-		Title:    "Adytum",
-		Page:     "timeblocks-new",
-		Projects: projects,
-		Persons:  persons,
-	}); err != nil {
+	var tb agendadomain.TimeBlock
+	isAllDay := r.URL.Query().Get("is_all_day") == "true" || r.URL.Query().Get("allDay") == "true"
+	tb.IsAllDay = isAllDay
+
+	startStr := r.URL.Query().Get("start")
+	if startStr != "" {
+		if isAllDay {
+			tb.StartTime = parseDateTimeOrDate(startStr, false)
+			tb.EndTime = parseDateTimeOrDate(startStr, true)
+		} else {
+			st := parseDateTimeOrDate(startStr, false)
+			st = agendaapp.RoundToQuarter(st)
+			tb.StartTime = st
+			endStr := r.URL.Query().Get("end")
+			if endStr != "" {
+				et := parseDateTimeOrDate(endStr, false)
+				et = agendaapp.RoundToQuarter(et)
+				if et.Before(st) || et.Equal(st) {
+					et = st.Add(1 * time.Hour)
+				}
+				tb.EndTime = et
+			} else {
+				tb.EndTime = st.Add(1 * time.Hour)
+			}
+		}
+	} else {
+		now := agendaapp.RoundToQuarter(time.Now())
+		tb.StartTime = now
+		tb.EndTime = now.Add(1 * time.Hour)
+	}
+
+	data := pageData{
+		Title:     "Adytum",
+		Page:      "timeblocks-new",
+		TimeBlock: tb,
+		Projects:  projects,
+		Persons:   persons,
+	}
+
+	if isHTMXRequest(r) {
+		if err := h.renderer.Render(w, "timeblock-form", data); err != nil {
+			slog.ErrorContext(r.Context(), "timeBlockNewPage: render fragment", "error", err)
+			http.Error(w, "unable to render time block form", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
 		slog.ErrorContext(r.Context(), "timeBlockNewPage: render", "error", err)
 		http.Error(w, "unable to render time block form", http.StatusInternalServerError)
 	}
@@ -199,16 +247,32 @@ func (h *Handler) TimeBlockEditPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projects, _ := h.projects.List(r.Context())
-	persons, _ := h.persons.List(r.Context())
+	var projects []projectsdomain.Project
+	if h.projects != nil {
+		projects, _ = h.projects.List(r.Context())
+	}
+	var persons []contactsdomain.Person
+	if h.persons != nil {
+		persons, _ = h.persons.List(r.Context())
+	}
 
-	if err := h.renderer.Render(w, "home", pageData{
-		Title:      "Adytum",
-		Page:       "timeblocks-edit",
-		TimeBlock:  *tb,
-		Projects:   projects,
-		Persons:    persons,
-	}); err != nil {
+	data := pageData{
+		Title:     "Adytum",
+		Page:      "timeblocks-edit",
+		TimeBlock: *tb,
+		Projects:  projects,
+		Persons:   persons,
+	}
+
+	if isHTMXRequest(r) {
+		if err := h.renderer.Render(w, "timeblock-edit-form", data); err != nil {
+			slog.ErrorContext(r.Context(), "timeBlockEditPage: render fragment", "error", err)
+			http.Error(w, "unable to render time block form", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
 		http.Error(w, "unable to render time block form", http.StatusInternalServerError)
 	}
 }
@@ -285,7 +349,18 @@ func (h *Handler) CreateTimeBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/timeblocks", http.StatusSeeOther)
+	redirectURL := "/timeblocks"
+	if referer := r.Header.Get("Referer"); strings.Contains(referer, "/agenda") {
+		redirectURL = "/agenda"
+	}
+
+	if isHTMXRequest(r) {
+		w.Header().Set("HX-Redirect", redirectURL)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 }
 
 func (h *Handler) UpdateTimeBlock(w http.ResponseWriter, r *http.Request) {
@@ -417,7 +492,18 @@ func (h *Handler) UpdateTimeBlock(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, existing)
 		return
 	}
-	http.Redirect(w, r, "/timeblocks", http.StatusSeeOther)
+	redirectURL := "/timeblocks"
+	if referer := r.Header.Get("Referer"); strings.Contains(referer, "/agenda") {
+		redirectURL = "/agenda"
+	}
+
+	if isHTMXRequest(r) {
+		w.Header().Set("HX-Redirect", redirectURL)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 }
 
 type moveTimeBlockRequest struct {
@@ -536,6 +622,14 @@ func (h *Handler) DeleteTimeBlock(w http.ResponseWriter, r *http.Request) {
 		slog.ErrorContext(r.Context(), "deleteTimeBlock: delete", "id", id, "error", err)
 		http.Error(w, "unable to delete time block", http.StatusInternalServerError)
 		return
+	}
+
+	if isHTMXRequest(r) {
+		if referer := r.Header.Get("Referer"); strings.Contains(referer, "/agenda") {
+			w.Header().Set("HX-Redirect", "/agenda")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 	}
 
 	h.renderTimeBlockList(w, r)

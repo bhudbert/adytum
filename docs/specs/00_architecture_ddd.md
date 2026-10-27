@@ -171,15 +171,25 @@ Afin de retracer fidèlement le parcours d'une personne à travers différentes 
 
 ---
 
-## 9. Agenda & Interaction Calendrier (Drag & Drop, Redimensionnement)
+## 9. Agenda & Interaction Calendrier (Création par Clic, Quarts d'Heure, Drag & Drop)
 
 - **Composant Calendrier (`timeblock-calendar.html`)** :
-  - Intégration FullCalendar v6 avec activation du mode interactif (`editable: true`, `eventResizableFromStart: true`).
+  - Intégration FullCalendar v6 avec activation du mode interactif (`editable: true`, `eventResizableFromStart: true`, `selectable: true`).
+  - **Granularité horaire** : Grille configurée avec `slotDuration: '00:30:00'` (lignes de 30 minutes) et `slotLabelInterval: '01:00:00'` (étiquettes sur l'axe gauche affichant uniquement les heures pleines), avec `snapDuration: '00:15:00'` pour conserver la précision de saisie et de manipulation par quart d'heure.
+  - **Création dynamique par clic / double-clic (`dateClick`)** : Clic sur une cellule vide de la grille pour ouvrir dynamiquement le formulaire pré-rempli via HTMX dans une modale (`#calendar-modal`). L'URL `/agenda/events/new?start=...` (ou `/timeblocks/new?start=...`) transmet la date et l'horaire de début cliqués.
+  - **Édition directe par clic sur un créneau (`eventClick`)** : Clic sur un événement pour ouvrir sa modale d'édition (`/timeblocks/{id}/edit`) sans rechargement de page.
   - Déplacement de créneau horaire / changement de date (`eventDrop`) et ajustement direct de la durée (`eventResize`).
   - Tolérance réseau et intégrité UX : réinitialisation automatique de la position du créneau (`info.revert()`) en cas de rejet serveur ou d'incident réseau, avec notification toast d'état.
-- **API & Persistance** :
+- **Formulaires & Saisie par quart d'heure (`timeblock-form.html`, `timeblock-edit-form.html`)** :
+  - Champs `input[type="datetime-local"]` configurés avec `step="900"` (15 minutes), contraignant la molette et les sélecteurs natifs du navigateur aux quarts d'heure.
+  - Largeur calibrée (`max-w-[280px]`) pour s'aligner visuellement sur la largeur du calendrier déroulant natif, avec fond subtil (`bg-slate-50/80`) et déclenchement automatique au clic (`showPicker()`).
+  - Bouton "Annuler" adaptatif : ferme proprement la modale si ouvert depuis l'agenda, ou redirige vers `/timeblocks` si affiché en page dédiée.
+- **API & Persistance (`internal/core/agenda`)** :
+  - **Règles métier & Arrondi (`timeblock_service.go`)** : Fonctions `RoundToQuarter(t)` et `IsQuarterAligned(t)`. Les créneaux horaires réguliers (non-journée entière) sont automatiquement ajustés et alignés sur les tranches de 15 minutes lors de `Create` et `Update`.
+  - **Routage & HTMX (`internal/core/agenda/adapters/in/web/handler.go`)** :
+    - Route `GET /agenda/events/new` (alias de `/timeblocks/new`) renvoyant le fragment partiel `timeblock-form` sous requête `HX-Request: true`.
+    - Détection de la provenance `/agenda` (via en-tête `Referer`) pour rediriger automatiquement (`HX-Redirect: /agenda` ou `303 See Other`) après création, mise à jour ou suppression.
   - Endpoint `POST /api/timeblocks/{id}/move` (et `PATCH /api/timeblocks/{id}`) recevant `{ "start": "...", "end": "...", "allDay": bool }`.
-  - Chargement du créneau existant, mise à jour des bornes temporelles et du statut `is_all_day` tout en préservant le titre, la description, les rattachements de projets et la liste des participants (`person_ids`).
 
 ---
 
@@ -206,14 +216,15 @@ L'éditeur riche visuel TipTap 2 est centralisé et généralisé à l'ensemble 
 Afin d'uniformiser l'expérience utilisateur et d'offrir une ergonomie "Master-Detail" cohérente et aérée sur les écrans larges ($x + x + y = 1600\text{px}$), le composant CSS `.split-layout-*` (`web/static/styles.css`) standardise la découpe verticale en 2 colonnes :
 
 - **Architecture visuelle & Proportions** :
-  - **Largeur conteneur (`.split-layout-width`)** : Largeur maximale portée à $1600\text{px}$ (contre $1280\text{px}$ par défaut pour le reste du backoffice).
+  - **Largeur conteneur standardisée (`.default-layout-width`, `.split-layout-width`, `.agenda-layout-width`)** : Largeur maximale portée à $1600\text{px}$ ($100\text{rem}$ / `calc(80rem + 320px)`), standardisée comme largeur de vue par défaut pour l'ensemble du backoffice (Agenda avec vues semaine/mois/jour, Connaissances, Formulaires, Dashboard).
   - **Colonne de gauche / Sidebar (`.split-layout-sidebar`)** : Largeur fixe de $x = 320\text{px}$ (`flex: 0 0 320px`), habillée d'un fond dégradé bleu ciel (`#f0f9ff` vers `#e0f2fe`) avec bordure droite (`#bae6fd`). Elle regroupe les informations génériques, métadonnées, navigation ou profil.
   - **Zone principale droite (`.split-layout-main`)** : Espace étendu prenant le reste de la largeur disponible ($x + y \approx 1280\text{px}$, `flex: 1 1 0%`), avec fond blanc ou neutre, optimisé pour les contenus volumineux et éditeurs.
 - **Modes d'utilisation (`.is-form` vs `.is-view`)** :
   - **Mode Formulaire / Édition (`.split-layout-container.is-form`)** : Hauteur fixe calculée `calc(100vh - 8.5rem)` avec zone de saisie principale (éditeur WYSIWYG / Markdown textarea) étirée à 100% sans ascenseur global de page. Appliqué aux formulaires de notes (`knowledge-form.html`, `knowledge-edit-form.html`, alias `.split-form-*`).
   - **Mode Consultation / Visualisation (`.split-layout-container.is-view`)** : Hauteur minimale `min-height: calc(100vh - 8rem)` et ascenseurs indépendants sur chaque volet (`overflow-y: auto`).
 - **Cas d'application transversaux** :
-  1. **Prise de notes & fiches** : Volet gauche pour le titre, statut, catégorie, tags et attributs dynamiques ; volet droit pour l'éditeur plein écran.
-  2. **Lecteur de livre / Connaissances (`knowledge-reader.html`)** : Volet gauche pour le livre, titre de chapitre et arborescence du sommaire (TOC cliquable) ; volet droit pour le fil d'Ariane, badges, contenu Markdown stylisé (`.knowledge-content`) et pagination séquentielle.
-  3. **Fiche Personne (`person-detail.html`)** : Volet gauche pour l'identité, avatar, coordonnées (email, tél, anniversaire, adresse postale), organisation active et boutons d'action ; volet droit pour la section unique **Parcours** (timeline des affiliations organisationnelles et historique des affectations).
+  1. **Agenda & Calendrier (`timeblock-calendar.html`)** : Affichage pleine largeur $1600\text{px}$ permettant une visibilité maximale et un confort optimal pour les créneaux horaires en vues Jour, Semaine et Mois.
+  2. **Prise de notes & fiches** : Volet gauche pour le titre, statut, catégorie, tags et attributs dynamiques ; volet droit pour l'éditeur plein écran.
+  3. **Lecteur de livre / Connaissances (`knowledge-reader.html`)** : Volet gauche pour le livre, titre de chapitre et arborescence du sommaire (TOC cliquable) ; volet droit pour le fil d'Ariane, badges, contenu Markdown stylisé (`.knowledge-content`) et pagination séquentielle.
+  4. **Fiche Personne (`person-detail.html`)** : Volet gauche pour l'identité, avatar, coordonnées (email, tél, anniversaire, adresse postale), organisation active et boutons d'action ; volet droit pour la section unique **Parcours** (timeline des affiliations organisationnelles et historique des affectations).
 

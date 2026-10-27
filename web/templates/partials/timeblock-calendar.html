@@ -15,6 +15,23 @@
         <div id="calendar" class="min-h-[600px]"></div>
     </div>
 
+    <!-- Modal de création / édition dynamique via HTMX -->
+    <div id="calendar-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="relative w-full max-w-5xl xl:max-w-6xl rounded-2xl bg-white shadow-2xl transition-all my-8 overflow-hidden border border-slate-100">
+            <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-50/80">
+                <h3 id="calendar-modal-title" class="text-base font-semibold text-slate-900">Nouveau créneau</h3>
+                <button type="button" onclick="closeCalendarModal()" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/80 hover:text-slate-700 focus:outline-none transition">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div id="calendar-modal-body" class="p-6">
+                <!-- Fragment du formulaire chargé dynamiquement via HTMX -->
+            </div>
+        </div>
+    </div>
+
     <!-- Notification Toast pour les actions de glisser-déposer -->
     <div id="calendar-toast" class="fixed bottom-5 right-5 z-50 transform transition-all duration-300 opacity-0 translate-y-3 pointer-events-none flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg"></div>
 
@@ -34,6 +51,81 @@
             toast._timeout = setTimeout(function() {
                 toast.className = 'fixed bottom-5 right-5 z-50 transform transition-all duration-300 opacity-0 translate-y-3 pointer-events-none flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-lg';
             }, 3000);
+        }
+
+        function openCalendarModal(url, title) {
+            var modal = document.getElementById('calendar-modal');
+            var modalTitle = document.getElementById('calendar-modal-title');
+            var modalBody = document.getElementById('calendar-modal-body');
+            if (!modal || !modalBody) return;
+
+            if (title && modalTitle) {
+                modalTitle.textContent = title;
+            }
+            modalBody.innerHTML = '<div class="flex items-center justify-center p-12"><div class="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-600 border-r-transparent"></div></div>';
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            if (window.htmx) {
+                htmx.ajax('GET', url, {
+                    target: '#calendar-modal-body',
+                    swap: 'innerHTML'
+                });
+            } else {
+                fetch(url, { headers: { 'HX-Request': 'true' } })
+                    .then(function(res) { return res.text(); })
+                    .then(function(html) {
+                        modalBody.innerHTML = html;
+                        if (window.htmx) htmx.process(modalBody);
+                    });
+            }
+        }
+
+        function closeCalendarModal() {
+            var modal = document.getElementById('calendar-modal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            var modalBody = document.getElementById('calendar-modal-body');
+            if (modalBody) modalBody.innerHTML = '';
+        }
+
+        // Fermeture automatique à la touche Échap ou au clic extérieur
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeCalendarModal();
+        });
+        document.addEventListener('click', function(e) {
+            var modal = document.getElementById('calendar-modal');
+            if (modal && e.target === modal) closeCalendarModal();
+        });
+
+        function formatLocalDateTime(date) {
+            var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+            return date.getFullYear() + '-' +
+                pad(date.getMonth() + 1) + '-' +
+                pad(date.getDate()) + 'T' +
+                pad(date.getHours()) + ':' +
+                pad(date.getMinutes());
+        }
+
+        function formatLocalDate(date) {
+            var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+            return date.getFullYear() + '-' +
+                pad(date.getMonth() + 1) + '-' +
+                pad(date.getDate());
+        }
+
+        function handleDateClick(info) {
+            var dateStr = info.allDay ? formatLocalDate(info.date) : formatLocalDateTime(info.date);
+            var url = '/agenda/events/new?start=' + encodeURIComponent(dateStr) + (info.allDay ? '&is_all_day=true' : '');
+            openCalendarModal(url, 'Nouveau créneau');
+        }
+
+        function handleEventClick(info) {
+            if (info.jsEvent) {
+                info.jsEvent.preventDefault();
+            }
+            openCalendarModal('/timeblocks/' + info.event.id + '/edit', 'Modifier le créneau');
         }
 
         function handleEventChange(info) {
@@ -90,15 +182,27 @@
                     firstDay: 1, // Lundi
                     slotMinTime: '07:00:00',
                     slotMaxTime: '21:00:00',
+                    slotDuration: '00:30:00',
+                    slotLabelInterval: '01:00:00',
+                    slotLabelFormat: {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: false
+                    },
+                    snapDuration: '00:15:00',
                     allDaySlot: true,
                     allDayText: 'Journée',
                     nowIndicator: true,
                     editable: true,
+                    selectable: true,
                     eventResizableFromStart: true,
                     eventDrop: handleEventChange,
-                    eventResize: handleEventChange
+                    eventResize: handleEventChange,
+                    dateClick: handleDateClick,
+                    eventClick: handleEventClick
                 });
                 calendar.render();
+                window.calendarInstance = calendar;
             } else {
                 setTimeout(initCalendar, 100);
             }
@@ -116,6 +220,12 @@
         .fc-event { cursor: grab; }
         .fc-event:active { cursor: grabbing; }
         .fc-event-resizer { cursor: ns-resize; }
+        .fc-timegrid-slot { cursor: pointer; transition: background-color 0.15s ease; }
+        .fc-timegrid-slot:hover { background-color: #f1f5f9; }
+        .fc-daygrid-day-frame { cursor: pointer; }
+        #calendar-modal .tiptap-editor-surface { min-height: 120px !important; }
+        #calendar-modal .tiptap.ProseMirror { min-height: 100px !important; }
+        #calendar-modal .wysiwyg-editor { min-height: 70px !important; }
     </style>
 </section>
 {{end}}

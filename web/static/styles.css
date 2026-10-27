@@ -7,8 +7,10 @@
    1. Largeur globale de page étendue (x + x + y = 1600px / 100rem)
    Permet d'ajouter le volet latéral (x = 320px) sans réduire la zone de corps (x+y = 1280px).
    -------------------------------------------------------------------------- */
+.default-layout-width,
 .split-layout-width,
-.note-layout-width {
+.note-layout-width,
+.agenda-layout-width {
     max-width: calc(80rem + 320px) !important; /* 1600px */
     width: 100%;
 }
@@ -187,4 +189,28 @@
 
 .tiptap-editor-surface .ProseMirror > *:first-child {
     margin-top: 0;
+}
+
+/* --------------------------------------------------------------------------
+   4. Datepicker & Sélecteurs Horaires
+   -------------------------------------------------------------------------- */
+input[type="datetime-local"],
+input[type="date"] {
+    color-scheme: light;
+}
+
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="date"]::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+    border-radius: 0.375rem;
+    padding: 0.25rem;
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover,
+input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    background-color: #e2e8f0;
+    border-color: #94a3b8;
 }

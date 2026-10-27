@@ -16,9 +16,28 @@ func NewTimeBlockService(repo domain.TimeBlockRepository) *TimeBlockService {
 	return &TimeBlockService{repo: repo}
 }
 
+// RoundToQuarter rounds a given time down to the nearest 15-minute slot (:00, :15, :30, :45).
+func RoundToQuarter(t time.Time) time.Time {
+	mins := t.Minute()
+	roundedMins := mins - (mins % 15)
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), roundedMins, 0, 0, t.Location())
+}
+
+// IsQuarterAligned checks whether a given time is aligned on a 15-minute boundary with 0 seconds.
+func IsQuarterAligned(t time.Time) bool {
+	return t.Minute()%15 == 0 && t.Second() == 0
+}
+
 func (s *TimeBlockService) Create(ctx context.Context, tb *domain.TimeBlock) error {
 	if tb.Title == "" {
 		return fmt.Errorf("timeblock service create: title is required")
+	}
+	if !tb.IsAllDay {
+		tb.StartTime = RoundToQuarter(tb.StartTime)
+		tb.EndTime = RoundToQuarter(tb.EndTime)
+		if tb.EndTime.Equal(tb.StartTime) {
+			tb.EndTime = tb.StartTime.Add(15 * time.Minute)
+		}
 	}
 	if tb.EndTime.Before(tb.StartTime) {
 		return fmt.Errorf("timeblock service create: end time must be after start time")
@@ -56,6 +75,13 @@ func (s *TimeBlockService) ListByDateRange(ctx context.Context, start, end time.
 func (s *TimeBlockService) Update(ctx context.Context, tb *domain.TimeBlock) error {
 	if tb.Title == "" {
 		return fmt.Errorf("timeblock service update: title is required")
+	}
+	if !tb.IsAllDay {
+		tb.StartTime = RoundToQuarter(tb.StartTime)
+		tb.EndTime = RoundToQuarter(tb.EndTime)
+		if tb.EndTime.Equal(tb.StartTime) {
+			tb.EndTime = tb.StartTime.Add(15 * time.Minute)
+		}
 	}
 	if tb.EndTime.Before(tb.StartTime) {
 		return fmt.Errorf("timeblock service update: end time must be after start time")

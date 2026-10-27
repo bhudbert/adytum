@@ -189,3 +189,68 @@ func TestMoveTimeBlockJSON(t *testing.T) {
 	})
 }
 
+func TestTimeBlockNewPage_PrefillAndHTMX(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("sqlite open: %v", err)
+	}
+	defer db.Close()
+
+	if err := sqlite.EnsureAllSchemas(ctx, db); err != nil {
+		t.Fatalf("ensure schemas: %v", err)
+	}
+
+	repo := agendasqlite.NewTimeBlockRepository(db)
+	service := agendaapp.NewTimeBlockService(repo)
+
+	renderer, err := view.NewRenderer()
+	if err != nil {
+		t.Fatalf("view renderer: %v", err)
+	}
+	handler := agendatui.NewHandler(nil, nil, nil, service, renderer)
+
+	t.Run("HTMX request with start query parameter", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/agenda/events/new?start=2026-10-27T14:15:00", nil)
+		req.Header.Set("HX-Request", "true")
+		rec := httptest.NewRecorder()
+
+		handler.TimeBlockNewPage(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+
+		body := rec.Body.String()
+		// Must render the timeblock-form partial with prefilled start_time and 15-minute selector
+		if !strings.Contains(body, `value="2026-10-27T14:15"`) {
+			t.Errorf("expected body to contain prefilled start_time 2026-10-27T14:15, got: %s", body)
+		}
+		if !strings.Contains(body, `step="900"`) {
+			t.Errorf("expected body to contain step=\"900\" for quarter-hour selection")
+		}
+		if !strings.Contains(body, `max-w-[325px]`) {
+			t.Errorf("expected body to contain max-w-[325px] for aligned datepicker width")
+		}
+	})
+
+	t.Run("CreateTimeBlock from agenda redirects to agenda", func(t *testing.T) {
+		form := "title=Consultation+Patient&start_time=2026-10-27T14:15&end_time=2026-10-27T15:00"
+		req := httptest.NewRequest(http.MethodPost, "/timeblocks", strings.NewReader(form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Referer", "http://localhost:8080/agenda")
+		req.Header.Set("HX-Request", "true")
+		rec := httptest.NewRecorder()
+
+		handler.CreateTimeBlock(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", rec.Code)
+		}
+		if rec.Header().Get("HX-Redirect") != "/agenda" {
+			t.Errorf("expected HX-Redirect to /agenda, got %q", rec.Header().Get("HX-Redirect"))
+		}
+	})
+}
+
+
