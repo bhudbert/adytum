@@ -90,7 +90,6 @@ func Run() error {
 	var (
 		taskRepo        projectsdomain.TaskRepository
 		personRepo      contactsdomain.PersonRepository
-		orgRepo         contactsdomain.OrganizationRepository
 		identityOrgRepo identitydomain.OrganizationRepository
 		projectRepo     projectsdomain.ProjectRepository
 	)
@@ -134,7 +133,6 @@ func Run() error {
 
 		taskRepo = projectspostgres.NewTaskRepository(db)
 		personRepo = contactspostgres.NewPersonRepository(db)
-		orgRepo = contactspostgres.NewOrganizationRepository(db)
 		identityOrgRepo = identitypostgres.NewOrganizationRepository(db)
 		projectRepo = projectspostgres.NewProjectRepository(db)
 		metadataTypeRepo = classificationpostgres.NewMetadataTypeRepository(db)
@@ -179,7 +177,6 @@ func Run() error {
 
 		taskRepo = projectssqlite.NewTaskRepository(db)
 		personRepo = contactssqlite.NewPersonRepository(db)
-		orgRepo = contactssqlite.NewOrganizationRepository(db)
 		identityOrgRepo = identitysqlite.NewOrganizationRepository(db)
 		projectRepo = projectssqlite.NewProjectRepository(db)
 		metadataTypeRepo = classificationsqlite.NewMetadataTypeRepository(db)
@@ -215,7 +212,6 @@ func Run() error {
 
 	taskService := projectsapp.NewTaskService(taskRepo)
 	personService := contactsapp.NewPersonService(personRepo)
-	orgService := contactsapp.NewOrganizationService(orgRepo)
 	identityOrgService := identityapp.NewOrganizationService(identityOrgRepo)
 	projectService := projectsapp.NewProjectService(projectRepo)
 	metadataTypeService := classificationapp.NewMetadataTypeService(metadataTypeRepo)
@@ -293,7 +289,6 @@ func Run() error {
 		staticH,
 		taskService,
 		personService,
-		orgService,
 		identityOrgService,
 		projectService,
 		metadataTypeService,
@@ -349,7 +344,6 @@ func buildMux(
 	staticH http.Handler,
 	taskService *projectsapp.TaskService,
 	personService *contactsapp.PersonService,
-	orgService *contactsapp.OrganizationService,
 	identityOrgService *identityapp.OrganizationService,
 	projectService *projectsapp.ProjectService,
 	metadataTypeService *classificationapp.MetadataTypeService,

@@ -1131,7 +1131,6 @@ func setupTestMux(t *testing.T) http.Handler {
 
 	taskSvc := projectsapp.NewTaskService(&mockTaskRepo{tasks: []projectsdomain.Task{{ID: 1, Title: "Existing Task"}}})
 	personSvc := contactsapp.NewPersonService(&mockPersonRepo{persons: []contactsdomain.Person{{ID: 1, FirstName: "Alice", LastName: "Smith"}}})
-	orgSvc := contactsapp.NewOrganizationService(&mockOrganizationRepo{orgs: []contactsdomain.Organization{{ID: 1, Name: "Acme Corp"}}})
 	projSvc := projectsapp.NewProjectService(&mockProjectRepo{projects: []projectsdomain.Project{{ID: 1, Name: "Project A"}}})
 	typeSvc := classificationapp.NewMetadataTypeService(&mockMetadataTypeRepo{types: []classificationdomain.MetadataType{{ID: 1, Name: "Type A"}}})
 	catSvc := classificationapp.NewMetadataCategoryService(&mockMetadataCategoryRepo{categories: []classificationdomain.MetadataCategory{{ID: 1, Name: "Cat A"}}})
@@ -1235,7 +1234,7 @@ func setupTestMux(t *testing.T) http.Handler {
 	}
 	identityOrgSvc := identityapp.NewOrganizationService(identityOrgRepo)
 
-	handler := buildMux(renderer, staticH, taskSvc, personSvc, orgSvc, identityOrgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, structuredKnowledgeSvc, shopSvc, syncSvc, docSvc, audioSvc, authSvc)
+	handler := buildMux(renderer, staticH, taskSvc, personSvc, identityOrgSvc, projSvc, typeSvc, catSvc, tagSvc, catFieldSvc, tbSvc, kSvc, revSvc, structuredKnowledgeSvc, shopSvc, syncSvc, docSvc, audioSvc, authSvc)
 
 	return &authInjectingHandler{
 		handler: handler,
