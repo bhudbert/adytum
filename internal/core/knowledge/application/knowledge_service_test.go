@@ -302,7 +302,7 @@ func TestKnowledgeService(t *testing.T) {
 		t.Fatalf("expected prev page to be p1, got: %+v", navP2.PrevPage)
 	}
 
-	// 6. Test Reorder
+	// 6. Test Reorder & MoveItem
 	err = svc.ReorderChildren(ctx, chap1.ID, []string{p2.ID, p1.ID})
 	if err != nil {
 		t.Fatalf("reorder: %v", err)
@@ -310,6 +310,24 @@ func TestKnowledgeService(t *testing.T) {
 	newTOC, _ := svc.GetTableOfContents(ctx, book.ID)
 	if newTOC.Nodes[0].Children[0].Entry.ID != p2.ID {
 		t.Fatalf("expected p2 first after reordering, got: %s", newTOC.Nodes[0].Children[0].Entry.ID)
+	}
+
+	// Move p1 up (back to first position)
+	if err := svc.MoveItem(ctx, chap1.ID, p1.ID, "up"); err != nil {
+		t.Fatalf("move item up: %v", err)
+	}
+	newTOC, _ = svc.GetTableOfContents(ctx, book.ID)
+	if newTOC.Nodes[0].Children[0].Entry.ID != p1.ID {
+		t.Fatalf("expected p1 first after move up, got: %s", newTOC.Nodes[0].Children[0].Entry.ID)
+	}
+
+	// Move chap1 down (after chap2)
+	if err := svc.MoveItem(ctx, book.ID, chap1.ID, "down"); err != nil {
+		t.Fatalf("move chapter down: %v", err)
+	}
+	newTOC, _ = svc.GetTableOfContents(ctx, book.ID)
+	if newTOC.Nodes[0].Entry.ID != chap2.ID || newTOC.Nodes[1].Entry.ID != chap1.ID {
+		t.Fatalf("expected chap2 first after move down, got: %s then %s", newTOC.Nodes[0].Entry.ID, newTOC.Nodes[1].Entry.ID)
 	}
 }
 

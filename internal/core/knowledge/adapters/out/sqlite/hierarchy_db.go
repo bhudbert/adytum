@@ -19,6 +19,19 @@ func NewKnowledgeHierarchyRepository(db *sql.DB) *KnowledgeHierarchyRepository {
 }
 
 func (r *KnowledgeHierarchyRepository) AddChild(ctx context.Context, parentID, childID string, displayOrder int) error {
+	if displayOrder <= 0 {
+		var nextOrder int
+		err := r.db.QueryRowContext(
+			ctx,
+			`SELECT COALESCE(MAX(display_order), 0) + 1 FROM knowledge_hierarchies WHERE parent_entry_id = ?`,
+			parentID,
+		).Scan(&nextOrder)
+		if err != nil || nextOrder <= 0 {
+			nextOrder = 1
+		}
+		displayOrder = nextOrder
+	}
+
 	const query = `
 	INSERT INTO knowledge_hierarchies (parent_entry_id, child_entry_id, display_order, created_at)
 	VALUES (?, ?, ?, CURRENT_TIMESTAMP)
@@ -49,7 +62,7 @@ func (r *KnowledgeHierarchyRepository) GetChildren(ctx context.Context, parentID
 	FROM knowledge_hierarchies h
 	INNER JOIN knowledge_entries e ON e.id = h.child_entry_id
 	WHERE h.parent_entry_id = ? AND e.deleted_at IS NULL
-	ORDER BY h.display_order ASC;
+	ORDER BY h.display_order ASC, h.id ASC;
 	`
 	rows, err := r.db.QueryContext(ctx, query, parentID)
 	if err != nil {
@@ -90,7 +103,7 @@ func (r *KnowledgeHierarchyRepository) GetChildrenEntries(ctx context.Context, p
 	LEFT JOIN metadata_categories c ON c.id = e.category_id
 	LEFT JOIN metadata_types t ON t.id = e.type_id
 	WHERE h.parent_entry_id = ? AND e.deleted_at IS NULL
-	ORDER BY h.display_order ASC;
+	ORDER BY h.display_order ASC, h.id ASC;
 	`
 	rows, err := r.db.QueryContext(ctx, query, parentID)
 	if err != nil {
@@ -147,7 +160,10 @@ func (r *KnowledgeHierarchyRepository) UpdateOrder(ctx context.Context, parentID
 	return nil
 }
 
-func (r *KnowledgeHierarchyRepository) ReorderChildren(ctx context.Context, parentID string, childIDs []string) error {
+func (r *KnowledgeHierarchyRepository) ReorderChildren(ctx context.Context, parentID string, orderedIDs []string) error {
+	if parentID == "" || len(orderedIDs) == 0 {
+		return nil
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("knowledge hierarchy reorder begin tx: %w", err)
@@ -165,7 +181,7 @@ func (r *KnowledgeHierarchyRepository) ReorderChildren(ctx context.Context, pare
 	}
 	defer stmt.Close()
 
-	for i, childID := range childIDs {
+	for i, childID := range orderedIDs {
 		order := i + 1
 		if _, err := stmt.ExecContext(ctx, order, parentID, childID); err != nil {
 			return fmt.Errorf("knowledge hierarchy reorder exec child %s: %w", childID, err)

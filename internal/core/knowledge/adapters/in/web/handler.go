@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -66,11 +67,15 @@ type ReaderPageData struct {
 }
 
 type TOCPageData struct {
-	Title        string
-	Page         string
-	Book         knowledgedomain.KnowledgeEntry
-	TOC          knowledgedomain.TableOfContents
-	ErrorMessage string
+	Title         string
+	Page          string
+	Book          knowledgedomain.KnowledgeEntry
+	TOC           knowledgedomain.TableOfContents
+	CurrentPage   knowledgedomain.KnowledgeEntry
+	PrevPage      *knowledgedomain.KnowledgeEntry
+	NextPage      *knowledgedomain.KnowledgeEntry
+	SwapOOBReader bool
+	ErrorMessage  string
 }
 
 type Handler struct {
@@ -222,18 +227,27 @@ func (h *Handler) ReaderPage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) TOCPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	bookID := r.PathValue("bookID")
+	if bookID == "" {
+		bookID = r.PathValue("course_id")
+	}
+	if bookID == "" {
+		bookID = r.PathValue("id")
+	}
 
-	toc, err := h.knowledge.GetTableOfContents(ctx, bookID)
+	nav, err := h.knowledge.GetPageNavigation(ctx, bookID, "")
 	if err != nil {
 		http.Error(w, "book not found: "+err.Error(), http.StatusNotFound)
 		return
 	}
 
 	data := TOCPageData{
-		Title: "Sommaire - " + toc.Book.Title,
-		Page:  "knowledge-toc-manage",
-		Book:  toc.Book,
-		TOC:   toc,
+		Title:       "Sommaire - " + nav.TOC.Book.Title,
+		Page:        "knowledge-toc-manage",
+		Book:        nav.TOC.Book,
+		TOC:         nav.TOC,
+		CurrentPage: nav.CurrentPage,
+		PrevPage:    nav.PrevPage,
+		NextPage:    nav.NextPage,
 	}
 
 	if r.Header.Get("HX-Request") == "true" {
@@ -248,41 +262,131 @@ func (h *Handler) TOCPage(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Reorder handles HTMX reordering of chapters/pages
+// Reorder handles HTMX reordering of chapters (under a course/book) or pages (under a chapter)
 func (h *Handler) Reorder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	bookID := r.PathValue("bookID")
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "invalid form", http.StatusBadRequest)
-		return
+	if bookID == "" {
+		bookID = r.PathValue("course_id")
+	}
+	if bookID == "" {
+		bookID = r.PathValue("id")
 	}
 
-	parentID := r.FormValue("parent_id")
+	var parentID string
+	var orderedIDs []string
+	var itemID string
+	var direction string
+	var currentPageID string
+
+	if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
+		var payload struct {
+			ParentID      string   `json:"parent_id"`
+			ItemIDs       []string `json:"item_ids"`
+			ChildIDs      []string `json:"child_ids"`
+			ItemID        string   `json:"item_id"`
+			ChildID       string   `json:"child_id"`
+			Direction     string   `json:"direction"`
+			CurrentPageID string   `json:"current_page_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, "invalid json payload", http.StatusBadRequest)
+			return
+		}
+		parentID = strings.TrimSpace(payload.ParentID)
+		orderedIDs = payload.ItemIDs
+		if len(orderedIDs) == 0 {
+			orderedIDs = payload.ChildIDs
+		}
+		itemID = strings.TrimSpace(payload.ItemID)
+		if itemID == "" {
+			itemID = strings.TrimSpace(payload.ChildID)
+		}
+		direction = strings.TrimSpace(payload.Direction)
+		currentPageID = strings.TrimSpace(payload.CurrentPageID)
+	} else {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form", http.StatusBadRequest)
+			return
+		}
+		parentID = strings.TrimSpace(r.FormValue("parent_id"))
+		direction = strings.TrimSpace(r.FormValue("direction"))
+		itemID = strings.TrimSpace(r.FormValue("item_id"))
+		if itemID == "" {
+			itemID = strings.TrimSpace(r.FormValue("child_id"))
+		}
+		currentPageID = strings.TrimSpace(r.FormValue("current_page_id"))
+
+		for _, key := range []string{"item_ids[]", "item_ids", "child_ids[]", "child_ids"} {
+			if vals := r.Form[key]; len(vals) > 0 {
+				orderedIDs = vals
+				break
+			}
+		}
+		if len(orderedIDs) == 0 && direction == "" {
+			if vals := r.Form["item_id"]; len(vals) > 0 {
+				orderedIDs = vals
+			} else if vals := r.Form["child_id"]; len(vals) > 0 {
+				orderedIDs = vals
+			}
+		}
+	}
+
+	// Expand any comma-separated values in orderedIDs
+	if len(orderedIDs) == 1 && strings.Contains(orderedIDs[0], ",") {
+		parts := strings.Split(orderedIDs[0], ",")
+		expanded := make([]string, 0, len(parts))
+		for _, p := range parts {
+			if trimmed := strings.TrimSpace(p); trimmed != "" {
+				expanded = append(expanded, trimmed)
+			}
+		}
+		orderedIDs = expanded
+	}
+
 	if parentID == "" {
 		parentID = bookID
 	}
 
-	childIDs := r.Form["child_ids[]"]
-	if len(childIDs) == 0 {
-		childIDs = r.Form["child_id"]
-	}
-
-	if len(childIDs) > 0 {
-		if err := h.knowledge.ReorderChildren(ctx, parentID, childIDs); err != nil {
+	if direction != "" && itemID != "" {
+		if err := h.knowledge.MoveItem(ctx, parentID, itemID, direction); err != nil {
+			http.Error(w, "move item error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else if len(orderedIDs) > 0 {
+		if err := h.knowledge.ReorderChildren(ctx, parentID, orderedIDs); err != nil {
 			http.Error(w, "reorder error: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 	}
 
-	toc, err := h.knowledge.GetTableOfContents(ctx, bookID)
+	if bookID == "" && parentID != "" {
+		if resolved, err := h.knowledge.GetBookIDForEntry(ctx, parentID); err == nil && resolved != "" {
+			bookID = resolved
+		} else {
+			bookID = parentID
+		}
+	}
+
+	nav, err := h.knowledge.GetPageNavigation(ctx, bookID, currentPageID)
+	if err != nil && parentID != "" && parentID != bookID {
+		if resolved, rErr := h.knowledge.GetBookIDForEntry(ctx, parentID); rErr == nil && resolved != "" {
+			bookID = resolved
+			nav, err = h.knowledge.GetPageNavigation(ctx, bookID, currentPageID)
+		}
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	data := TOCPageData{
-		Book: toc.Book,
-		TOC:  toc,
+		Book:          nav.TOC.Book,
+		TOC:           nav.TOC,
+		CurrentPage:   nav.CurrentPage,
+		PrevPage:      nav.PrevPage,
+		NextPage:      nav.NextPage,
+		SwapOOBReader: true,
 	}
 	_ = h.renderer.Render(w, "knowledge-toc-tree", data)
 }
@@ -415,6 +519,19 @@ func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
 
 	targetURL := "/knowledge/books/" + bookID + "/read/" + page.ID
 	if r.Header.Get("HX-Request") == "true" {
+		if r.Header.Get("HX-Target") == "toc-tree-container" && bookID != "" {
+			if nav, err := h.knowledge.GetPageNavigation(r.Context(), bookID, ""); err == nil {
+				_ = h.renderer.Render(w, "knowledge-toc-tree", TOCPageData{
+					Book:          nav.TOC.Book,
+					TOC:           nav.TOC,
+					CurrentPage:   nav.CurrentPage,
+					PrevPage:      nav.PrevPage,
+					NextPage:      nav.NextPage,
+					SwapOOBReader: true,
+				})
+				return
+			}
+		}
 		w.Header().Set("HX-Redirect", targetURL)
 		w.WriteHeader(http.StatusOK)
 		return
@@ -597,6 +714,19 @@ func (h *Handler) DeleteEntry(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if bookID != "" && bookID != id {
+		if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "toc-tree-container" {
+			if nav, err := h.knowledge.GetPageNavigation(r.Context(), bookID, ""); err == nil {
+				_ = h.renderer.Render(w, "knowledge-toc-tree", TOCPageData{
+					Book:          nav.TOC.Book,
+					TOC:           nav.TOC,
+					CurrentPage:   nav.CurrentPage,
+					PrevPage:      nav.PrevPage,
+					NextPage:      nav.NextPage,
+					SwapOOBReader: true,
+				})
+				return
+			}
+		}
 		http.Redirect(w, r, "/knowledge/books/"+bookID+"/toc", http.StatusSeeOther)
 		return
 	}

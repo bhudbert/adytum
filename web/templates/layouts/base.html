@@ -42,6 +42,7 @@
     </script>
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
     <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
     <link rel="stylesheet" href="/static/styles.css">
     <link rel="stylesheet" href="/static/knowledges.css">
@@ -588,16 +589,63 @@
         }
     }
 
+    // Initialisation SortableJS pour le réordonnancement des chapitres et des pages
+    window.initKnowledgeSortable = function(root) {
+        if (typeof Sortable === 'undefined') return;
+        const scope = root || document;
+
+        const bindSortable = (selector, handleSelector, itemSelector) => {
+            scope.querySelectorAll(selector).forEach((container) => {
+                if (container._sortableInstance) {
+                    container._sortableInstance.destroy();
+                }
+                container._sortableInstance = new Sortable(container, {
+                    handle: handleSelector,
+                    draggable: itemSelector,
+                    animation: 150,
+                    ghostClass: 'opacity-50',
+                    onEnd: function() {
+                        const reorderUrl = container.getAttribute('data-reorder-url');
+                        const parentId = container.getAttribute('data-parent-id');
+                        if (!reorderUrl || !parentId || typeof htmx === 'undefined') return;
+                        const itemIds = Array.from(container.querySelectorAll(':scope > ' + itemSelector))
+                            .map((el) => el.getAttribute('data-item-id'))
+                            .filter(Boolean);
+                        if (itemIds.length === 0) return;
+                        htmx.ajax('PUT', reorderUrl, {
+                            target: '#toc-tree-container',
+                            swap: 'innerHTML',
+                            values: {
+                                parent_id: parentId,
+                                'item_ids[]': itemIds
+                            }
+                        });
+                    }
+                });
+            });
+        };
+
+        bindSortable('.js-sortable-chapters', '.js-chapter-drag-handle', '.js-chapter-item');
+        bindSortable('.js-sortable-pages', '.js-page-drag-handle', '.js-page-item');
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
         enhanceMarkdown();
         syncNavState();
         updateLayoutWidth();
+        window.initKnowledgeSortable(document);
     });
     document.addEventListener('htmx:afterSwap', () => {
         enhanceMarkdown();
         syncNavState();
         updateLayoutWidth();
+        window.initKnowledgeSortable(document);
     });
+    if (typeof htmx !== 'undefined') {
+        htmx.onLoad((content) => {
+            window.initKnowledgeSortable(content);
+        });
+    }
     window.addEventListener('popstate', () => {
         syncNavState();
         updateLayoutWidth();

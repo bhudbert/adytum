@@ -60,6 +60,20 @@ func (s *KnowledgeService) CreateBookWithOptions(ctx context.Context, title, sum
 	return entry, nil
 }
 
+func (s *KnowledgeService) nextChildDisplayOrder(ctx context.Context, parentID string) int {
+	children, err := s.hierarchyRepo.GetChildren(ctx, parentID)
+	if err != nil || len(children) == 0 {
+		return 1
+	}
+	maxOrder := len(children)
+	for _, child := range children {
+		if child.DisplayOrder > maxOrder {
+			maxOrder = child.DisplayOrder
+		}
+	}
+	return maxOrder + 1
+}
+
 func (s *KnowledgeService) CreateChapter(ctx context.Context, parentID, title string) (*domain.KnowledgeEntry, error) {
 	parent, err := s.entryRepo.GetByID(ctx, parentID)
 	if err != nil {
@@ -79,11 +93,7 @@ func (s *KnowledgeService) CreateChapter(ctx context.Context, parentID, title st
 		return nil, fmt.Errorf("knowledge service create chapter: %w", err)
 	}
 
-	children, err := s.hierarchyRepo.GetChildren(ctx, parentID)
-	order := len(children) + 1
-	if err == nil && len(children) > 0 {
-		order = children[len(children)-1].DisplayOrder + 1
-	}
+	order := s.nextChildDisplayOrder(ctx, parentID)
 
 	if err := s.hierarchyRepo.AddChild(ctx, parentID, entry.ID, order); err != nil {
 		return nil, fmt.Errorf("knowledge service link chapter to parent: %w", err)
@@ -122,11 +132,7 @@ func (s *KnowledgeService) CreatePageWithOptions(ctx context.Context, parentID, 
 		return nil, fmt.Errorf("knowledge service create page: %w", err)
 	}
 
-	children, err := s.hierarchyRepo.GetChildren(ctx, parentID)
-	order := len(children) + 1
-	if err == nil && len(children) > 0 {
-		order = children[len(children)-1].DisplayOrder + 1
-	}
+	order := s.nextChildDisplayOrder(ctx, parentID)
 
 	if err := s.hierarchyRepo.AddChild(ctx, parentID, entry.ID, order); err != nil {
 		return nil, fmt.Errorf("knowledge service link page to parent: %w", err)
@@ -297,9 +303,86 @@ func flattenTOC(nodes []domain.TOCNode) []domain.KnowledgeEntry {
 	return res
 }
 
-func (s *KnowledgeService) ReorderChildren(ctx context.Context, parentID string, childIDs []string) error {
-	if err := s.hierarchyRepo.ReorderChildren(ctx, parentID, childIDs); err != nil {
+func (s *KnowledgeService) ReorderChildren(ctx context.Context, parentID string, orderedIDs []string) error {
+	parentID = strings.TrimSpace(parentID)
+	if parentID == "" {
+		return fmt.Errorf("knowledge service reorder children: parent_id is required")
+	}
+
+	cleaned := make([]string, 0, len(orderedIDs))
+	seen := make(map[string]bool, len(orderedIDs))
+	for _, id := range orderedIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		cleaned = append(cleaned, id)
+	}
+	if len(cleaned) == 0 {
+		return nil
+	}
+
+	if existing, err := s.hierarchyRepo.GetChildren(ctx, parentID); err == nil && len(existing) > 0 {
+		for _, child := range existing {
+			if !seen[child.ChildEntryID] {
+				seen[child.ChildEntryID] = true
+				cleaned = append(cleaned, child.ChildEntryID)
+			}
+		}
+	}
+
+	if err := s.hierarchyRepo.ReorderChildren(ctx, parentID, cleaned); err != nil {
 		return fmt.Errorf("knowledge service reorder children: %w", err)
+	}
+	return nil
+}
+
+func (s *KnowledgeService) MoveItem(ctx context.Context, parentID, itemID, direction string) error {
+	parentID = strings.TrimSpace(parentID)
+	itemID = strings.TrimSpace(itemID)
+	direction = strings.ToLower(strings.TrimSpace(direction))
+	if parentID == "" || itemID == "" {
+		return fmt.Errorf("knowledge service move item: parent_id and item_id are required")
+	}
+
+	children, err := s.hierarchyRepo.GetChildren(ctx, parentID)
+	if err != nil {
+		return fmt.Errorf("knowledge service move item get children: %w", err)
+	}
+	if len(children) <= 1 {
+		return nil
+	}
+
+	orderedIDs := make([]string, len(children))
+	targetIdx := -1
+	for i, child := range children {
+		orderedIDs[i] = child.ChildEntryID
+		if child.ChildEntryID == itemID {
+			targetIdx = i
+		}
+	}
+	if targetIdx == -1 {
+		return fmt.Errorf("knowledge service move item: item %s not found under parent %s", itemID, parentID)
+	}
+
+	switch direction {
+	case "up", "-1", "prev":
+		if targetIdx == 0 {
+			return nil
+		}
+		orderedIDs[targetIdx-1], orderedIDs[targetIdx] = orderedIDs[targetIdx], orderedIDs[targetIdx-1]
+	case "down", "1", "+1", "next":
+		if targetIdx >= len(orderedIDs)-1 {
+			return nil
+		}
+		orderedIDs[targetIdx+1], orderedIDs[targetIdx] = orderedIDs[targetIdx], orderedIDs[targetIdx+1]
+	default:
+		return fmt.Errorf("knowledge service move item: invalid direction %q", direction)
+	}
+
+	if err := s.hierarchyRepo.ReorderChildren(ctx, parentID, orderedIDs); err != nil {
+		return fmt.Errorf("knowledge service move item reorder: %w", err)
 	}
 	return nil
 }

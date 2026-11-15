@@ -1039,7 +1039,11 @@ func (h *Handler) renderKnowledgeList(w http.ResponseWriter, r *http.Request) {
 }
 
 func parsePathID(r *http.Request) (int64, error) {
-	return strconv.ParseInt(r.PathValue("id"), 10, 64)
+	idStr := r.PathValue("id")
+	if idStr == "" {
+		idStr = r.PathValue("course_id")
+	}
+	return strconv.ParseInt(idStr, 10, 64)
 }
 
 func isHTMXRequest(r *http.Request) bool {

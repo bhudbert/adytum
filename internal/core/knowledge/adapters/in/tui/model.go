@@ -108,6 +108,7 @@ func (m *Model) Shortcuts() []ui.Shortcut {
 	case ModeTOC:
 		return []ui.Shortcut{
 			{Key: "j/k", Desc: "Naviguer"},
+			{Key: "J/K", Desc: "Réordonner ↓/↑"},
 			{Key: "Esc", Desc: "Retour Livres"},
 		}
 	case ModeCreateBook:
@@ -174,6 +175,28 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "k", "up":
 				if m.selectedNode > 0 {
 					m.selectedNode--
+				}
+			case "J", "shift+down":
+				if m.toc != nil && m.selectedBook != nil && m.selectedNode < len(m.toc.Nodes)-1 {
+					chapID := m.toc.Nodes[m.selectedNode].Entry.ID
+					if err := m.service.MoveItem(context.Background(), m.selectedBook.ID, chapID, "down"); err == nil {
+						if toc, err := m.service.GetTableOfContents(context.Background(), m.selectedBook.ID); err == nil {
+							m.toc = &toc
+							m.selectedNode++
+							m.statusMsg = "Chapitre déplacé vers le bas"
+						}
+					}
+				}
+			case "K", "shift+up":
+				if m.toc != nil && m.selectedBook != nil && m.selectedNode > 0 && m.selectedNode < len(m.toc.Nodes) {
+					chapID := m.toc.Nodes[m.selectedNode].Entry.ID
+					if err := m.service.MoveItem(context.Background(), m.selectedBook.ID, chapID, "up"); err == nil {
+						if toc, err := m.service.GetTableOfContents(context.Background(), m.selectedBook.ID); err == nil {
+							m.toc = &toc
+							m.selectedNode--
+							m.statusMsg = "Chapitre déplacé vers le haut"
+						}
+					}
 				}
 			}
 

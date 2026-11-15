@@ -329,4 +329,83 @@ func TestKnowledgeWebHandler(t *testing.T) {
 			t.Errorf("unexpected location: %s", loc)
 		}
 	})
+
+	// 7. Test Reorder endpoint (PUT /knowledge/courses/{course_id}/reorder for chapters and pages)
+	t.Run("ReorderChaptersAndPages", func(t *testing.T) {
+		chap2, err := svc.CreateChapter(ctx, book.ID, "Chapitre 2 : Les Accords")
+		if err != nil {
+			t.Fatalf("create chapter 2: %v", err)
+		}
+		page2, err := svc.CreatePage(ctx, chap.ID, "Gamme Majeure", "# Gamme Majeure")
+		if err != nil {
+			t.Fatalf("create page 2: %v", err)
+		}
+
+		// Reorder chapters via PUT /knowledge/courses/{course_id}/reorder with item_ids[]
+		chapForm := url.Values{
+			"parent_id":  {book.ID},
+			"item_ids[]": {chap2.ID, chap.ID},
+		}
+		reqChap := httptest.NewRequest(http.MethodPut, "/knowledge/courses/"+book.ID+"/reorder", strings.NewReader(chapForm.Encode()))
+		reqChap.SetPathValue("course_id", book.ID)
+		reqChap.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		reqChap.Header.Set("HX-Request", "true")
+
+		wChap := httptest.NewRecorder()
+		handler.Reorder(wChap, reqChap)
+		if wChap.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on chapter reorder, got %d", wChap.Result().StatusCode)
+		}
+		bodyChap := wChap.Body.String()
+		idxChap2 := strings.Index(bodyChap, "Chapitre 2 : Les Accords")
+		idxChap1 := strings.Index(bodyChap, "Chapitre 1 : Les Gammes")
+		if idxChap2 == -1 || idxChap1 == -1 || idxChap2 > idxChap1 {
+			t.Errorf("expected Chapitre 2 before Chapitre 1 in reordered TOC, got:\n%s", bodyChap)
+		}
+
+		// Reorder pages inside chap1 via PUT /knowledge/courses/{course_id}/reorder with item_ids[]
+		pageForm := url.Values{
+			"parent_id":       {chap.ID},
+			"item_ids[]":      {page2.ID, page.ID},
+			"current_page_id": {page2.ID},
+		}
+		reqPage := httptest.NewRequest(http.MethodPut, "/knowledge/courses/"+book.ID+"/reorder", strings.NewReader(pageForm.Encode()))
+		reqPage.SetPathValue("course_id", book.ID)
+		reqPage.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		reqPage.Header.Set("HX-Request", "true")
+
+		wPage := httptest.NewRecorder()
+		handler.Reorder(wPage, reqPage)
+		if wPage.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on page reorder, got %d", wPage.Result().StatusCode)
+		}
+		bodyPage := wPage.Body.String()
+		idxPage2 := strings.Index(bodyPage, "Gamme Majeure")
+		idxPage1 := strings.Index(bodyPage, "Gamme Pentatonique Avancée")
+		if idxPage2 == -1 || idxPage1 == -1 || idxPage2 > idxPage1 {
+			t.Errorf("expected Gamme Majeure before Gamme Pentatonique Avancée, got:\n%s", bodyPage)
+		}
+		if !strings.Contains(bodyPage, `id="reader-pagination"`) {
+			t.Errorf("expected OOB reader-pagination update in response")
+		}
+
+		// Move page1 up via direction="up"
+		moveForm := url.Values{
+			"parent_id": {chap.ID},
+			"item_id":   {page.ID},
+			"direction": {"up"},
+		}
+		reqMove := httptest.NewRequest(http.MethodPut, "/knowledge/courses/"+book.ID+"/reorder", strings.NewReader(moveForm.Encode()))
+		reqMove.SetPathValue("course_id", book.ID)
+		reqMove.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		wMove := httptest.NewRecorder()
+		handler.Reorder(wMove, reqMove)
+		if wMove.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on page move up, got %d", wMove.Result().StatusCode)
+		}
+		bodyMove := wMove.Body.String()
+		if strings.Index(bodyMove, "Gamme Pentatonique Avancée") > strings.Index(bodyMove, "Gamme Majeure") {
+			t.Errorf("expected Gamme Pentatonique Avancée back before Gamme Majeure after move up")
+		}
+	})
 }

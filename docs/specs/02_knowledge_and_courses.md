@@ -172,7 +172,7 @@ type KnowledgeHierarchyRepository interface {
     GetChildren(ctx context.Context, parentID string) ([]KnowledgeHierarchy, error)
     GetChildrenEntries(ctx context.Context, parentID string) ([]KnowledgeEntry, error)
     UpdateOrder(ctx context.Context, parentID, childID string, displayOrder int) error
-    ReorderChildren(ctx context.Context, parentID string, childIDs []string) error
+    ReorderChildren(ctx context.Context, parentID string, orderedIDs []string) error
     GetParent(ctx context.Context, childID string) (*KnowledgeHierarchy, error)
     GetBookIDForEntry(ctx context.Context, entryID string) (string, error)
 }
@@ -190,7 +190,8 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 - `CreatePageWithOptions(ctx, chapterID, title, markdown, typeID, status, tagIDs)` : Crée une page avec classification multidimensionnelle.
 - `GetTableOfContents(ctx, bookID)` : Construit l'arborescence complète 2 niveaux ordonnée selon `display_order` avec les statuts et types associés.
 - `GetPageNavigation(ctx, bookID, pageID)` : Calcule la page courante, son contenu, ses badges (type, statut, tags) et les liens séquentiels `PrevPage` et `NextPage`.
-- `ReorderChildren(ctx, parentID, childIDs)` : Met à jour atomiquement les `display_order` des enfants sous un parent donné.
+- `ReorderChildren(ctx, parentID, orderedIDs)` : Met à jour atomiquement dans une transaction SQL (PostgreSQL / SQLite) les `display_order` (`1..N`) des enfants (chapitres d'un livre ou pages d'un chapitre) sous un `parentID` donné.
+- `MoveItem(ctx, parentID, itemID, direction)` : Déplace un chapitre ou une page d'un cran vers le haut (`up`) ou vers le bas (`down`) au sein de son parent et normalise les `display_order`.
 - `RenderMarkdown(rawMarkdown)` : Rendu HTML sécurisé via le moteur Goldmark GFM.
 - `GetEntryTags(ctx, entryID)` / `SetEntryTags(ctx, entryID, tagIDs)` : Gestion des tags associés.
 - `ListFiltered(ctx, filter)` : Recherche multicritère selon catégorie, type, tag et statut.
@@ -205,7 +206,8 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 | `GET` | `/knowledge/books/{bookID}/read` | Lecteur de manuel (ouvre la première page disponible) | Page complète ou partial `knowledge-reader-content` |
 | `GET` | `/knowledge/books/{bookID}/read/{pageID}` | Lecteur Markdown de la page spécifique avec TOC, badges (type, statut, tags) et pagination | Page complète ou partial `knowledge-reader-content` |
 | `GET` | `/knowledge/books/{bookID}/toc` | Écran de gestion et d'organisation du sommaire du manuel (avec badges de type et statut) | Page complète ou partial `knowledge-toc-manage-content` |
-| `POST` | `/knowledge/books/{bookID}/reorder` | Réordonnancement interactif des chapitres ou pages sous un parent | Fragment HTML actualisé `knowledge-toc-tree` |
+| `PUT` / `POST` | `/knowledge/courses/{course_id}/reorder` | Réordonnancement interactif des chapitres (`parent_id = course_id`) ou des pages d'un chapitre (`parent_id = chapter_id`) via `item_ids[]` (drag-and-drop SortableJS `⠿`) ou `item_id` + `direction` (`up`/`down` HTMX) | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` (liens Précédent/Suivant) |
+| `PUT` / `POST` | `/knowledge/books/{bookID}/reorder` | Alias de réordonnancement interactif des chapitres ou pages sous un parent | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` |
 | `POST` | `/knowledge/books` | Création d'un nouveau livre / manuel avec type, statut et tags optionnels | Redirection `303 /knowledge/books/{id}/read` |
 | `POST` | `/knowledge/books/{bookID}/chapters` | Ajout d'un chapitre sous un manuel | Fragment `knowledge-toc-tree` ou redirection |
 | `POST` | `/knowledge/chapters/{parentID}/pages`| Ajout d'une page sous un chapitre | Redirection vers le lecteur de la nouvelle page |
