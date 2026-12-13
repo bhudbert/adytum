@@ -23,7 +23,14 @@
 .wide-layout-container,
 .knowledge-wide-container {
     width: var(--layout-wide-width) !important;
-    max-width: none !important;
+    max-width: 100% !important;
+}
+
+@media (max-width: 1023px) {
+    .wide-layout-container,
+    .knowledge-wide-container {
+        width: 100% !important;
+    }
 }
 
 /* --------------------------------------------------------------------------
@@ -65,6 +72,7 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    min-width: 0;
     overflow: hidden;
 }
 

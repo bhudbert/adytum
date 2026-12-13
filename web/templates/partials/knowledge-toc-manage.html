@@ -8,12 +8,24 @@
 <div class="space-y-6 knowledge-wide-layout">
     <!-- En-tête -->
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div>
-            <div class="flex items-center gap-2 text-xs font-semibold text-indigo-600 uppercase tracking-wider">
+        <div class="min-w-0">
+            <nav aria-label="Fil d'Ariane" class="flex items-center gap-1.5 text-xs text-slate-500 mb-1 flex-wrap">
+                <button type="button"
+                        onclick="handleConnaissancesClick(event)"
+                        class="hover:text-indigo-600 transition font-medium cursor-pointer">Connaissances</button>
+                {{if .Book.CategoryName}}
+                <span class="text-slate-300">›</span>
                 <span>{{.Book.CategoryName}}</span>
-                <span>•</span>
-                <span>Gestion du sommaire</span>
-            </div>
+                {{end}}
+                <span class="text-slate-300">›</span>
+                <a href="/knowledge/books/{{.Book.ID}}/read"
+                   hx-get="/knowledge/books/{{.Book.ID}}/read"
+                   hx-target="#main-content"
+                   hx-push-url="true"
+                   class="hover:text-indigo-600 transition font-medium">{{.Book.Title}}</a>
+                <span class="text-slate-300">›</span>
+                <span class="font-semibold text-indigo-700">Sommaire</span>
+            </nav>
             {{template "knowledge-domain-header" .}}
         </div>
         <div class="flex items-center gap-2">
@@ -134,6 +146,17 @@
     <!-- Barre de titre du chapitre / sous-chapitre -->
     <div class="flex flex-wrap items-center justify-between gap-2 {{if gt .Depth 0}}bg-indigo-50/40{{else}}bg-slate-50{{end}} px-4 py-2.5 border-b border-slate-100">
         <div class="flex items-center gap-2 min-w-0">
+            <button type="button"
+                    class="toc-collapse-btn flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-indigo-100 hover:text-indigo-700 transition cursor-pointer"
+                    aria-expanded="true"
+                    aria-label="Replier ou déplier {{.Entry.Title}}"
+                    data-toc-collapse-key="toc-{{.Entry.ID}}"
+                    data-toc-target="toc-chapter-body-{{.Entry.ID}}"
+                    onclick="window.toggleTOCBranch('toc-{{.Entry.ID}}', this, 'toc-chapter-body-{{.Entry.ID}}')">
+                <svg class="toc-chevron h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+            </button>
             <span class="js-chapter-drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-indigo-600 select-none px-1 py-0.5 rounded hover:bg-indigo-50 transition"
                   title="Glisser-déposer pour réordonner">⠿</span>
             <span class="flex h-6 min-w-6 px-1.5 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700 text-xs font-mono font-bold">
@@ -174,9 +197,15 @@
                 </button>
             </div>
             <button type="button"
-                    onclick="document.getElementById('subchapter-form-{{.Entry.ID}}').classList.toggle('hidden')"
+                    onclick="window.toggleTOCInlineForm('page-form-{{.Entry.ID}}', 'subchapter-form-{{.Entry.ID}}')"
+                    class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 hover:text-indigo-700 transition cursor-pointer"
+                    title="Ajouter une page dans {{.Entry.Title}}">
+                + Page
+            </button>
+            <button type="button"
+                    onclick="window.toggleTOCInlineForm('subchapter-form-{{.Entry.ID}}', 'page-form-{{.Entry.ID}}')"
                     class="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition cursor-pointer"
-                    title="Ajouter un sous-chapitre">
+                    title="Ajouter un sous-chapitre dans {{.Entry.Title}}">
                 + Sous-chapitre
             </button>
             <a href="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}" 
@@ -198,18 +227,45 @@
         </div>
     </div>
 
-    <div class="p-3 space-y-2.5">
+    <div id="toc-chapter-body-{{.Entry.ID}}" class="p-3 space-y-2.5">
+        <!-- Formulaire repliable pour ajouter une page (explicitement étiqueté avec le parent) -->
+        <form id="page-form-{{.Entry.ID}}"
+              action="/knowledge/chapters/{{.Entry.ID}}/pages"
+              method="POST"
+              hx-post="/knowledge/chapters/{{.Entry.ID}}/pages"
+              hx-target="#toc-tree-container"
+              hx-swap="innerHTML"
+              class="hidden flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2">
+            <input type="hidden" name="book_id" value="{{$bookID}}">
+            <span class="text-[11px] font-medium text-slate-500 shrink-0">Nouvelle page dans « {{.Entry.Title}} » :</span>
+            <input type="text" name="title" required placeholder="Titre de la page..." class="flex-1 min-w-[160px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
+            <button type="submit" class="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 transition cursor-pointer">
+                Ajouter
+            </button>
+            <button type="button"
+                    onclick="document.getElementById('page-form-{{.Entry.ID}}').classList.add('hidden')"
+                    class="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-200/70 transition cursor-pointer">
+                Annuler
+            </button>
+        </form>
+
         <!-- Formulaire repliable pour ajouter un sous-chapitre -->
         <form id="subchapter-form-{{.Entry.ID}}"
               hx-post="/knowledge/books/{{$bookID}}/chapters"
               hx-target="#toc-tree-container"
               hx-swap="innerHTML"
-              class="hidden flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2">
+              class="hidden flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2">
             <input type="hidden" name="parent_id" value="{{.Entry.ID}}">
             <input type="hidden" name="book_id" value="{{$bookID}}">
-            <input type="text" name="title" required placeholder="Titre du sous-chapitre..." class="flex-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
+            <span class="text-[11px] font-medium text-indigo-700 shrink-0">Nouveau sous-chapitre dans « {{.Entry.Title}} » :</span>
+            <input type="text" name="title" required placeholder="Titre du sous-chapitre..." class="flex-1 min-w-[160px] rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
             <button type="submit" class="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 transition cursor-pointer">
-                Créer sous-chapitre
+                Créer
+            </button>
+            <button type="button"
+                    onclick="document.getElementById('subchapter-form-{{.Entry.ID}}').classList.add('hidden')"
+                    class="rounded-lg px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-100 transition cursor-pointer">
+                Annuler
             </button>
         </form>
 
@@ -312,20 +368,6 @@
                 {{template "knowledge-toc-chapter-node" .}}
             {{end}}
         </div>
-
-        <!-- Formulaire pour ajouter une page au chapitre -->
-        <form action="/knowledge/chapters/{{.Entry.ID}}/pages"
-              method="POST"
-              hx-post="/knowledge/chapters/{{.Entry.ID}}/pages"
-              hx-target="#toc-tree-container"
-              hx-swap="innerHTML"
-              class="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
-            <input type="hidden" name="book_id" value="{{$bookID}}">
-            <input type="text" name="title" required placeholder="+ Nouvelle page..." class="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none" />
-            <button type="submit" class="rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-indigo-600 hover:text-white transition cursor-pointer">
-                Ajouter
-            </button>
-        </form>
     </div>
 </div>
 {{end}}

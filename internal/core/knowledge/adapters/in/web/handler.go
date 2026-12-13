@@ -53,6 +53,12 @@ type SidebarData struct {
 	ActiveBookID   string
 }
 
+type BreadcrumbItem struct {
+	ID     string
+	Number string
+	Title  string
+}
+
 type ReaderPageData struct {
 	Title        string
 	Page         string
@@ -60,6 +66,7 @@ type ReaderPageData struct {
 	ContentHTML  template.HTML
 	Book         knowledgedomain.KnowledgeEntry
 	CurrentPage  knowledgedomain.KnowledgeEntry
+	Breadcrumb   []BreadcrumbItem
 	TOC          knowledgedomain.TableOfContents
 	PrevPage     *knowledgedomain.KnowledgeEntry
 	NextPage     *knowledgedomain.KnowledgeEntry
@@ -206,6 +213,7 @@ func (h *Handler) ReaderPage(w http.ResponseWriter, r *http.Request) {
 		ContentHTML: template.HTML(htmlContent),
 		Book:        nav.TOC.Book,
 		CurrentPage: nav.CurrentPage,
+		Breadcrumb:  buildBreadcrumbPath(nav.TOC.Nodes, nav.CurrentPage.ID),
 		TOC:         nav.TOC,
 		PrevPage:    nav.PrevPage,
 		NextPage:    nav.NextPage,
@@ -221,6 +229,40 @@ func (h *Handler) ReaderPage(w http.ResponseWriter, r *http.Request) {
 	if err := h.renderer.Render(w, "home", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// buildBreadcrumbPath returns the chain of ancestor chapter nodes leading to targetID.
+func buildBreadcrumbPath(nodes []knowledgedomain.TOCNode, targetID string) []BreadcrumbItem {
+	if targetID == "" {
+		return nil
+	}
+	var path []BreadcrumbItem
+	var walk func(items []knowledgedomain.TOCNode, ancestors []BreadcrumbItem) bool
+	walk = func(items []knowledgedomain.TOCNode, ancestors []BreadcrumbItem) bool {
+		for _, node := range items {
+			if node.Entry.ID == targetID {
+				path = append([]BreadcrumbItem(nil), ancestors...)
+				return true
+			}
+			nextAncestors := append(append([]BreadcrumbItem(nil), ancestors...), BreadcrumbItem{
+				ID:     node.Entry.ID,
+				Number: node.Number,
+				Title:  node.Entry.Title,
+			})
+			for _, p := range node.Pages {
+				if p.ID == targetID {
+					path = nextAncestors
+					return true
+				}
+			}
+			if walk(node.SubChapters, nextAncestors) {
+				return true
+			}
+		}
+		return false
+	}
+	walk(nodes, nil)
+	return path
 }
 
 // TOCPage displays the table of contents and management view

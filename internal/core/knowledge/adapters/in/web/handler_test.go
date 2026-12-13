@@ -287,6 +287,12 @@ func TestKnowledgeWebHandler(t *testing.T) {
 		if !strings.Contains(body, "#Harmonie") {
 			t.Errorf("expected body to contain #Harmonie tag pill, got:\n%s", body)
 		}
+		if !strings.Contains(body, "Chapitre 1 : Les Gammes") {
+			t.Errorf("expected breadcrumb to contain ancestor chapter title")
+		}
+		if !strings.Contains(body, `id="reader-toc-filter"`) || !strings.Contains(body, `id="reader-focus-toggle"`) {
+			t.Errorf("expected reader filter input and focus toggle button")
+		}
 	})
 
 	// 5. Test TOCPage endpoint

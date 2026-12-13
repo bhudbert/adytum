@@ -376,6 +376,16 @@ func buildMux(
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", agendaHandler.DashboardPage)
+	mux.HandleFunc("GET /search", newSearchHandler(
+		renderer,
+		knowledgeService,
+		notesService,
+		projectService,
+		taskService,
+		personService,
+		identityOrgService,
+		metadataCategoryService,
+	))
 	mux.HandleFunc("GET /timeblocks", agendaHandler.TimeBlocksPage)
 	mux.HandleFunc("GET /agenda", agendaHandler.AgendaPage)
 	mux.HandleFunc("GET /api/timeblocks", agendaHandler.GetTimeBlocksJSON)

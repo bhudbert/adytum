@@ -3,18 +3,18 @@
  * Initialisation automatique compatible avec le cycle de vie HTMX.
  */
 
-import { Editor } from 'https://esm.sh/@tiptap/core@2.2.4';
-import StarterKit from 'https://esm.sh/@tiptap/starter-kit@2.2.4';
-import { Markdown } from 'https://esm.sh/tiptap-markdown@0.8.10';
-import TextStyle from 'https://esm.sh/@tiptap/extension-text-style@2.2.4';
-import Color from 'https://esm.sh/@tiptap/extension-color@2.2.4';
-import CodeBlockLowlight from 'https://esm.sh/@tiptap/extension-code-block-lowlight@2.2.4';
-import { common, createLowlight } from 'https://esm.sh/lowlight@3.1.0';
-import Table from 'https://esm.sh/@tiptap/extension-table@2.2.4';
-import TableRow from 'https://esm.sh/@tiptap/extension-table-row@2.2.4';
-import TableHeader from 'https://esm.sh/@tiptap/extension-table-header@2.2.4';
-import TableCell from 'https://esm.sh/@tiptap/extension-table-cell@2.2.4';
-import Image from 'https://esm.sh/@tiptap/extension-image@2.2.4';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from 'tiptap-markdown';
+import TextStyle from '@tiptap/extension-text-style';
+import Color from '@tiptap/extension-color';
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { common, createLowlight } from 'lowlight';
+import Table from '@tiptap/extension-table';
+import TableRow from '@tiptap/extension-table-row';
+import TableHeader from '@tiptap/extension-table-header';
+import TableCell from '@tiptap/extension-table-cell';
+import Image from '@tiptap/extension-image';
 
 const lowlight = createLowlight(common);
 

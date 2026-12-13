@@ -11,7 +11,10 @@ backups/
 .env.rec
 
 # Dépendances Go (vendor optionnel)
-vendor/
+/vendor/
+
+# Dépendances Node.js (le dossier web/static/vendor/ est commité pour le mode hors ligne)
+node_modules/
 
 # Artefacts JetBrains
 .idea/
