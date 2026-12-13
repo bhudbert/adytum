@@ -1,11 +1,11 @@
 {{define "knowledge-reader"}}
-<div class="w-full">
+<div class="w-full knowledge-wide-layout">
     {{template "knowledge-reader-content" .}}
 </div>
 {{end}}
 
 {{define "knowledge-reader-content"}}
-<div class="split-layout-container is-view">
+<div class="split-layout-container is-view knowledge-wide-layout">
     <div class="split-layout-grid">
         <!-- ========================================================================= -->
         <!-- COLONNE GAUCHE : BANDEAU VERTICAL BLEU CIEL (SOMMAIRE & MÉTADONNÉES)     -->
@@ -14,14 +14,24 @@
             <div class="split-layout-sidebar-body">
                 <!-- En-tête du livre -->
                 <div class="split-layout-sidebar-header">
-                    <div class="min-w-0 pr-2">
+                    <div class="min-w-0 pr-2 flex-1">
                         <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-800">
                             <span class="h-2 w-2 rounded-full bg-sky-500 animate-pulse"></span>
                             {{.Book.CategoryName}}
                         </span>
-                        <h2 class="text-sm font-bold text-slate-900 leading-tight truncate mt-0.5" title="{{.Book.Title}}">
-                            {{.Book.Title}}
-                        </h2>
+                        <div id="domain-title-header-{{.Book.ID}}" class="flex items-center gap-1.5 mt-0.5">
+                            <h2 class="text-sm font-bold text-slate-900 leading-tight truncate" title="{{.Book.Title}}">
+                                {{.Book.Title}}
+                            </h2>
+                            <button type="button"
+                                    hx-get="/knowledge/domains/{{.Book.ID}}/edit"
+                                    hx-target="#domain-title-header-{{.Book.ID}}"
+                                    hx-swap="outerHTML"
+                                    class="rounded px-1.5 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 hover:text-sky-900 transition shrink-0 cursor-pointer"
+                                    title="Modifier le titre du domaine">
+                                ✎
+                            </button>
+                        </div>
                     </div>
                     <a href="/knowledge/books/{{.Book.ID}}/toc" 
                        hx-get="/knowledge/books/{{.Book.ID}}/toc"
@@ -38,8 +48,7 @@
                 </div>
 
                 <!-- Arborescence TOC -->
-                <nav class="space-y-1 text-xs max-h-[calc(100vh-18rem)] overflow-y-auto pr-1">
-                    {{$currentPageID := .CurrentPage.ID}}
+                <nav id="reader-toc-nav" class="space-y-1 text-xs max-h-[calc(100vh-18rem)] overflow-y-auto pr-1">
                     {{$bookID := .Book.ID}}
 
                     {{if not .TOC.Nodes}}
@@ -57,33 +66,7 @@
                     {{end}}
 
                     {{range .TOC.Nodes}}
-                    <div class="mb-2">
-                        <div class="flex items-center justify-between rounded-lg px-2.5 py-1.5 font-semibold text-slate-800 transition {{if eq .Entry.ID $currentPageID}}bg-white text-sky-900 shadow-2xs font-bold border border-sky-200{{else}}hover:bg-white/60 hover:text-sky-900{{end}}">
-                            <a href="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}" 
-                               hx-get="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}"
-                               hx-target="#main-content"
-                               hx-swap="innerHTML"
-                               hx-push-url="true"
-                               class="truncate flex-1">
-                                {{.Entry.Title}}
-                            </a>
-                        </div>
-
-                        {{if .Children}}
-                        <div class="ml-3 mt-1 space-y-0.5 border-l-2 border-sky-200 pl-2">
-                            {{range .Children}}
-                            <a href="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}" 
-                               hx-get="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}"
-                               hx-target="#main-content"
-                               hx-swap="innerHTML"
-                               hx-push-url="true"
-                               class="block rounded-md px-2 py-1 text-slate-600 transition truncate {{if eq .Entry.ID $currentPageID}}bg-white text-sky-900 font-bold border-l-2 border-sky-600 -ml-[10px] pl-[8px] shadow-2xs{{else}}hover:bg-white/60 hover:text-slate-900{{end}}">
-                                {{.Entry.Title}}
-                            </a>
-                            {{end}}
-                        </div>
-                        {{end}}
-                    </div>
+                        {{template "knowledge-reader-toc-node" .}}
                     {{end}}
                 </nav>
             </div>
@@ -138,28 +121,33 @@
             <div class="split-layout-main-body p-6 sm:p-8">
                 <!-- Contenu de la page -->
                 <article id="reader-article">
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mb-3">{{.CurrentPage.Title}}</h1>
+                    <div class="flex items-center justify-between gap-4 mb-3">
+                        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight min-w-0">{{.CurrentPage.Title}}</h1>
+
+                        <!-- Statut de maturité plaqué à droite sur la même ligne que le titre -->
+                        <div class="shrink-0 ml-auto text-xs">
+                            {{if eq .CurrentPage.Status "COMPLETED"}}
+                            <span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-1 font-semibold text-emerald-700">
+                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                <span>Validé</span>
+                            </span>
+                            {{else if eq .CurrentPage.Status "REVIEW"}}
+                            <span class="inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200 px-2.5 py-1 font-semibold text-blue-700">
+                                <span class="h-1.5 w-1.5 rounded-full bg-blue-500"></span>
+                                <span>Relecture</span>
+                            </span>
+                            {{else}}
+                            <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2.5 py-1 font-semibold text-amber-700">
+                                <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                                <span>Brouillon</span>
+                            </span>
+                            {{end}}
+                        </div>
+                    </div>
 
                     <!-- Métadonnées & Classification multidimensionnelle -->
+                    {{if or .CurrentPage.TypeName .CurrentPage.TagNames}}
                     <div class="flex flex-wrap items-center gap-2 mb-6 text-xs">
-                        <!-- Statut de maturité -->
-                        {{if eq .CurrentPage.Status "COMPLETED"}}
-                        <span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-semibold text-emerald-700">
-                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                            <span>Validé</span>
-                        </span>
-                        {{else if eq .CurrentPage.Status "REVIEW"}}
-                        <span class="inline-flex items-center gap-1 rounded-md bg-blue-50 border border-blue-200 px-2 py-0.5 font-semibold text-blue-700">
-                            <span class="h-1.5 w-1.5 rounded-full bg-blue-500"></span>
-                            <span>En relecture</span>
-                        </span>
-                        {{else}}
-                        <span class="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 font-semibold text-amber-700">
-                            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
-                            <span>Brouillon</span>
-                        </span>
-                        {{end}}
-
                         <!-- Type de document -->
                         {{if .CurrentPage.TypeName}}
                         <span class="inline-flex items-center rounded-md bg-indigo-50 border border-indigo-200 px-2 py-0.5 font-medium text-indigo-700">
@@ -174,6 +162,9 @@
                         </span>
                         {{end}}
                     </div>
+                    {{else}}
+                    <div class="mb-4"></div>
+                    {{end}}
 
                     <div class="knowledge-content prose prose-slate max-w-none prose-headings:font-bold prose-a:text-indigo-600 prose-img:rounded-xl prose-pre:bg-slate-900 prose-pre:text-slate-100">
                         {{if .ContentHTML}}
@@ -237,4 +228,46 @@
     </a>
     {{end}}
 </div>
+{{end}}
+
+{{define "knowledge-reader-toc-node"}}
+{{$bookID := .BookID}}
+{{$currentPageID := .CurrentPageID}}
+<details class="group/chap mb-1.5" open>
+    <summary class="list-none [&::-webkit-details-marker]:hidden flex items-center justify-between rounded-lg px-2 py-1.5 font-semibold text-slate-800 transition cursor-pointer {{if eq .Entry.ID $currentPageID}}bg-white text-sky-900 shadow-2xs font-bold border border-sky-200{{else}}hover:bg-white/60 hover:text-sky-900{{end}}">
+        <a href="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}" 
+           hx-get="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}"
+           hx-target="#main-content"
+           hx-swap="innerHTML"
+           hx-push-url="true"
+           class="truncate flex-1 flex items-center gap-1.5">
+            {{if .Number}}
+            <span class="font-mono text-[10px] text-sky-700 font-bold">{{.Number}}</span>
+            {{end}}
+            <span class="truncate">{{.Entry.Title}}</span>
+        </a>
+        {{if or .Pages .SubChapters}}
+        <span class="ml-1 text-[10px] text-slate-400 transition-transform group-open/chap:rotate-90">▸</span>
+        {{end}}
+    </summary>
+
+    {{if or .Pages .SubChapters}}
+    <div class="ml-3 mt-1 space-y-0.5 border-l-2 border-sky-200 pl-2">
+        {{range .Pages}}
+        <a href="/knowledge/books/{{$bookID}}/read/{{.ID}}" 
+           hx-get="/knowledge/books/{{$bookID}}/read/{{.ID}}"
+           hx-target="#main-content"
+           hx-swap="innerHTML"
+           hx-push-url="true"
+           class="block rounded-md px-2 py-1 text-slate-600 transition truncate {{if eq .ID $currentPageID}}bg-white text-sky-900 font-bold border-l-2 border-sky-600 -ml-[10px] pl-[8px] shadow-2xs{{else}}hover:bg-white/60 hover:text-slate-900{{end}}">
+            {{.Title}}
+        </a>
+        {{end}}
+
+        {{range .SubChapters}}
+            {{template "knowledge-reader-toc-node" .}}
+        {{end}}
+    </div>
+    {{end}}
+</details>
 {{end}}

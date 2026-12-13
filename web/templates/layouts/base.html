@@ -228,6 +228,14 @@
             max-width: calc(80rem + 320px) !important;
             width: 100%;
         }
+        :root {
+            --layout-wide-width: 90%;
+        }
+        .wide-layout-container,
+        .knowledge-wide-container {
+            width: var(--layout-wide-width) !important;
+            max-width: none !important;
+        }
 
         /* Composant Universel : Formulaire en Deux Colonnes (Master-Detail / Split) */
         .split-form-container {
@@ -576,48 +584,85 @@
         }
     });
 
-    // Synchronisation de la largeur de conteneur standardisée (1600px par défaut pour toutes les vues)
+    // Synchronisation de la largeur de conteneur standardisée (1600px par défaut, ou largeur personnalisée via data-layout-width / .wide-layout)
     function updateLayoutWidth() {
         const main = document.getElementById('main-content');
         const headerContainer = document.getElementById('header-container');
         if (!main) return;
+        const wideEl = main.querySelector('[data-layout-width], .wide-layout, .knowledge-wide-layout');
         main.classList.remove('max-w-7xl');
-        main.classList.add('default-layout-width');
-        if (headerContainer) {
-            headerContainer.classList.remove('max-w-7xl');
-            headerContainer.classList.add('default-layout-width');
+        if (wideEl) {
+            const customWidth = wideEl.getAttribute('data-layout-width') || '90%';
+            main.style.setProperty('--layout-wide-width', customWidth);
+            main.classList.remove('default-layout-width');
+            main.classList.add('wide-layout-container');
+            if (headerContainer) {
+                headerContainer.style.setProperty('--layout-wide-width', customWidth);
+                headerContainer.classList.remove('max-w-7xl', 'default-layout-width');
+                headerContainer.classList.add('wide-layout-container');
+            }
+        } else {
+            main.style.removeProperty('--layout-wide-width');
+            main.classList.remove('wide-layout-container', 'knowledge-wide-container');
+            main.classList.add('default-layout-width');
+            if (headerContainer) {
+                headerContainer.style.removeProperty('--layout-wide-width');
+                headerContainer.classList.remove('max-w-7xl', 'wide-layout-container', 'knowledge-wide-container');
+                headerContainer.classList.add('default-layout-width');
+            }
         }
     }
 
-    // Initialisation SortableJS pour le réordonnancement des chapitres et des pages
+    // Initialisation SortableJS pour le réordonnancement et le remaniement imbriqué (chapitres & pages)
     window.initKnowledgeSortable = function(root) {
         if (typeof Sortable === 'undefined') return;
         const scope = root || document;
 
-        const bindSortable = (selector, handleSelector, itemSelector) => {
+        const bindSortable = (selector, groupName, handleSelector, itemSelector) => {
             scope.querySelectorAll(selector).forEach((container) => {
                 if (container._sortableInstance) {
                     container._sortableInstance.destroy();
                 }
                 container._sortableInstance = new Sortable(container, {
+                    group: {
+                        name: groupName,
+                        pull: true,
+                        put: true
+                    },
                     handle: handleSelector,
                     draggable: itemSelector,
+                    fallbackOnBody: true,
+                    swapThreshold: 0.65,
                     animation: 150,
                     ghostClass: 'opacity-50',
-                    onEnd: function() {
-                        const reorderUrl = container.getAttribute('data-reorder-url');
-                        const parentId = container.getAttribute('data-parent-id');
-                        if (!reorderUrl || !parentId || typeof htmx === 'undefined') return;
-                        const itemIds = Array.from(container.querySelectorAll(':scope > ' + itemSelector))
-                            .map((el) => el.getAttribute('data-item-id'))
+                    onEnd: function(evt) {
+                        if (!evt || !evt.to || !evt.item) return;
+                        if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
+
+                        const toContainer = evt.to;
+                        const moveUrl = toContainer.getAttribute('data-move-url') || toContainer.dataset.moveUrl;
+                        const bookId = toContainer.getAttribute('data-book-id') || toContainer.dataset.bookId;
+                        const movedItemId = evt.item.dataset.id || evt.item.getAttribute('data-item-id');
+                        const itemType = evt.item.dataset.itemType || (groupName === 'chapters' ? 'CHAPTER' : 'PAGE');
+                        const newParentId = toContainer.dataset.parentId ?? '';
+
+                        const targetUrl = moveUrl || (bookId ? '/knowledge/courses/' + bookId + '/tree/move' : '');
+                        if (!targetUrl || !movedItemId || typeof htmx === 'undefined') return;
+
+                        const orderedSiblingIds = Array.from(toContainer.children)
+                            .map((el) => el.dataset && (el.dataset.id || el.getAttribute('data-item-id')))
                             .filter(Boolean);
-                        if (itemIds.length === 0) return;
-                        htmx.ajax('PUT', reorderUrl, {
+
+                        if (orderedSiblingIds.length === 0) return;
+
+                        htmx.ajax('PUT', targetUrl, {
                             target: '#toc-tree-container',
                             swap: 'innerHTML',
                             values: {
-                                parent_id: parentId,
-                                'item_ids[]': itemIds
+                                moved_item_id: movedItemId,
+                                item_type: itemType,
+                                new_parent_id: newParentId,
+                                'ordered_sibling_ids[]': orderedSiblingIds
                             }
                         });
                     }
@@ -625,8 +670,8 @@
             });
         };
 
-        bindSortable('.js-sortable-chapters', '.js-chapter-drag-handle', '.js-chapter-item');
-        bindSortable('.js-sortable-pages', '.js-page-drag-handle', '.js-page-item');
+        bindSortable('.sortable-chapters', 'chapters', '.js-chapter-drag-handle', '.js-chapter-item');
+        bindSortable('.sortable-pages', 'pages', '.js-page-drag-handle', '.js-page-item');
     };
 
     document.addEventListener('DOMContentLoaded', () => {

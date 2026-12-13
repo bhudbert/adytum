@@ -9,16 +9,16 @@ Fiche de référence du module de gestion des connaissances structurées et manu
 Le module **Knowledge** fournit une plateforme d'organisation du savoir structuré sous forme de livres ou manuels complets articulés en chapitres et sous-pages.
 
 ### Responsabilités principales :
-- **Modèle Hiérarchique Documentaire** : Organisation stricte en 3 niveaux :
-  - `BOOK` : Manuel ou ouvrage de référence rattaché à une catégorie thématique (`metadata_categories`).
-  - `CHAPTER` : Section majeure ou chapitre contenu dans un livre.
-  - `PAGE` : Feuille de contenu rédigée en Markdown GitHub Flavored (GFM).
+- **Modèle Hiérarchique Documentaire** : Organisation multi-niveaux à profondeur libre :
+  - `BOOK` : Domaine / Manuel ou ouvrage de référence rattaché à une catégorie thématique (`metadata_categories`). Son titre est modifiable en place (inline HTMX).
+  - `CHAPTER` : Chapitre racine ou sous-chapitre (imbrication récursive à profondeur libre via `parent_id`) contenu dans un livre ou dans un chapitre parent.
+  - `PAGE` : Feuille de contenu rédigée en Markdown GitHub Flavored (GFM), rattachée à un chapitre ou sous-chapitre.
 - **Navigation Contextuelle à 2 Niveaux (Drawer)** : Volet latéral escamotable structuré en accordéons repliables selon l'arborescence des catégories (Domaine > Sujet > Sous-sujet via `parent_id`) affichant la liste des manuels disponibles.
 - **Lecteur Markdown Séquentiel (Reader View)** :
-  - Sommaire latéral dynamique (TOC) avec mise en surbrillance de la page active.
-  - Pagination séquentielle (liens Page précédente / Page suivante calculés selon le `display_order`).
+  - Sommaire latéral dynamique (TOC) dépliable/indenté affichant l'arborescence complète des chapitres, sous-chapitres et pages avec mise en surbrillance de la page active.
+  - Pagination séquentielle (liens Page précédente / Page suivante calculés selon le parcours préfixe DFS trié par `display_order ASC` à chaque niveau).
   - Rendu HTML enrichi via le parseur Goldmark GFM.
-- **Gestion et Réordonnancement de la TOC** : Écran d'administration permettant l'ajout interactif de chapitres/pages et le réordonnancement en direct par requêtes HTMX.
+- **Gestion et Réordonnancement de la TOC** : Écran d'administration permettant l'édition inline du titre du domaine (`✎`), l'ajout interactif de chapitres, sous-chapitres (`+ Sous-chapitre`) et pages, ainsi que le réordonnancement en direct par niveau (Drag & Drop SortableJS `⠿` et flèches `↑`/`↓` HTMX).
 - **Persistance Duale & Synchronisation** : Identifiants UUID v4 uniques pour les entrées, compatibilité totale PostgreSQL / SQLite et synchronisation bidirectionnelle Last-Write-Wins.
 
 ---
@@ -57,6 +57,7 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_entries_slug ON knowledge_entries(slug)
 CREATE TABLE IF NOT EXISTS knowledge_hierarchies (
     id BIGSERIAL PRIMARY KEY, -- INTEGER PRIMARY KEY AUTOINCREMENT sous SQLite
     parent_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+    parent_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE, -- NULL ou ID du chapitre parent (imbrication de sous-chapitres)
     child_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
     display_order INT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -64,6 +65,7 @@ CREATE TABLE IF NOT EXISTS knowledge_hierarchies (
 );
 
 CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_parent_order ON knowledge_hierarchies(parent_entry_id, display_order);
+CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_course_parent_order ON knowledge_hierarchies(parent_entry_id, parent_id, display_order);
 CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_child ON knowledge_hierarchies(child_entry_id);
 ```
 
@@ -133,13 +135,25 @@ type EntryFilter struct {
 }
 
 type TOCNode struct {
-    Entry    KnowledgeEntry `json:"entry"`
-    Children []TOCNode      `json:"children,omitempty"`
+    Entry        KnowledgeEntry   `json:"entry"`
+    ParentID     *string          `json:"parent_id,omitempty"`
+    Children     []TOCNode        `json:"children,omitempty"`
+    SubChapters  []TOCNode        `json:"sub_chapters,omitempty"`
+    Pages        []KnowledgeEntry `json:"pages,omitempty"`
+    Number       string           `json:"number,omitempty"`
+    Depth        int              `json:"depth,omitempty"`
+    IsFirst      bool             `json:"is_first,omitempty"`
+    IsLast       bool             `json:"is_last,omitempty"`
+    EffectivePID string           `json:"effective_pid,omitempty"`
+    BookID       string           `json:"book_id,omitempty"`
 }
 
+type ChapterNode = TOCNode
+
 type TableOfContents struct {
-    Book     KnowledgeEntry `json:"book"`
-    Chapters []TOCNode      `json:"chapters"`
+    Book     KnowledgeEntry   `json:"book"`
+    Nodes    []TOCNode        `json:"nodes"`
+    FlatList []KnowledgeEntry `json:"flat_list,omitempty"`
 }
 
 type PageNavigation struct {
@@ -147,6 +161,14 @@ type PageNavigation struct {
     PrevPage    *KnowledgeEntry `json:"prev_page,omitempty"`
     NextPage    *KnowledgeEntry `json:"next_page,omitempty"`
     TOC         TableOfContents `json:"toc"`
+}
+
+type MoveNodeRequest struct {
+    CourseID          string   `json:"course_id"`
+    MovedItemID       string   `json:"moved_item_id"`
+    ItemType          string   `json:"item_type"`               // "CHAPTER" ou "PAGE"
+    NewParentID       *string  `json:"new_parent_id,omitempty"` // nil si chapitre déplacé à la racine du cours
+    OrderedSiblingIDs []string `json:"ordered_sibling_ids"`
 }
 ```
 
@@ -173,6 +195,7 @@ type KnowledgeHierarchyRepository interface {
     GetChildrenEntries(ctx context.Context, parentID string) ([]KnowledgeEntry, error)
     UpdateOrder(ctx context.Context, parentID, childID string, displayOrder int) error
     ReorderChildren(ctx context.Context, parentID string, orderedIDs []string) error
+    MoveAndReorderNode(ctx context.Context, targetParentID, movedItemID string, orderedSiblingIDs []string) error
     GetParent(ctx context.Context, childID string) (*KnowledgeHierarchy, error)
     GetBookIDForEntry(ctx context.Context, entryID string) (string, error)
 }
@@ -185,13 +208,15 @@ type KnowledgeHierarchyRepository interface {
 Le service applicatif `KnowledgeService` expose les fonctionnalités transverses :
 - `CreateBook(ctx, title, summary, categoryID)` : Instancie un `BOOK` (statut `DRAFT` par défaut).
 - `CreateBookWithOptions(ctx, title, summary, categoryID, typeID, status, tagIDs)` : Crée un livre avec type de document, statut de maturité et tags transversaux.
-- `CreateChapter(ctx, bookID, title)` : Crée un `CHAPTER` et l'ajoute comme enfant du livre avec ordre séquentiel automatique.
-- `CreatePage(ctx, chapterID, title, markdown)` : Crée une `PAGE` (statut `DRAFT` par défaut) et la rattache au chapitre parent.
+- `UpdateDomain(ctx, id, newTitle)` : Met à jour le titre et le slug d'un domaine / manuel racine (`BOOK`) ou d'une catégorie (`metadata_categories`).
+- `CreateChapter(ctx, parentID, title)` / `CreateSubChapter(ctx, bookID, parentChapterID, title)` : Crée un `CHAPTER` (chapitre racine sous un manuel ou sous-chapitre sous un chapitre existant à profondeur libre) et l'ajoute avec un `display_order` séquentiel automatique.
+- `CreatePage(ctx, chapterID, title, markdown)` : Crée une `PAGE` (statut `DRAFT` par défaut) et la rattache au chapitre ou sous-chapitre parent.
 - `CreatePageWithOptions(ctx, chapterID, title, markdown, typeID, status, tagIDs)` : Crée une page avec classification multidimensionnelle.
-- `GetTableOfContents(ctx, bookID)` : Construit l'arborescence complète 2 niveaux ordonnée selon `display_order` avec les statuts et types associés.
-- `GetPageNavigation(ctx, bookID, pageID)` : Calcule la page courante, son contenu, ses badges (type, statut, tags) et les liens séquentiels `PrevPage` et `NextPage`.
-- `ReorderChildren(ctx, parentID, orderedIDs)` : Met à jour atomiquement dans une transaction SQL (PostgreSQL / SQLite) les `display_order` (`1..N`) des enfants (chapitres d'un livre ou pages d'un chapitre) sous un `parentID` donné.
-- `MoveItem(ctx, parentID, itemID, direction)` : Déplace un chapitre ou une page d'un cran vers le haut (`up`) ou vers le bas (`down`) au sein de son parent et normalise les `display_order`.
+- `GetTableOfContents(ctx, bookID)` : Construit récursivement l'arborescence complète multi-niveaux (chapitres, sous-chapitres `SubChapters` et pages `Pages`, numérotation hiérarchique `1`, `1.1`, `1.1.1`) triée par `display_order ASC` à chaque niveau, ainsi que la liste aplatie en parcours préfixe DFS (`FlatList`).
+- `GetPageNavigation(ctx, bookID, pageID)` : Calcule la page courante, son contenu, ses badges (type, statut, tags) et les liens séquentiels `PrevPage` et `NextPage` basés sur le parcours préfixe DFS.
+- `ReorderChildren(ctx, parentID, orderedIDs)` : Met à jour atomiquement dans une transaction SQL (PostgreSQL / SQLite) les `display_order` (`1..N`) des éléments partageant le même `parentID` (chapitres racines, sous-chapitres d'un chapitre ou pages d'un chapitre).
+- `MoveAndReorderNode(ctx, req)` : Déplace un chapitre, sous-chapitre ou une page vers un autre conteneur/niveau (`NewParentID` ou racine si `nil`) et met à jour atomiquement `parent_id` ainsi que `display_order` (`0, 1, 2...`) pour `OrderedSiblingIDs`, avec prévention stricte des cycles (interdiction de déplacer un chapitre dans lui-même ou dans l'un de ses descendants).
+- `MoveItem(ctx, parentID, itemID, direction)` : Déplace un chapitre, sous-chapitre ou une page d'un cran vers le haut (`up`) ou vers le bas (`down`) parmi les éléments de même nature partageant le même `parentID`, et normalise les `display_order`.
 - `RenderMarkdown(rawMarkdown)` : Rendu HTML sécurisé via le moteur Goldmark GFM.
 - `GetEntryTags(ctx, entryID)` / `SetEntryTags(ctx, entryID, tagIDs)` : Gestion des tags associés.
 - `ListFiltered(ctx, filter)` : Recherche multicritère selon catégorie, type, tag et statut.
@@ -203,17 +228,22 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 | Méthode | Route | Description | Rendu / Réponse |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/knowledge/sidebar` | Volet escamotable (Drawer) affichant l'arborescence des domaines, sous-domaines et manuels | Fragment HTML `knowledge-sidebar` chargé dans `#sidebar-secondary-content` |
-| `GET` | `/knowledge/books/{bookID}/read` | Lecteur de manuel (ouvre la première page disponible) | Page complète ou partial `knowledge-reader-content` |
-| `GET` | `/knowledge/books/{bookID}/read/{pageID}` | Lecteur Markdown de la page spécifique avec TOC, badges (type, statut, tags) et pagination | Page complète ou partial `knowledge-reader-content` |
-| `GET` | `/knowledge/books/{bookID}/toc` | Écran de gestion et d'organisation du sommaire du manuel (avec badges de type et statut) | Page complète ou partial `knowledge-toc-manage-content` |
-| `PUT` / `POST` | `/knowledge/courses/{course_id}/reorder` | Réordonnancement interactif des chapitres (`parent_id = course_id`) ou des pages d'un chapitre (`parent_id = chapter_id`) via `item_ids[]` (drag-and-drop SortableJS `⠿`) ou `item_id` + `direction` (`up`/`down` HTMX) | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` (liens Précédent/Suivant) |
-| `PUT` / `POST` | `/knowledge/books/{bookID}/reorder` | Alias de réordonnancement interactif des chapitres ou pages sous un parent | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` |
+| `GET` | `/knowledge/domains/{id}/edit` | Formulaire d'édition inline du titre d'un domaine / manuel racine (input texte + boutons Valider/Annuler) | Fragment HTML `knowledge-domain-edit` |
+| `GET` | `/knowledge/domains/{id}/header` | Annulation de l'édition inline et retour à l'affichage de l'en-tête du domaine | Fragment HTML `knowledge-domain-header` |
+| `PUT` | `/knowledge/domains/{id}` | Sauvegarde du nouveau titre du domaine (et mise à jour du slug) | Fragment HTML `knowledge-domain-header` mis à jour |
+| `GET` | `/knowledge/books/{bookID}/read` | Lecteur de manuel (ouvre la première page disponible en parcours DFS) | Page complète ou partial `knowledge-reader-content` |
+| `GET` | `/knowledge/books/{bookID}/read/{pageID}` | Lecteur Markdown de la page spécifique avec TOC arborescente dépliable, badges (type, statut, tags) et pagination | Page complète ou partial `knowledge-reader-content` |
+| `GET` | `/knowledge/books/{bookID}/toc` | Écran de gestion et d'organisation du sommaire arborescent du manuel (chapitres, sous-chapitres et pages) | Page complète ou partial `knowledge-toc-manage-content` |
+| `PUT` / `POST` | `/knowledge/courses/{course_id}/reorder` | Réordonnancement interactif des chapitres racines (`parent_id = course_id`), des sous-chapitres ou des pages d'un chapitre (`parent_id = chapter_id`) via `item_ids[]` (drag-and-drop SortableJS `⠿`) ou `item_id` + `direction` (`up`/`down` HTMX) | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` (liens Précédent/Suivant) |
+| `PUT` / `POST` | `/knowledge/courses/{course_id}/tree/move` | Déplacement et réordonnancement cross-conteneur (reparentage de chapitres/sous-chapitres entre niveaux et déplacement de pages entre chapitres via SortableJS `group: chapters/pages`) avec `moved_item_id`, `item_type`, `new_parent_id`, `ordered_sibling_ids[]` | Fragment HTML complet `#course-toc-tree` (`knowledge-toc-tree`) + mise à jour OOB `#reader-pagination` |
+| `PUT` / `POST` | `/knowledge/books/{bookID}/reorder` | Alias de réordonnancement interactif des chapitres, sous-chapitres ou pages sous un parent | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` |
 | `POST` | `/knowledge/books` | Création d'un nouveau livre / manuel avec type, statut et tags optionnels | Redirection `303 /knowledge/books/{id}/read` |
-| `POST` | `/knowledge/books/{bookID}/chapters` | Ajout d'un chapitre sous un manuel | Fragment `knowledge-toc-tree` ou redirection |
-| `POST` | `/knowledge/chapters/{parentID}/pages`| Ajout d'une page sous un chapitre | Redirection vers le lecteur de la nouvelle page |
+| `POST` | `/knowledge/books/{bookID}/chapters` | Ajout d'un chapitre racine ou d'un sous-chapitre (si `parent_id` fourni) | Fragment `knowledge-toc-tree` ou redirection |
+| `POST` | `/knowledge/chapters/{parentID}/subchapters` | Ajout d'un sous-chapitre rattaché au chapitre `{parentID}` (profondeur libre) | Fragment `knowledge-toc-tree` ou redirection |
+| `POST` | `/knowledge/chapters/{parentID}/pages`| Ajout d'une page sous un chapitre ou sous-chapitre | Redirection vers le lecteur de la nouvelle page |
 | `GET` | `/knowledge/pages/{id}/edit` | Formulaire d'édition du titre, Markdown, type de document, statut et tags transversaux | Fragment `knowledge-page-edit` ou page complète `home` (`Page: "knowledge-page-edit"`) |
 | `POST` | `/knowledge/pages/{id}/update` | Enregistrement des modifications d'une page (inclus type, statut, tags) | Redirection vers le lecteur de la page |
-| `DELETE`| `/knowledge/entries/{id}` | Suppression d'un livre, chapitre ou page | Redirection vers le sommaire ou la racine |
+| `DELETE`| `/knowledge/entries/{id}` | Suppression d'un livre, chapitre, sous-chapitre ou page | Redirection vers le sommaire ou la racine |
 
 ### 5.1 Cloisonnement des Métadonnées & Volet Latéral
 - **Volet latéral (`/knowledge/sidebar`)** : L'arborescence des catégories (domaines et sous-domaines) est construite exclusivement à partir des catégories éligibles obtenues via `ListForEntity(ctx, "knowledge")`. Les catégories affectées exclusivement aux tâches, projets ou personnes sont ainsi filtrées de l'affichage.

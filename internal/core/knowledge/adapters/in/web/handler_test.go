@@ -408,4 +408,127 @@ func TestKnowledgeWebHandler(t *testing.T) {
 			t.Errorf("expected Gamme Pentatonique Avancée back before Gamme Majeure after move up")
 		}
 	})
+
+	// 8. Test Domain Title Edit (GET /knowledge/domains/{id}/edit and PUT /knowledge/domains/{id})
+	t.Run("DomainTitleEdit", func(t *testing.T) {
+		reqEdit := httptest.NewRequest(http.MethodGet, "/knowledge/domains/"+book.ID+"/edit", nil)
+		reqEdit.SetPathValue("id", book.ID)
+		wEdit := httptest.NewRecorder()
+		handler.EditDomainForm(wEdit, reqEdit)
+		if wEdit.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on EditDomainForm, got %d", wEdit.Result().StatusCode)
+		}
+		if !strings.Contains(wEdit.Body.String(), "Guitare Moderne") {
+			t.Errorf("expected edit form to contain current book title, got:\n%s", wEdit.Body.String())
+		}
+
+		putForm := url.Values{
+			"title": {"Guitare & Improvisation"},
+		}
+		reqPut := httptest.NewRequest(http.MethodPut, "/knowledge/domains/"+book.ID, strings.NewReader(putForm.Encode()))
+		reqPut.SetPathValue("id", book.ID)
+		reqPut.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		reqPut.Header.Set("HX-Request", "true")
+		wPut := httptest.NewRecorder()
+		handler.UpdateDomain(wPut, reqPut)
+		if wPut.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on UpdateDomain, got %d", wPut.Result().StatusCode)
+		}
+		if !strings.Contains(wPut.Body.String(), "Guitare &amp; Improvisation") && !strings.Contains(wPut.Body.String(), "Guitare & Improvisation") {
+			t.Errorf("expected updated header to contain new title, got:\n%s", wPut.Body.String())
+		}
+	})
+
+	// 9. Test Sub-Chapters Creation and Hierarchical TOC/Reorder
+	t.Run("NestedSubChapters", func(t *testing.T) {
+		subForm := url.Values{
+			"title":   {"Modes Grecs"},
+			"book_id": {book.ID},
+		}
+		reqSub1 := httptest.NewRequest(http.MethodPost, "/knowledge/chapters/"+chap.ID+"/subchapters", strings.NewReader(subForm.Encode()))
+		reqSub1.SetPathValue("parentID", chap.ID)
+		reqSub1.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		reqSub1.Header.Set("HX-Request", "true")
+		wSub1 := httptest.NewRecorder()
+		handler.CreateChapter(wSub1, reqSub1)
+		if wSub1.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on CreateChapter (subchapter 1), got %d: %s", wSub1.Result().StatusCode, wSub1.Body.String())
+		}
+
+		subForm2 := url.Values{
+			"title":   {"Gammes Altérées"},
+			"book_id": {book.ID},
+		}
+		reqSub2 := httptest.NewRequest(http.MethodPost, "/knowledge/chapters/"+chap.ID+"/subchapters", strings.NewReader(subForm2.Encode()))
+		reqSub2.SetPathValue("parentID", chap.ID)
+		reqSub2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		reqSub2.Header.Set("HX-Request", "true")
+		wSub2 := httptest.NewRecorder()
+		handler.CreateChapter(wSub2, reqSub2)
+		if wSub2.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on CreateChapter (subchapter 2), got %d", wSub2.Result().StatusCode)
+		}
+
+		tocBody := wSub2.Body.String()
+		if !strings.Contains(tocBody, "Modes Grecs") || !strings.Contains(tocBody, "Gammes Altérées") {
+			t.Errorf("expected TOC tree to contain both sub-chapters, got:\n%s", tocBody)
+		}
+	})
+
+	// 10. Test Cross-Container Drag & Drop MoveTreeNode (PUT /knowledge/courses/{course_id}/tree/move)
+	t.Run("MoveTreeNode", func(t *testing.T) {
+		cA, err := svc.CreateChapter(ctx, book.ID, "Chapitre A")
+		if err != nil {
+			t.Fatalf("create cA: %v", err)
+		}
+		cB, err := svc.CreateChapter(ctx, book.ID, "Chapitre B")
+		if err != nil {
+			t.Fatalf("create cB: %v", err)
+		}
+		pA1, err := svc.CreatePage(ctx, cA.ID, "Page A1", "Contenu A1")
+		if err != nil {
+			t.Fatalf("create pA1: %v", err)
+		}
+
+		// Move cB inside cA (make cB a sub-chapter of cA) via form payload
+		moveChapForm := url.Values{
+			"moved_item_id":         {cB.ID},
+			"item_type":             {"CHAPTER"},
+			"new_parent_id":         {cA.ID},
+			"ordered_sibling_ids[]": {cB.ID},
+		}
+		reqMoveChap := httptest.NewRequest(http.MethodPut, "/knowledge/courses/"+book.ID+"/tree/move", strings.NewReader(moveChapForm.Encode()))
+		reqMoveChap.SetPathValue("course_id", book.ID)
+		reqMoveChap.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		wMoveChap := httptest.NewRecorder()
+		handler.MoveTreeNode(wMoveChap, reqMoveChap)
+		if wMoveChap.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on MoveTreeNode chapter, got %d: %s", wMoveChap.Result().StatusCode, wMoveChap.Body.String())
+		}
+		if !strings.Contains(wMoveChap.Body.String(), `id="course-toc-tree"`) {
+			t.Errorf("expected response to contain #course-toc-tree")
+		}
+
+		// Verify cycle prevention returns 400 Bad Request (moving cA into its child cB)
+		cyclePayload := fmt.Sprintf(`{"moved_item_id":%q,"item_type":"CHAPTER","new_parent_id":%q,"ordered_sibling_ids":[%q]}`, cA.ID, cB.ID, cA.ID)
+		reqCycle := httptest.NewRequest(http.MethodPut, "/knowledge/courses/"+book.ID+"/tree/move", strings.NewReader(cyclePayload))
+		reqCycle.SetPathValue("course_id", book.ID)
+		reqCycle.Header.Set("Content-Type", "application/json")
+		wCycle := httptest.NewRecorder()
+		handler.MoveTreeNode(wCycle, reqCycle)
+		if wCycle.Result().StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request on cycle move, got %d", wCycle.Result().StatusCode)
+		}
+
+		// Move page pA1 from cA into cB via JSON payload
+		movePagePayload := fmt.Sprintf(`{"moved_item_id":%q,"item_type":"PAGE","new_parent_id":%q,"ordered_sibling_ids":[%q]}`, pA1.ID, cB.ID, pA1.ID)
+		reqMovePage := httptest.NewRequest(http.MethodPut, "/knowledge/courses/"+book.ID+"/tree/move", strings.NewReader(movePagePayload))
+		reqMovePage.SetPathValue("course_id", book.ID)
+		reqMovePage.Header.Set("Content-Type", "application/json")
+		wMovePage := httptest.NewRecorder()
+		handler.MoveTreeNode(wMovePage, reqMovePage)
+		if wMovePage.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on MoveTreeNode page, got %d: %s", wMovePage.Result().StatusCode, wMovePage.Body.String())
+		}
+	})
 }

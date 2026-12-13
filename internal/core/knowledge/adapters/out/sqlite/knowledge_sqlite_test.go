@@ -177,4 +177,17 @@ func TestStructuredKnowledge_SQLite(t *testing.T) {
 	if err != nil || len(books) != 1 || books[0].ID != "book-1" {
 		t.Fatalf("expected 1 book, got: %+v, err: %v", books, err)
 	}
+
+	// 8. Test MoveAndReorderNode (reparenting chap-1 under chap-2, and moving page-1 under chap-2)
+	if err := hierRepo.MoveAndReorderNode(ctx, chap2.ID, chap1.ID, []string{chap1.ID}); err != nil {
+		t.Fatalf("move chap1 under chap2: %v", err)
+	}
+	chap2Children, err := hierRepo.GetChildren(ctx, chap2.ID)
+	if err != nil || len(chap2Children) != 1 || chap2Children[0].ChildEntryID != chap1.ID {
+		t.Fatalf("expected chap1 under chap2, got: %+v, err: %v", chap2Children, err)
+	}
+	rootBookAfterMove, err := hierRepo.GetBookIDForEntry(ctx, "page-1")
+	if err != nil || rootBookAfterMove != "book-1" {
+		t.Fatalf("expected root book-1 after reparenting, got %s, err: %v", rootBookAfterMove, err)
+	}
 }

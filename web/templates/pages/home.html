@@ -26,7 +26,7 @@
     </a>
 </section>
 {{else if eq .Page "tasks"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div class="flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Liste des tâches</h2>
@@ -37,7 +37,7 @@
     {{template "task-list" .}}
 </section>
 {{else if eq .Page "tasks-new"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Ajouter une tâche</h2>
         <p class="text-sm text-slate-500">Le formulaire renvoie vers la liste après validation.</p>
@@ -45,14 +45,14 @@
     {{template "task-form" .}}
 </section>
 {{else if eq .Page "tasks-edit"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Modifier la tâche</h2>
     </div>
     {{template "task-edit-form" .}}
 </section>
 {{else if eq .Page "timeblocks"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div class="flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Agenda (Créneaux)</h2>
@@ -68,21 +68,21 @@
 {{else if eq .Page "agenda-calendar"}}
 {{template "timeblock-calendar" .}}
 {{else if eq .Page "timeblocks-new"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Ajouter un créneau</h2>
     </div>
     {{template "timeblock-form" .}}
 </section>
 {{else if eq .Page "timeblocks-edit"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Modifier le créneau</h2>
     </div>
     {{template "timeblock-edit-form" .}}
 </section>
 {{else if eq .Page "persons"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div class="flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Liste des personnes</h2>
@@ -93,7 +93,7 @@
     {{template "person-list" .}}
 </section>
 {{else if eq .Page "persons-new"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Ajouter une personne</h2>
         <p class="text-sm text-slate-500">Le formulaire renvoie vers la liste apres validation.</p>
@@ -101,18 +101,18 @@
     {{template "person-form" .}}
 </section>
 {{else if eq .Page "persons-edit"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Modifier le contact</h2>
     </div>
     {{template "person-edit-form" .}}
 </section>
 {{else if eq .Page "person-detail"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     {{template "person-detail" .}}
 </section>
 {{else if eq .Page "organizations"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div class="flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Liste des organisations</h2>
@@ -123,7 +123,7 @@
     {{template "organization-list" .}}
 </section>
 {{else if eq .Page "organizations-new"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Ajouter une organisation</h2>
         <p class="text-sm text-slate-500">Renseignez les coordonnées de l'organisation.</p>
@@ -131,18 +131,18 @@
     {{template "organization-form" .}}
 </section>
 {{else if eq .Page "organizations-edit"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Modifier l'organisation</h2>
     </div>
     {{template "organization-edit-form" .}}
 </section>
 {{else if eq .Page "organization-detail"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     {{template "organization-detail" .}}
 </section>
 {{else if eq .Page "projects"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div class="flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Liste des projets</h2>
@@ -153,7 +153,7 @@
     {{template "project-list" .}}
 </section>
 {{else if eq .Page "projects-new"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Ajouter un projet</h2>
         <p class="text-sm text-slate-500">Assignez un type et une catégorie si nécessaire.</p>
@@ -161,14 +161,14 @@
     {{template "project-form" .}}
 </section>
 {{else if eq .Page "projects-edit"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Modifier le projet</h2>
     </div>
     {{template "project-edit-form" .}}
 </section>
 {{else if eq .Page "project-detail"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
         <h2 class="text-lg font-semibold text-slate-900">{{.Project.Name}}</h2>
         <p class="mt-1 text-sm text-slate-600">{{if .Project.Description}}{{.Project.Description}}{{else}}Aucune description{{end}}</p>
@@ -186,7 +186,7 @@
     {{template "task-list" .}}
 </section>
 {{else if eq .Page "project-tasks"}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div>
         <h2 class="text-lg font-semibold text-slate-900">Tâches du projet</h2>
     </div>
@@ -279,7 +279,7 @@
     {{template "metadata-tag-edit-form" .}}
 </section>
 {{else if or (eq .Page "notes") (eq .Page "knowledge")}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     <div class="flex items-center justify-between gap-3">
         <div>
             <h2 class="text-lg font-semibold text-slate-900">Bloc-Notes</h2>
@@ -290,15 +290,15 @@
     {{template "knowledge-list" .}}
 </section>
 {{else if or (eq .Page "notes-new") (eq .Page "knowledge-new")}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     {{template "knowledge-form" .}}
 </section>
 {{else if or (eq .Page "notes-detail") (eq .Page "knowledge-detail")}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     {{template "knowledge-detail" .}}
 </section>
 {{else if or (eq .Page "notes-edit") (eq .Page "knowledge-edit")}}
-<section class="space-y-4">
+<section class="space-y-4 wide-layout" data-layout-width="90%">
     {{template "knowledge-edit-form" .}}
 </section>
 {{else if eq .Page "knowledge-reader"}}

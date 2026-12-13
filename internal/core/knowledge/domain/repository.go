@@ -31,6 +31,7 @@ type KnowledgeHierarchyRepository interface {
 	GetChildrenEntries(ctx context.Context, parentID string) ([]KnowledgeEntry, error)
 	UpdateOrder(ctx context.Context, parentID, childID string, displayOrder int) error
 	ReorderChildren(ctx context.Context, parentID string, orderedIDs []string) error
+	MoveAndReorderNode(ctx context.Context, targetParentID, movedItemID string, orderedSiblingIDs []string) error
 	GetParent(ctx context.Context, childID string) (*KnowledgeHierarchy, error)
 	GetBookIDForEntry(ctx context.Context, entryID string) (string, error)
 }

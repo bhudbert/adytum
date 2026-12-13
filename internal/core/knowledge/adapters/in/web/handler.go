@@ -391,6 +391,251 @@ func (h *Handler) Reorder(w http.ResponseWriter, r *http.Request) {
 	_ = h.renderer.Render(w, "knowledge-toc-tree", data)
 }
 
+// MoveTreeNode handles cross-container drag-and-drop reparenting and reordering (PUT /knowledge/courses/{course_id}/tree/move)
+func (h *Handler) MoveTreeNode(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	courseID := strings.TrimSpace(r.PathValue("course_id"))
+	if courseID == "" {
+		courseID = strings.TrimSpace(r.PathValue("bookID"))
+	}
+	if courseID == "" {
+		courseID = strings.TrimSpace(r.PathValue("id"))
+	}
+	if courseID == "" {
+		http.Error(w, "course_id is required", http.StatusBadRequest)
+		return
+	}
+
+	var movedItemID string
+	var itemType string
+	var newParentID *string
+	var orderedSiblingIDs []string
+	var currentPageID string
+
+	if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
+		var payload struct {
+			MovedItemID       string   `json:"moved_item_id"`
+			ItemType          string   `json:"item_type"`
+			NewParentID       *string  `json:"new_parent_id"`
+			OrderedSiblingIDs []string `json:"ordered_sibling_ids"`
+			CurrentPageID     string   `json:"current_page_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, "invalid json payload", http.StatusBadRequest)
+			return
+		}
+		movedItemID = strings.TrimSpace(payload.MovedItemID)
+		itemType = strings.TrimSpace(payload.ItemType)
+		if payload.NewParentID != nil {
+			trimmed := strings.TrimSpace(*payload.NewParentID)
+			if trimmed != "" && trimmed != "null" && trimmed != courseID {
+				newParentID = &trimmed
+			}
+		}
+		orderedSiblingIDs = payload.OrderedSiblingIDs
+		currentPageID = strings.TrimSpace(payload.CurrentPageID)
+	} else {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form", http.StatusBadRequest)
+			return
+		}
+		movedItemID = strings.TrimSpace(r.FormValue("moved_item_id"))
+		itemType = strings.TrimSpace(r.FormValue("item_type"))
+		rawParent := strings.TrimSpace(r.FormValue("new_parent_id"))
+		if rawParent != "" && rawParent != "null" && rawParent != courseID {
+			newParentID = &rawParent
+		}
+		currentPageID = strings.TrimSpace(r.FormValue("current_page_id"))
+		for _, key := range []string{"ordered_sibling_ids[]", "ordered_sibling_ids"} {
+			if vals := r.Form[key]; len(vals) > 0 {
+				orderedSiblingIDs = vals
+				break
+			}
+		}
+	}
+
+	if len(orderedSiblingIDs) == 1 && strings.Contains(orderedSiblingIDs[0], ",") {
+		parts := strings.Split(orderedSiblingIDs[0], ",")
+		expanded := make([]string, 0, len(parts))
+		for _, p := range parts {
+			if trimmed := strings.TrimSpace(p); trimmed != "" {
+				expanded = append(expanded, trimmed)
+			}
+		}
+		orderedSiblingIDs = expanded
+	}
+
+	err := h.knowledge.MoveAndReorderNode(ctx, knowledgedomain.MoveNodeRequest{
+		CourseID:          courseID,
+		MovedItemID:       movedItemID,
+		ItemType:          itemType,
+		NewParentID:       newParentID,
+		OrderedSiblingIDs: orderedSiblingIDs,
+	})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	nav, err := h.knowledge.GetPageNavigation(ctx, courseID, currentPageID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := TOCPageData{
+		Book:          nav.TOC.Book,
+		TOC:           nav.TOC,
+		CurrentPage:   nav.CurrentPage,
+		PrevPage:      nav.PrevPage,
+		NextPage:      nav.NextPage,
+		SwapOOBReader: true,
+	}
+	if err := h.renderer.Render(w, "knowledge-toc-tree", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// EditDomainForm renders the inline edit form for a domain / root book title (GET /knowledge/domains/{id}/edit)
+func (h *Handler) EditDomainForm(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		http.Error(w, "domain id is required", http.StatusBadRequest)
+		return
+	}
+
+	entry, err := h.knowledge.GetEntry(ctx, id)
+	if err != nil {
+		if h.categories != nil {
+			if catID, pErr := strconv.ParseInt(id, 10, 64); pErr == nil && catID > 0 {
+				if cat, cErr := h.categories.FindByID(ctx, catID); cErr == nil {
+					entry = &knowledgedomain.KnowledgeEntry{
+						ID:    id,
+						Title: cat.Name,
+					}
+					err = nil
+				}
+			}
+		}
+	}
+	if err != nil || entry == nil {
+		http.Error(w, "domain not found", http.StatusNotFound)
+		return
+	}
+
+	data := TOCPageData{
+		Book: *entry,
+	}
+	if err := h.renderer.Render(w, "knowledge-domain-edit", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// DomainHeader renders the domain/book header fragment (GET /knowledge/domains/{id}/header)
+func (h *Handler) DomainHeader(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := strings.TrimSpace(r.PathValue("id"))
+	entry, err := h.knowledge.GetEntry(ctx, id)
+	if err != nil {
+		if h.categories != nil {
+			if catID, pErr := strconv.ParseInt(id, 10, 64); pErr == nil && catID > 0 {
+				if cat, cErr := h.categories.FindByID(ctx, catID); cErr == nil {
+					entry = &knowledgedomain.KnowledgeEntry{
+						ID:    id,
+						Title: cat.Name,
+					}
+					err = nil
+				}
+			}
+		}
+	}
+	if err != nil || entry == nil {
+		http.Error(w, "domain not found", http.StatusNotFound)
+		return
+	}
+
+	data := TOCPageData{
+		Book: *entry,
+	}
+	if err := h.renderer.Render(w, "knowledge-domain-header", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// UpdateDomain updates a domain / root book title (PUT /knowledge/domains/{id})
+func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		http.Error(w, "domain id is required", http.StatusBadRequest)
+		return
+	}
+
+	var newTitle string
+	if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
+		var payload struct {
+			Title    string `json:"title"`
+			NewTitle string `json:"new_title"`
+			Name     string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, "invalid json", http.StatusBadRequest)
+			return
+		}
+		newTitle = strings.TrimSpace(payload.Title)
+		if newTitle == "" {
+			newTitle = strings.TrimSpace(payload.NewTitle)
+		}
+		if newTitle == "" {
+			newTitle = strings.TrimSpace(payload.Name)
+		}
+	} else {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form", http.StatusBadRequest)
+			return
+		}
+		for _, key := range []string{"title", "new_title", "name"} {
+			if v := strings.TrimSpace(r.FormValue(key)); v != "" {
+				newTitle = v
+				break
+			}
+		}
+	}
+
+	if newTitle == "" {
+		http.Error(w, "title is required", http.StatusBadRequest)
+		return
+	}
+
+	updated, err := h.knowledge.UpdateDomain(ctx, id, newTitle)
+	if err != nil && h.categories != nil {
+		if catID, pErr := strconv.ParseInt(id, 10, 64); pErr == nil && catID > 0 {
+			if cat, cErr := h.categories.FindByID(ctx, catID); cErr == nil {
+				cat.Name = newTitle
+				if uCat, uErr := h.categories.Update(ctx, cat); uErr == nil {
+					updated = &knowledgedomain.KnowledgeEntry{
+						ID:    id,
+						Title: uCat.Name,
+					}
+					err = nil
+				}
+			}
+		}
+	}
+	if err != nil || updated == nil {
+		http.Error(w, "update domain error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data := TOCPageData{
+		Book: *updated,
+	}
+	if err := h.renderer.Render(w, "knowledge-domain-header", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
 // CreateBook creates a new book
 func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -431,7 +676,7 @@ func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/knowledge/books/"+book.ID+"/read", http.StatusSeeOther)
 }
 
-// CreateChapter creates a chapter under a book
+// CreateChapter creates a chapter or sub-chapter under a book or parent chapter
 func (h *Handler) CreateChapter(w http.ResponseWriter, r *http.Request) {
 	bookID := r.PathValue("bookID")
 	if err := r.ParseForm(); err != nil {
@@ -445,9 +690,15 @@ func (h *Handler) CreateChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	parentID := r.FormValue("parent_id")
+	parentID := strings.TrimSpace(r.FormValue("parent_id"))
+	if parentID == "" {
+		parentID = strings.TrimSpace(r.PathValue("parentID"))
+	}
 	if parentID == "" {
 		parentID = bookID
+	}
+	if bookID == "" {
+		bookID = strings.TrimSpace(r.FormValue("book_id"))
 	}
 
 	_, err := h.knowledge.CreateChapter(r.Context(), parentID, title)
@@ -456,7 +707,22 @@ func (h *Handler) CreateChapter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if bookID == "" {
+		bookID, _ = h.knowledge.GetBookIDForEntry(r.Context(), parentID)
+	}
+
 	if r.Header.Get("HX-Request") == "true" {
+		if nav, err := h.knowledge.GetPageNavigation(r.Context(), bookID, ""); err == nil {
+			_ = h.renderer.Render(w, "knowledge-toc-tree", TOCPageData{
+				Book:          nav.TOC.Book,
+				TOC:           nav.TOC,
+				CurrentPage:   nav.CurrentPage,
+				PrevPage:      nav.PrevPage,
+				NextPage:      nav.NextPage,
+				SwapOOBReader: true,
+			})
+			return
+		}
 		toc, _ := h.knowledge.GetTableOfContents(r.Context(), bookID)
 		_ = h.renderer.Render(w, "knowledge-toc-tree", TOCPageData{Book: toc.Book, TOC: toc})
 		return

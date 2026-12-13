@@ -11,8 +11,19 @@
 .split-layout-width,
 .note-layout-width,
 .agenda-layout-width {
-    max-width: calc(80rem + 320px) !important; /* 1600px */
+    max-width: calc(80rem + 320px) !important;
+    /* 1600px */
     width: 100%;
+}
+
+:root {
+    --layout-wide-width: 90%;
+}
+
+.wide-layout-container,
+.knowledge-wide-container {
+    width: var(--layout-wide-width) !important;
+    max-width: none !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -58,6 +69,7 @@
 }
 
 @media (min-width: 1024px) {
+
     .split-layout-grid,
     .split-form-grid {
         display: grid;
@@ -80,6 +92,7 @@
 }
 
 @media (min-width: 1024px) {
+
     .split-layout-sidebar,
     .split-form-sidebar {
         width: 320px;
@@ -187,7 +200,7 @@
     outline: none;
 }
 
-.tiptap-editor-surface .ProseMirror > *:first-child {
+.tiptap-editor-surface .ProseMirror>*:first-child {
     margin-top: 0;
 }
 

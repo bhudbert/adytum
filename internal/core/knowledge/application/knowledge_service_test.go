@@ -197,6 +197,43 @@ func (m *mockHierarchyRepo) ReorderChildren(ctx context.Context, parentID string
 	return nil
 }
 
+func (m *mockHierarchyRepo) MoveAndReorderNode(ctx context.Context, targetParentID, movedItemID string, orderedSiblingIDs []string) error {
+	// Remove from old parent(s)
+	for pID, list := range m.children {
+		filtered := make([]domain.KnowledgeHierarchy, 0, len(list))
+		for _, h := range list {
+			if h.ChildEntryID != movedItemID {
+				filtered = append(filtered, h)
+			}
+		}
+		m.children[pID] = filtered
+	}
+
+	// Preserve existing children of other types (e.g. pages vs chapters) in targetParentID
+	existing := m.children[targetParentID]
+	inOrdered := make(map[string]bool, len(orderedSiblingIDs))
+	for _, id := range orderedSiblingIDs {
+		inOrdered[id] = true
+	}
+
+	updated := make([]domain.KnowledgeHierarchy, 0, len(orderedSiblingIDs)+len(existing))
+	for i, id := range orderedSiblingIDs {
+		updated = append(updated, domain.KnowledgeHierarchy{
+			ParentEntryID: targetParentID,
+			ParentID:      &targetParentID,
+			ChildEntryID:  id,
+			DisplayOrder:  i,
+		})
+	}
+	for _, h := range existing {
+		if !inOrdered[h.ChildEntryID] {
+			updated = append(updated, h)
+		}
+	}
+	m.children[targetParentID] = updated
+	return nil
+}
+
 func (m *mockHierarchyRepo) GetParent(ctx context.Context, childID string) (*domain.KnowledgeHierarchy, error) {
 	for parentID, list := range m.children {
 		for _, h := range list {
@@ -328,6 +365,112 @@ func TestKnowledgeService(t *testing.T) {
 	newTOC, _ = svc.GetTableOfContents(ctx, book.ID)
 	if newTOC.Nodes[0].Entry.ID != chap2.ID || newTOC.Nodes[1].Entry.ID != chap1.ID {
 		t.Fatalf("expected chap2 first after move down, got: %s then %s", newTOC.Nodes[0].Entry.ID, newTOC.Nodes[1].Entry.ID)
+	}
+
+	// 7. Test UpdateDomain (rename book title & slug)
+	updatedBook, err := svc.UpdateDomain(ctx, book.ID, "Manuel de Jazz Moderne")
+	if err != nil {
+		t.Fatalf("update domain: %v", err)
+	}
+	if updatedBook.Title != "Manuel de Jazz Moderne" || updatedBook.Slug != "manuel-de-jazz-moderne" {
+		t.Fatalf("unexpected updated book: %+v", updatedBook)
+	}
+
+	// 8. Test Nested Sub-chapters (arbitrary depth) & DFS FlatList / Navigation
+	subChap1, err := svc.CreateSubChapter(ctx, chap1.ID, "Sous-chapitre 1 : Substitutions")
+	if err != nil {
+		t.Fatalf("create subChap1: %v", err)
+	}
+	subSubChap, err := svc.CreateSubChapter(ctx, subChap1.ID, "Sous-sous-chapitre : Tritons")
+	if err != nil {
+		t.Fatalf("create subSubChap: %v", err)
+	}
+	pSub, err := svc.CreatePage(ctx, subSubChap.ID, "Substitution tritonique", "Contenu triton")
+	if err != nil {
+		t.Fatalf("create pSub: %v", err)
+	}
+	pChap2, err := svc.CreatePage(ctx, chap2.ID, "Gammes Bebop", "Contenu bebop")
+	if err != nil {
+		t.Fatalf("create pChap2: %v", err)
+	}
+
+	nestedTOC, err := svc.GetTableOfContents(ctx, book.ID)
+	if err != nil {
+		t.Fatalf("get nested TOC: %v", err)
+	}
+	// Currently chap2 is first (from step 6), chap1 is second.
+	// So DFS pre-order of entries is: chap2 -> pChap2 -> chap1 -> p1 -> p2 -> subChap1 -> subSubChap -> pSub
+	expectedOrder := []string{chap2.ID, pChap2.ID, chap1.ID, p1.ID, p2.ID, subChap1.ID, subSubChap.ID, pSub.ID}
+	if len(nestedTOC.FlatList) != len(expectedOrder) {
+		t.Fatalf("expected %d entries in FlatList, got %d", len(expectedOrder), len(nestedTOC.FlatList))
+	}
+	for i, expID := range expectedOrder {
+		if nestedTOC.FlatList[i].ID != expID {
+			t.Fatalf("FlatList[%d]: expected %s, got %s", i, expID, nestedTOC.FlatList[i].ID)
+		}
+	}
+
+	// Verify sequential navigation from subSubChap goes into deep sub-sub-chapter page pSub
+	navDeep, err := svc.GetPageNavigation(ctx, book.ID, subSubChap.ID)
+	if err != nil {
+		t.Fatalf("get nav deep: %v", err)
+	}
+	if navDeep.NextPage == nil || navDeep.NextPage.ID != pSub.ID {
+		t.Fatalf("expected next page after subSubChap to be pSub (%s), got %+v", pSub.ID, navDeep.NextPage)
+	}
+
+	// 9. Test MoveAndReorderNode: cycle prevention, reparenting chapter, moving page across chapters
+	// 9a. Cycle prevention: cannot move chap1 into itself
+	if err := svc.MoveAndReorderNode(ctx, domain.MoveNodeRequest{
+		CourseID:          book.ID,
+		MovedItemID:       chap1.ID,
+		ItemType:          "CHAPTER",
+		NewParentID:       &chap1.ID,
+		OrderedSiblingIDs: []string{chap1.ID},
+	}); err == nil {
+		t.Fatalf("expected cycle error when moving chap1 into itself")
+	}
+
+	// 9b. Cycle prevention: cannot move chap1 into its descendant subSubChap
+	if err := svc.MoveAndReorderNode(ctx, domain.MoveNodeRequest{
+		CourseID:          book.ID,
+		MovedItemID:       chap1.ID,
+		ItemType:          "CHAPTER",
+		NewParentID:       &subSubChap.ID,
+		OrderedSiblingIDs: []string{chap1.ID},
+	}); err == nil {
+		t.Fatalf("expected cycle error when moving chap1 into its descendant subSubChap")
+	}
+
+	// 9c. Move subSubChap directly to root of book (NewParentID = nil), before chap2
+	if err := svc.MoveAndReorderNode(ctx, domain.MoveNodeRequest{
+		CourseID:          book.ID,
+		MovedItemID:       subSubChap.ID,
+		ItemType:          "CHAPTER",
+		NewParentID:       nil,
+		OrderedSiblingIDs: []string{subSubChap.ID, chap2.ID, chap1.ID},
+	}); err != nil {
+		t.Fatalf("move subSubChap to root: %v", err)
+	}
+	afterRootTOC, _ := svc.GetTableOfContents(ctx, book.ID)
+	if len(afterRootTOC.Nodes) != 3 || afterRootTOC.Nodes[0].Entry.ID != subSubChap.ID {
+		t.Fatalf("expected 3 root chapters with subSubChap first, got len=%d", len(afterRootTOC.Nodes))
+	}
+
+	// 9d. Move page p1 from chap1 into chap2 at position 0 (before pChap2)
+	if err := svc.MoveAndReorderNode(ctx, domain.MoveNodeRequest{
+		CourseID:          book.ID,
+		MovedItemID:       p1.ID,
+		ItemType:          "PAGE",
+		NewParentID:       &chap2.ID,
+		OrderedSiblingIDs: []string{p1.ID, pChap2.ID},
+	}); err != nil {
+		t.Fatalf("move page p1 to chap2: %v", err)
+	}
+	afterPageMoveTOC, _ := svc.GetTableOfContents(ctx, book.ID)
+	// chap2 is at Nodes[1]
+	if len(afterPageMoveTOC.Nodes[1].Pages) != 2 || afterPageMoveTOC.Nodes[1].Pages[0].ID != p1.ID {
+		t.Fatalf("expected chap2 to have 2 pages with p1 first, got %+v", afterPageMoveTOC.Nodes[1].Pages)
 	}
 }
 

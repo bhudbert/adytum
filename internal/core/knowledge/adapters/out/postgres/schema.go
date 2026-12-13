@@ -68,6 +68,12 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 				ALTER TABLE knowledge_entries ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'DRAFT';
 			END IF;
 		END IF;
+
+		IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'knowledge_hierarchies') THEN
+			IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_hierarchies' AND column_name = 'parent_id') THEN
+				ALTER TABLE knowledge_hierarchies ADD COLUMN parent_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE;
+			END IF;
+		END IF;
 	END $$;
 
 	CREATE TABLE IF NOT EXISTS knowledge_entries (
@@ -105,6 +111,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	CREATE TABLE IF NOT EXISTS knowledge_hierarchies (
 		id BIGSERIAL PRIMARY KEY,
 		parent_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
+		parent_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE,
 		child_entry_id TEXT NOT NULL REFERENCES knowledge_entries(id) ON DELETE CASCADE,
 		display_order INT NOT NULL DEFAULT 0,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -112,6 +119,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_parent_order ON knowledge_hierarchies(parent_entry_id, display_order);
+	CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_course_parent_order ON knowledge_hierarchies(parent_entry_id, parent_id, display_order);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_hierarchies_child ON knowledge_hierarchies(child_entry_id);
 	`
 	if _, err := db.ExecContext(ctx, query); err != nil {

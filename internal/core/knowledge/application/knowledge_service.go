@@ -102,6 +102,29 @@ func (s *KnowledgeService) CreateChapter(ctx context.Context, parentID, title st
 	return entry, nil
 }
 
+func (s *KnowledgeService) CreateSubChapter(ctx context.Context, parentChapterID, title string) (*domain.KnowledgeEntry, error) {
+	return s.CreateChapter(ctx, parentChapterID, title)
+}
+
+func (s *KnowledgeService) UpdateDomain(ctx context.Context, id, newTitle string) (*domain.KnowledgeEntry, error) {
+	newTitle = strings.TrimSpace(newTitle)
+	if newTitle == "" {
+		return nil, fmt.Errorf("knowledge service update domain: %w", domain.ErrInvalidEntry)
+	}
+
+	entry, err := s.entryRepo.GetByID(ctx, strings.TrimSpace(id))
+	if err != nil {
+		return nil, fmt.Errorf("knowledge service update domain lookup: %w", err)
+	}
+
+	entry.Title = newTitle
+	entry.Slug = GenerateSlug(newTitle)
+	if err := s.entryRepo.Update(ctx, entry); err != nil {
+		return nil, fmt.Errorf("knowledge service update domain: %w", err)
+	}
+	return entry, nil
+}
+
 func (s *KnowledgeService) CreatePage(ctx context.Context, parentID, title, markdownContent string) (*domain.KnowledgeEntry, error) {
 	return s.CreatePageWithOptions(ctx, parentID, title, markdownContent, nil, domain.StatusDraft, nil)
 }
@@ -204,18 +227,29 @@ func (s *KnowledgeService) GetTableOfContents(ctx context.Context, bookID string
 		return domain.TableOfContents{}, fmt.Errorf("knowledge service get TOC book: %w", err)
 	}
 
-	nodes, err := s.buildTOCNodes(ctx, bookID, 0, 10)
+	visited := map[string]bool{bookID: true}
+	nodes, err := s.buildTOCNodes(ctx, bookID, bookID, "", true, 0, 32, visited)
 	if err != nil {
 		return domain.TableOfContents{}, fmt.Errorf("knowledge service build TOC nodes: %w", err)
 	}
 
+	flat := flattenTOC(nodes)
+
 	return domain.TableOfContents{
-		Book:  *book,
-		Nodes: nodes,
+		Book:     *book,
+		Nodes:    nodes,
+		Chapters: nodes,
+		FlatList: flat,
 	}, nil
 }
 
-func (s *KnowledgeService) buildTOCNodes(ctx context.Context, parentID string, depth, maxDepth int) ([]domain.TOCNode, error) {
+func (s *KnowledgeService) buildTOCNodes(
+	ctx context.Context,
+	bookID, parentID, numberPrefix string,
+	isRoot bool,
+	depth, maxDepth int,
+	visited map[string]bool,
+) ([]domain.TOCNode, error) {
 	if depth >= maxDepth {
 		return nil, nil
 	}
@@ -225,18 +259,84 @@ func (s *KnowledgeService) buildTOCNodes(ctx context.Context, parentID string, d
 		return nil, err
 	}
 
-	nodes := make([]domain.TOCNode, 0, len(entries))
+	// Count chapter siblings for numbering and IsFirst/IsLast flags
+	totalChapters := 0
 	for _, entry := range entries {
-		childNodes, err := s.buildTOCNodes(ctx, entry.ID, depth+1, maxDepth)
+		if entry.EntryType == domain.EntryTypeChapter {
+			totalChapters++
+		}
+	}
+
+	nodes := make([]domain.TOCNode, 0, len(entries))
+	chapCounter := 0
+
+	for _, entry := range entries {
+		if visited[entry.ID] {
+			continue
+		}
+		visited[entry.ID] = true
+
+		var nodeNumber string
+		var isFirstChap, isLastChap bool
+		if entry.EntryType == domain.EntryTypeChapter {
+			chapCounter++
+			if numberPrefix == "" {
+				nodeNumber = fmt.Sprintf("%d", chapCounter)
+			} else {
+				nodeNumber = fmt.Sprintf("%s.%d", numberPrefix, chapCounter)
+			}
+			isFirstChap = chapCounter == 1
+			isLastChap = chapCounter == totalChapters
+		}
+
+		childNodes, err := s.buildTOCNodes(ctx, bookID, entry.ID, nodeNumber, false, depth+1, maxDepth, visited)
 		if err != nil {
 			return nil, err
 		}
+
+		var subChapters []domain.TOCNode
+		var pages []domain.KnowledgeEntry
+		for _, cn := range childNodes {
+			if cn.Entry.EntryType == domain.EntryTypeChapter {
+				subChapters = append(subChapters, cn)
+			} else if cn.Entry.EntryType == domain.EntryTypePage {
+				pages = append(pages, cn.Entry)
+			}
+		}
+
+		var nodeParentID *string
+		if !isRoot {
+			p := parentID
+			nodeParentID = &p
+		}
+
 		nodes = append(nodes, domain.TOCNode{
-			Entry:    entry,
-			Children: childNodes,
+			Entry:        entry,
+			BookID:       bookID,
+			ParentID:     nodeParentID,
+			EffectivePID: parentID,
+			Number:       nodeNumber,
+			Depth:        depth,
+			IsFirst:      isFirstChap,
+			IsLast:       isLastChap,
+			Children:     childNodes,
+			SubChapters:  subChapters,
+			Pages:        pages,
 		})
 	}
 	return nodes, nil
+}
+
+func setActivePageInNodes(nodes []domain.TOCNode, activeID string) {
+	for i := range nodes {
+		nodes[i].CurrentPageID = activeID
+		if len(nodes[i].Children) > 0 {
+			setActivePageInNodes(nodes[i].Children, activeID)
+		}
+		if len(nodes[i].SubChapters) > 0 {
+			setActivePageInNodes(nodes[i].SubChapters, activeID)
+		}
+	}
 }
 
 func (s *KnowledgeService) GetPageNavigation(ctx context.Context, bookID, pageID string) (*domain.PageNavigation, error) {
@@ -282,6 +382,9 @@ func (s *KnowledgeService) GetPageNavigation(ctx context.Context, bookID, pageID
 		// Fallback to book if page was not found in TOC
 		current = &toc.Book
 	}
+
+	setActivePageInNodes(toc.Nodes, current.ID)
+	toc.Chapters = toc.Nodes
 
 	return &domain.PageNavigation{
 		CurrentPage: *current,
@@ -356,30 +459,42 @@ func (s *KnowledgeService) MoveItem(ctx context.Context, parentID, itemID, direc
 
 	orderedIDs := make([]string, len(children))
 	targetIdx := -1
+	var targetType domain.EntryType
 	for i, child := range children {
 		orderedIDs[i] = child.ChildEntryID
 		if child.ChildEntryID == itemID {
 			targetIdx = i
+			targetType = child.ChildType
 		}
 	}
 	if targetIdx == -1 {
 		return fmt.Errorf("knowledge service move item: item %s not found under parent %s", itemID, parentID)
 	}
 
+	swapIdx := -1
 	switch direction {
 	case "up", "-1", "prev":
-		if targetIdx == 0 {
-			return nil
+		for i := targetIdx - 1; i >= 0; i-- {
+			if targetType == "" || children[i].ChildType == "" || children[i].ChildType == targetType {
+				swapIdx = i
+				break
+			}
 		}
-		orderedIDs[targetIdx-1], orderedIDs[targetIdx] = orderedIDs[targetIdx], orderedIDs[targetIdx-1]
 	case "down", "1", "+1", "next":
-		if targetIdx >= len(orderedIDs)-1 {
-			return nil
+		for i := targetIdx + 1; i < len(children); i++ {
+			if targetType == "" || children[i].ChildType == "" || children[i].ChildType == targetType {
+				swapIdx = i
+				break
+			}
 		}
-		orderedIDs[targetIdx+1], orderedIDs[targetIdx] = orderedIDs[targetIdx], orderedIDs[targetIdx+1]
 	default:
 		return fmt.Errorf("knowledge service move item: invalid direction %q", direction)
 	}
+
+	if swapIdx == -1 {
+		return nil
+	}
+	orderedIDs[swapIdx], orderedIDs[targetIdx] = orderedIDs[targetIdx], orderedIDs[swapIdx]
 
 	if err := s.hierarchyRepo.ReorderChildren(ctx, parentID, orderedIDs); err != nil {
 		return fmt.Errorf("knowledge service move item reorder: %w", err)
@@ -393,4 +508,77 @@ func (s *KnowledgeService) GetBookIDForEntry(ctx context.Context, entryID string
 		return "", fmt.Errorf("knowledge service get book id: %w", err)
 	}
 	return bookID, nil
+}
+
+func (s *KnowledgeService) MoveAndReorderNode(ctx context.Context, req domain.MoveNodeRequest) error {
+	courseID := strings.TrimSpace(req.CourseID)
+	movedID := strings.TrimSpace(req.MovedItemID)
+	itemType := strings.ToUpper(strings.TrimSpace(req.ItemType))
+
+	if courseID == "" || movedID == "" {
+		return fmt.Errorf("knowledge service move node: course_id and moved_item_id are required")
+	}
+	if itemType != string(domain.EntryTypeChapter) && itemType != string(domain.EntryTypePage) {
+		return fmt.Errorf("knowledge service move node: invalid item_type %q", req.ItemType)
+	}
+
+	targetParentID := ""
+	if req.NewParentID != nil {
+		targetParentID = strings.TrimSpace(*req.NewParentID)
+	}
+	if targetParentID == "" {
+		if itemType == string(domain.EntryTypePage) {
+			return fmt.Errorf("knowledge service move node: page requires a target chapter parent_id")
+		}
+		targetParentID = courseID
+	}
+
+	// Strict cycle prevention for chapters moved under another chapter
+	if itemType == string(domain.EntryTypeChapter) && targetParentID != courseID {
+		if targetParentID == movedID {
+			return fmt.Errorf("knowledge service move node: cannot move a chapter into itself")
+		}
+		curr := targetParentID
+		visited := map[string]bool{curr: true}
+		for i := 0; i < 64; i++ {
+			if curr == movedID {
+				return fmt.Errorf("knowledge service move node: cannot move a chapter into one of its descendants")
+			}
+			if curr == courseID {
+				break
+			}
+			parent, err := s.hierarchyRepo.GetParent(ctx, curr)
+			if err != nil || parent == nil {
+				break
+			}
+			next := strings.TrimSpace(parent.ParentEntryID)
+			if next == "" || visited[next] {
+				break
+			}
+			if next == movedID {
+				return fmt.Errorf("knowledge service move node: cannot move a chapter into one of its descendants")
+			}
+			visited[next] = true
+			curr = next
+		}
+	}
+
+	cleaned := make([]string, 0, len(req.OrderedSiblingIDs)+1)
+	seen := make(map[string]bool, len(req.OrderedSiblingIDs)+1)
+	for _, id := range req.OrderedSiblingIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		cleaned = append(cleaned, id)
+	}
+	if !seen[movedID] {
+		cleaned = append(cleaned, movedID)
+	}
+
+	if err := s.hierarchyRepo.MoveAndReorderNode(ctx, targetParentID, movedID, cleaned); err != nil {
+		return fmt.Errorf("knowledge service move node: %w", err)
+	}
+	return nil
 }

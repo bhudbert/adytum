@@ -1,11 +1,11 @@
 {{define "knowledge-toc-manage"}}
-<div class="w-full">
+<div class="w-full knowledge-wide-layout">
     {{template "knowledge-toc-manage-content" .}}
 </div>
 {{end}}
 
 {{define "knowledge-toc-manage-content"}}
-<div class="space-y-6">
+<div class="space-y-6 knowledge-wide-layout">
     <!-- En-tête -->
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -14,7 +14,7 @@
                 <span>•</span>
                 <span>Gestion du sommaire</span>
             </div>
-            <h1 class="text-2xl font-bold text-slate-900 mt-1">{{.Book.Title}}</h1>
+            {{template "knowledge-domain-header" .}}
         </div>
         <div class="flex items-center gap-2">
             <a href="/knowledge/books/{{.Book.ID}}/read" 
@@ -48,175 +48,68 @@
 </div>
 {{end}}
 
+{{define "knowledge-domain-header"}}
+<div id="domain-title-header-{{.Book.ID}}" class="flex items-center gap-2.5 mt-1">
+    <h1 class="text-2xl font-bold text-slate-900">{{.Book.Title}}</h1>
+    <button type="button"
+            hx-get="/knowledge/domains/{{.Book.ID}}/edit"
+            hx-target="#domain-title-header-{{.Book.ID}}"
+            hx-swap="outerHTML"
+            class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 transition shadow-2xs cursor-pointer"
+            title="Modifier le titre du domaine">
+        ✎
+    </button>
+</div>
+{{end}}
+
+{{define "knowledge-domain-edit"}}
+<div id="domain-title-header-{{.Book.ID}}" class="mt-1">
+    <form hx-put="/knowledge/domains/{{.Book.ID}}"
+          hx-target="#domain-title-header-{{.Book.ID}}"
+          hx-swap="outerHTML"
+          class="flex flex-wrap items-center gap-2">
+        <input type="text"
+               name="title"
+               value="{{.Book.Title}}"
+               required
+               autofocus
+               class="rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-base font-bold text-slate-900 focus:border-indigo-600 focus:outline-none shadow-2xs" />
+        <button type="submit"
+                class="inline-flex items-center rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition shadow-2xs cursor-pointer">
+            Valider
+        </button>
+        <button type="button"
+                hx-get="/knowledge/domains/{{.Book.ID}}/header"
+                hx-target="#domain-title-header-{{.Book.ID}}"
+                hx-swap="outerHTML"
+                class="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition cursor-pointer">
+            Annuler
+        </button>
+    </form>
+</div>
+{{end}}
+
 {{define "knowledge-toc-tree"}}
-<div id="chapters-sortable-{{.Book.ID}}"
-     class="js-sortable-chapters space-y-4"
-     data-parent-id="{{.Book.ID}}"
-     data-book-id="{{.Book.ID}}"
-     data-reorder-url="/knowledge/courses/{{.Book.ID}}/reorder">
-    {{$bookID := .Book.ID}}
-    {{$chapCount := len .TOC.Nodes}}
-    {{if not .TOC.Nodes}}
-    <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-400">
-        <p class="text-sm font-medium">Aucun chapitre n'a encore été créé pour ce manuel.</p>
-        <p class="text-xs mt-1 text-slate-500">Utilisez le formulaire ci-dessus pour ajouter le premier chapitre.</p>
-    </div>
-    {{end}}
-
-    {{range $chapIdx, $chap := .TOC.Nodes}}
-    <div class="js-chapter-item rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden"
-         data-item-id="{{$chap.Entry.ID}}">
-        <input type="hidden" name="item_ids[]" value="{{$chap.Entry.ID}}">
-        <!-- Barre de titre du chapitre -->
-        <div class="flex items-center justify-between bg-slate-50 px-4 py-3 border-b border-slate-100">
-            <div class="flex items-center gap-2 min-w-0">
-                <span class="js-chapter-drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-indigo-600 select-none px-1 py-0.5 rounded hover:bg-indigo-50 transition"
-                      title="Glisser-déposer pour réordonner le chapitre">⠿</span>
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700 text-xs font-bold">
-                    {{add $chapIdx 1}}
-                </span>
-                <span class="font-bold text-sm text-slate-900 truncate">{{$chap.Entry.Title}}</span>
-            </div>
-
-            <div class="flex items-center gap-1.5">
-                <div class="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
-                    <button type="button"
-                            hx-put="/knowledge/courses/{{$bookID}}/reorder"
-                            hx-vals='{"parent_id": "{{$bookID}}", "item_id": "{{$chap.Entry.ID}}", "direction": "up"}'
-                            hx-target="#toc-tree-container"
-                            hx-swap="innerHTML"
-                            {{if eq $chapIdx 0}}disabled class="rounded px-1.5 py-0.5 text-xs text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
-                            title="Monter le chapitre">
-                        ↑
-                    </button>
-                    <button type="button"
-                            hx-put="/knowledge/courses/{{$bookID}}/reorder"
-                            hx-vals='{"parent_id": "{{$bookID}}", "item_id": "{{$chap.Entry.ID}}", "direction": "down"}'
-                            hx-target="#toc-tree-container"
-                            hx-swap="innerHTML"
-                            {{if eq (add $chapIdx 1) $chapCount}}disabled class="rounded px-1.5 py-0.5 text-xs text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
-                            title="Descendre le chapitre">
-                        ↓
-                    </button>
-                </div>
-                <a href="/knowledge/books/{{$bookID}}/read/{{$chap.Entry.ID}}" 
-                   hx-get="/knowledge/books/{{$bookID}}/read/{{$chap.Entry.ID}}"
-                   hx-target="#main-content"
-                   class="rounded px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 font-medium">
-                    Lire
-                </a>
-                <button hx-delete="/knowledge/entries/{{$chap.Entry.ID}}?book_id={{$bookID}}"
-                        hx-target="#toc-tree-container"
-                        hx-swap="innerHTML"
-                        hx-confirm="Êtes-vous sûr de vouloir supprimer ce chapitre et ses pages ?"
-                        class="rounded p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                        title="Supprimer le chapitre">
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                </button>
-            </div>
+<div id="course-toc-tree">
+    <div id="chapters-sortable-{{.Book.ID}}"
+         class="sortable-chapters js-sortable-chapters space-y-4 min-h-[48px]"
+         data-parent-id=""
+         data-book-id="{{.Book.ID}}"
+         data-move-url="/knowledge/courses/{{.Book.ID}}/tree/move"
+         data-reorder-url="/knowledge/courses/{{.Book.ID}}/reorder">
+        {{if not .TOC.Nodes}}
+        <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-400">
+            <p class="text-sm font-medium">Aucun chapitre n'a encore été créé pour ce manuel.</p>
+            <p class="text-xs mt-1 text-slate-500">Utilisez le formulaire ci-dessus pour ajouter le premier chapitre.</p>
         </div>
+        {{end}}
 
-        <!-- Pages du chapitre -->
-        <div class="p-3 space-y-2">
-            {{if not $chap.Children}}
-            <p class="text-xs text-slate-400 italic px-2 py-1">Aucune page dans ce chapitre.</p>
+        {{range .TOC.Nodes}}
+            {{if eq .Entry.EntryType "CHAPTER"}}
+                {{template "knowledge-toc-chapter-node" .}}
             {{end}}
-
-            {{$pageCount := len $chap.Children}}
-            <div id="pages-sortable-{{$chap.Entry.ID}}"
-                 class="js-sortable-pages space-y-1"
-                 data-parent-id="{{$chap.Entry.ID}}"
-                 data-book-id="{{$bookID}}"
-                 data-reorder-url="/knowledge/courses/{{$bookID}}/reorder">
-                {{range $pageIdx, $p := $chap.Children}}
-                <div class="js-page-item flex items-center justify-between rounded-xl p-2 bg-slate-50/70 hover:bg-slate-100/70 transition"
-                     data-item-id="{{$p.Entry.ID}}">
-                    <input type="hidden" name="item_ids[]" value="{{$p.Entry.ID}}">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span class="js-page-drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-indigo-600 select-none px-1 py-0.5 rounded hover:bg-white transition"
-                              title="Glisser-déposer pour réordonner la page">⠿</span>
-                        <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-200/70 text-[10px] font-mono font-semibold text-slate-600">
-                            {{add $pageIdx 1}}
-                        </span>
-                        <span class="text-slate-400 text-xs">📄</span>
-                        <a href="/knowledge/books/{{$bookID}}/read/{{$p.Entry.ID}}" 
-                           hx-get="/knowledge/books/{{$bookID}}/read/{{$p.Entry.ID}}"
-                           hx-target="#main-content"
-                           class="text-xs font-medium text-slate-800 hover:text-indigo-600 truncate">
-                            {{$p.Entry.Title}}
-                        </a>
-                        {{if eq $p.Entry.Status "COMPLETED"}}
-                        <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200 shrink-0">Validé</span>
-                        {{else if eq $p.Entry.Status "REVIEW"}}
-                        <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-200 shrink-0">Relecture</span>
-                        {{else}}
-                        <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200 shrink-0">Brouillon</span>
-                        {{end}}
-                        {{if $p.Entry.TypeName}}
-                        <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 border border-indigo-100 shrink-0">{{$p.Entry.TypeName}}</span>
-                        {{end}}
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <div class="inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5">
-                            <button type="button"
-                                    hx-put="/knowledge/courses/{{$bookID}}/reorder"
-                                    hx-vals='{"parent_id": "{{$chap.Entry.ID}}", "item_id": "{{$p.Entry.ID}}", "direction": "up"}'
-                                    hx-target="#toc-tree-container"
-                                    hx-swap="innerHTML"
-                                    {{if eq $pageIdx 0}}disabled class="rounded px-1 py-0.5 text-[11px] text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
-                                    title="Monter la page">
-                                ↑
-                            </button>
-                            <button type="button"
-                                    hx-put="/knowledge/courses/{{$bookID}}/reorder"
-                                    hx-vals='{"parent_id": "{{$chap.Entry.ID}}", "item_id": "{{$p.Entry.ID}}", "direction": "down"}'
-                                    hx-target="#toc-tree-container"
-                                    hx-swap="innerHTML"
-                                    {{if eq (add $pageIdx 1) $pageCount}}disabled class="rounded px-1 py-0.5 text-[11px] text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
-                                    title="Descendre la page">
-                                ↓
-                            </button>
-                        </div>
-                        <a href="/knowledge/pages/{{$p.Entry.ID}}/edit?book_id={{$bookID}}" 
-                           hx-get="/knowledge/pages/{{$p.Entry.ID}}/edit?book_id={{$bookID}}"
-                           hx-target="#main-content"
-                           hx-push-url="true"
-                           class="rounded px-2 py-0.5 text-[11px] text-slate-600 hover:bg-white hover:text-indigo-600 transition">
-                            Modifier
-                        </a>
-                        <button hx-delete="/knowledge/entries/{{$p.Entry.ID}}?book_id={{$bookID}}"
-                                hx-target="#toc-tree-container"
-                                hx-swap="innerHTML"
-                                hx-confirm="Supprimer cette page ?"
-                                class="rounded p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                                title="Supprimer la page">
-                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-                {{end}}
-            </div>
-
-            <!-- Formulaire pour ajouter une page au chapitre -->
-            <form action="/knowledge/chapters/{{$chap.Entry.ID}}/pages"
-                  method="POST"
-                  hx-post="/knowledge/chapters/{{$chap.Entry.ID}}/pages"
-                  hx-target="#toc-tree-container"
-                  hx-swap="innerHTML"
-                  class="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
-                <input type="hidden" name="book_id" value="{{$bookID}}">
-                <input type="text" name="title" required placeholder="+ Nouvelle page..." class="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none" />
-                <button type="submit" class="rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-indigo-600 hover:text-white transition cursor-pointer">
-                    Ajouter
-                </button>
-            </form>
-        </div>
+        {{end}}
     </div>
-    {{end}}
 </div>
 {{if .SwapOOBReader}}
 <div id="reader-pagination" hx-swap-oob="true" class="mt-12 flex items-center justify-between border-t border-slate-100 pt-6">
@@ -228,4 +121,211 @@
         window.initKnowledgeSortable(document);
     }
 </script>
+{{end}}
+
+{{define "knowledge-toc-chapter-node"}}
+{{$bookID := .BookID}}
+{{$chap := .}}
+<div class="js-chapter-item rounded-2xl border {{if gt .Depth 0}}border-indigo-100 bg-slate-50/40{{else}}border-slate-200 bg-white{{end}} shadow-2xs overflow-hidden"
+     data-id="{{.Entry.ID}}"
+     data-item-id="{{.Entry.ID}}"
+     data-item-type="CHAPTER">
+    <input type="hidden" name="item_ids[]" value="{{.Entry.ID}}">
+    <!-- Barre de titre du chapitre / sous-chapitre -->
+    <div class="flex flex-wrap items-center justify-between gap-2 {{if gt .Depth 0}}bg-indigo-50/40{{else}}bg-slate-50{{end}} px-4 py-2.5 border-b border-slate-100">
+        <div class="flex items-center gap-2 min-w-0">
+            <span class="js-chapter-drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-indigo-600 select-none px-1 py-0.5 rounded hover:bg-indigo-50 transition"
+                  title="Glisser-déposer pour réordonner">⠿</span>
+            <span class="flex h-6 min-w-6 px-1.5 shrink-0 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700 text-xs font-mono font-bold">
+                {{if .Number}}{{.Number}}{{else}}•{{end}}
+            </span>
+            <span class="font-bold text-sm text-slate-900 truncate">{{.Entry.Title}}</span>
+            {{if gt .Depth 0}}
+            <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600 border border-indigo-100 shrink-0">Sous-chapitre</span>
+            {{end}}
+        </div>
+
+        <div class="flex items-center gap-1.5 ml-auto shrink-0">
+            {{if eq .Entry.Status "COMPLETED"}}
+            <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200 shrink-0">Validé</span>
+            {{else if eq .Entry.Status "REVIEW"}}
+            <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-200 shrink-0">Relecture</span>
+            {{else}}
+            <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200 shrink-0">Brouillon</span>
+            {{end}}
+            <div class="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
+                <button type="button"
+                        hx-put="/knowledge/courses/{{$bookID}}/reorder"
+                        hx-vals='{"parent_id": "{{.EffectivePID}}", "item_id": "{{.Entry.ID}}", "direction": "up"}'
+                        hx-target="#toc-tree-container"
+                        hx-swap="innerHTML"
+                        {{if .IsFirst}}disabled class="rounded px-1.5 py-0.5 text-xs text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
+                        title="Monter">
+                    ↑
+                </button>
+                <button type="button"
+                        hx-put="/knowledge/courses/{{$bookID}}/reorder"
+                        hx-vals='{"parent_id": "{{.EffectivePID}}", "item_id": "{{.Entry.ID}}", "direction": "down"}'
+                        hx-target="#toc-tree-container"
+                        hx-swap="innerHTML"
+                        {{if .IsLast}}disabled class="rounded px-1.5 py-0.5 text-xs text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1.5 py-0.5 text-xs font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
+                        title="Descendre">
+                    ↓
+                </button>
+            </div>
+            <button type="button"
+                    onclick="document.getElementById('subchapter-form-{{.Entry.ID}}').classList.toggle('hidden')"
+                    class="rounded-lg border border-indigo-200 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 transition cursor-pointer"
+                    title="Ajouter un sous-chapitre">
+                + Sous-chapitre
+            </button>
+            <a href="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}" 
+               hx-get="/knowledge/books/{{$bookID}}/read/{{.Entry.ID}}"
+               hx-target="#main-content"
+               class="rounded px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 font-medium">
+                Lire
+            </a>
+            <button hx-delete="/knowledge/entries/{{.Entry.ID}}?book_id={{$bookID}}"
+                    hx-target="#toc-tree-container"
+                    hx-swap="innerHTML"
+                    hx-confirm="Êtes-vous sûr de vouloir supprimer ce chapitre et son contenu ?"
+                    class="rounded p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                    title="Supprimer le chapitre">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <div class="p-3 space-y-2.5">
+        <!-- Formulaire repliable pour ajouter un sous-chapitre -->
+        <form id="subchapter-form-{{.Entry.ID}}"
+              hx-post="/knowledge/books/{{$bookID}}/chapters"
+              hx-target="#toc-tree-container"
+              hx-swap="innerHTML"
+              class="hidden flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2">
+            <input type="hidden" name="parent_id" value="{{.Entry.ID}}">
+            <input type="hidden" name="book_id" value="{{$bookID}}">
+            <input type="text" name="title" required placeholder="Titre du sous-chapitre..." class="flex-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
+            <button type="submit" class="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 transition cursor-pointer">
+                Créer sous-chapitre
+            </button>
+        </form>
+
+        <!-- Pages du chapitre -->
+        {{$pageCount := len .Pages}}
+        {{$chapID := .Entry.ID}}
+        <div id="pages-sortable-{{.Entry.ID}}"
+             class="sortable-pages js-sortable-pages space-y-1 min-h-[34px] rounded-xl transition-colors {{if not .Pages}}border border-dashed border-slate-200 bg-slate-50/40 p-1.5{{end}}"
+             data-parent-id="{{.Entry.ID}}"
+             data-book-id="{{$bookID}}"
+             data-move-url="/knowledge/courses/{{$bookID}}/tree/move"
+             data-reorder-url="/knowledge/courses/{{$bookID}}/reorder">
+            {{if not .Pages}}
+            <p class="text-[11px] text-slate-400 italic px-2 py-0.5 pointer-events-none select-none">Glisser une page ici...</p>
+            {{end}}
+            {{range $pageIdx, $p := .Pages}}
+            <div class="js-page-item flex items-center justify-between rounded-xl p-2 bg-slate-50/70 hover:bg-slate-100/70 transition"
+                 data-id="{{$p.ID}}"
+                 data-item-id="{{$p.ID}}"
+                 data-item-type="PAGE">
+                <input type="hidden" name="item_ids[]" value="{{$p.ID}}">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="js-page-drag-handle cursor-grab active:cursor-grabbing text-slate-400 hover:text-indigo-600 select-none px-1 py-0.5 rounded hover:bg-white transition"
+                          title="Glisser-déposer pour réordonner la page">⠿</span>
+                    <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-200/70 text-[10px] font-mono font-semibold text-slate-600">
+                        {{add $pageIdx 1}}
+                    </span>
+                    <span class="text-slate-400 text-xs">📄</span>
+                    <a href="/knowledge/books/{{$bookID}}/read/{{$p.ID}}" 
+                       hx-get="/knowledge/books/{{$bookID}}/read/{{$p.ID}}"
+                       hx-target="#main-content"
+                       class="text-xs font-medium text-slate-800 hover:text-indigo-600 truncate">
+                        {{$p.Title}}
+                    </a>
+                    {{if $p.TypeName}}
+                    <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 border border-indigo-100 shrink-0">{{$p.TypeName}}</span>
+                    {{end}}
+                </div>
+                <div class="flex items-center gap-1.5 ml-auto shrink-0">
+                    {{if eq $p.Status "COMPLETED"}}
+                    <span class="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200 shrink-0">Validé</span>
+                    {{else if eq $p.Status "REVIEW"}}
+                    <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-200 shrink-0">Relecture</span>
+                    {{else}}
+                    <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200 shrink-0">Brouillon</span>
+                    {{end}}
+                    <div class="inline-flex items-center rounded-md border border-slate-200 bg-white p-0.5">
+                        <button type="button"
+                                hx-put="/knowledge/courses/{{$bookID}}/reorder"
+                                hx-vals='{"parent_id": "{{$chapID}}", "item_id": "{{$p.ID}}", "direction": "up"}'
+                                hx-target="#toc-tree-container"
+                                hx-swap="innerHTML"
+                                {{if eq $pageIdx 0}}disabled class="rounded px-1 py-0.5 text-[11px] text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
+                                title="Monter la page">
+                            ↑
+                        </button>
+                        <button type="button"
+                                hx-put="/knowledge/courses/{{$bookID}}/reorder"
+                                hx-vals='{"parent_id": "{{$chapID}}", "item_id": "{{$p.ID}}", "direction": "down"}'
+                                hx-target="#toc-tree-container"
+                                hx-swap="innerHTML"
+                                {{if eq (add $pageIdx 1) $pageCount}}disabled class="rounded px-1 py-0.5 text-[11px] text-slate-300 cursor-not-allowed"{{else}}class="rounded px-1 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer"{{end}}
+                                title="Descendre la page">
+                            ↓
+                        </button>
+                    </div>
+                    <a href="/knowledge/pages/{{$p.ID}}/edit?book_id={{$bookID}}" 
+                       hx-get="/knowledge/pages/{{$p.ID}}/edit?book_id={{$bookID}}"
+                       hx-target="#main-content"
+                       hx-push-url="true"
+                       class="rounded px-2 py-0.5 text-[11px] text-slate-600 hover:bg-white hover:text-indigo-600 transition">
+                        Modifier
+                    </a>
+                    <button hx-delete="/knowledge/entries/{{$p.ID}}?book_id={{$bookID}}"
+                            hx-target="#toc-tree-container"
+                            hx-swap="innerHTML"
+                            hx-confirm="Supprimer cette page ?"
+                            class="rounded p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                            title="Supprimer la page">
+                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            {{end}}
+        </div>
+
+        <!-- Sous-chapitres imbriqués (récursif, profondeur libre, zone de dépôt toujours active) -->
+        <div id="subchapters-sortable-{{.Entry.ID}}"
+             class="sortable-chapters js-sortable-chapters mt-2 ml-3 sm:ml-5 border-l-2 border-indigo-200 pl-3 space-y-3 min-h-[32px] rounded-r-xl transition-colors {{if not .SubChapters}}border-y border-r border-dashed border-indigo-200/70 bg-indigo-50/20 py-1.5{{end}}"
+             data-parent-id="{{.Entry.ID}}"
+             data-book-id="{{$bookID}}"
+             data-move-url="/knowledge/courses/{{$bookID}}/tree/move"
+             data-reorder-url="/knowledge/courses/{{$bookID}}/reorder">
+            {{if not .SubChapters}}
+            <p class="text-[11px] text-indigo-400/80 italic px-2 py-0.5 pointer-events-none select-none">Glisser un sous-chapitre ici...</p>
+            {{end}}
+            {{range .SubChapters}}
+                {{template "knowledge-toc-chapter-node" .}}
+            {{end}}
+        </div>
+
+        <!-- Formulaire pour ajouter une page au chapitre -->
+        <form action="/knowledge/chapters/{{.Entry.ID}}/pages"
+              method="POST"
+              hx-post="/knowledge/chapters/{{.Entry.ID}}/pages"
+              hx-target="#toc-tree-container"
+              hx-swap="innerHTML"
+              class="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2">
+            <input type="hidden" name="book_id" value="{{$bookID}}">
+            <input type="text" name="title" required placeholder="+ Nouvelle page..." class="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:outline-none" />
+            <button type="submit" class="rounded-lg bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-indigo-600 hover:text-white transition cursor-pointer">
+                Ajouter
+            </button>
+        </form>
+    </div>
+</div>
 {{end}}

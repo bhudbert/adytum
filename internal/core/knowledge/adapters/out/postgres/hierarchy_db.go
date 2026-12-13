@@ -32,10 +32,11 @@ func (r *KnowledgeHierarchyRepository) AddChild(ctx context.Context, parentID, c
 	}
 
 	const query = `
-	INSERT INTO knowledge_hierarchies (parent_entry_id, child_entry_id, display_order, created_at)
-	VALUES ($1, $2, $3, NOW())
+	INSERT INTO knowledge_hierarchies (parent_entry_id, parent_id, child_entry_id, display_order, created_at)
+	VALUES ($1, $1, $2, $3, NOW())
 	ON CONFLICT (parent_entry_id, child_entry_id) DO UPDATE
-	SET display_order = EXCLUDED.display_order;
+	SET parent_id = EXCLUDED.parent_id,
+	    display_order = EXCLUDED.display_order;
 	`
 	if _, err := r.db.ExecContext(ctx, query, parentID, childID, displayOrder); err != nil {
 		return fmt.Errorf("knowledge hierarchy add child postgres: %w", err)
@@ -84,6 +85,8 @@ func (r *KnowledgeHierarchyRepository) GetChildren(ctx context.Context, parentID
 		); err != nil {
 			return nil, fmt.Errorf("scan knowledge hierarchy postgres: %w", err)
 		}
+		pID := item.ParentEntryID
+		item.ParentID = &pID
 		item.ChildType = domain.EntryType(childType)
 		items = append(items, item)
 	}
@@ -175,6 +178,57 @@ func (r *KnowledgeHierarchyRepository) ReorderChildren(ctx context.Context, pare
 		order := i + 1
 		if _, err := stmt.ExecContext(ctx, order, parentID, childID); err != nil {
 			return fmt.Errorf("knowledge hierarchy reorder exec child %s: %w", childID, err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+func (r *KnowledgeHierarchyRepository) MoveAndReorderNode(ctx context.Context, targetParentID, movedItemID string, orderedSiblingIDs []string) error {
+	if targetParentID == "" || movedItemID == "" {
+		return fmt.Errorf("knowledge hierarchy move node postgres: targetParentID and movedItemID are required")
+	}
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("knowledge hierarchy move node begin tx: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Update parent link for the moved item
+	res, err := tx.ExecContext(ctx, `
+		UPDATE knowledge_hierarchies
+		SET parent_entry_id = $1, parent_id = $1
+		WHERE child_entry_id = $2
+	`, targetParentID, movedItemID)
+	if err != nil {
+		return fmt.Errorf("knowledge hierarchy move node update parent: %w", err)
+	}
+	if rows, rErr := res.RowsAffected(); rErr == nil && rows == 0 {
+		if _, insErr := tx.ExecContext(ctx, `
+			INSERT INTO knowledge_hierarchies (parent_entry_id, parent_id, child_entry_id, display_order, created_at)
+			VALUES ($1, $1, $2, 0, NOW())
+		`, targetParentID, movedItemID); insErr != nil {
+			return fmt.Errorf("knowledge hierarchy move node insert parent: %w", insErr)
+		}
+	}
+
+	// Update display_order (0, 1, 2...) for all siblings in the target container
+	if len(orderedSiblingIDs) > 0 {
+		stmt, err := tx.PrepareContext(ctx, `
+			UPDATE knowledge_hierarchies
+			SET display_order = $1
+			WHERE parent_entry_id = $2 AND child_entry_id = $3
+		`)
+		if err != nil {
+			return fmt.Errorf("knowledge hierarchy move node prepare order: %w", err)
+		}
+		defer stmt.Close()
+
+		for idx, siblingID := range orderedSiblingIDs {
+			if _, err := stmt.ExecContext(ctx, idx, targetParentID, siblingID); err != nil {
+				return fmt.Errorf("knowledge hierarchy move node exec sibling %s: %w", siblingID, err)
+			}
 		}
 	}
 

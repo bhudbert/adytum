@@ -297,6 +297,7 @@ package "5. Connaissances Structurées (Manuels)" {
     + id: BIGSERIAL {PK}
     --
     * parent_entry_id: TEXT {FK}
+    parent_id: TEXT {FK}
     * child_entry_id: TEXT {FK}
     * display_order: INT
     * created_at: TIMESTAMPTZ
