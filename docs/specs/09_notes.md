@@ -101,7 +101,6 @@ CREATE INDEX IF NOT EXISTS idx_note_links_target ON note_links(target_type, targ
 ### 3.4 Adaptateurs d'Entrée
 - `web/handler.go` : Handlers HTTP pour les vues et fragments HTMX sous `/notes/*`.
 - `web/revision_handler.go` : Handlers pour `/notes/revisions/*`.
-- `tui/model.go` : Modèle Bubbletea pour l'interface console (liste, création, édition).
 
 ---
 

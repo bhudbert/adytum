@@ -12,7 +12,7 @@ Adytum est structuré selon les principes de l'**Architecture Hexagonale (Ports 
 - **Indépendance du Domaine Métier** : Le cœur de domaine (`domain/`) ne dépend d'aucun framework, pilote de base de données, bibliothèque HTTP ou outil d'interface graphique.
 - **Inversion des Dépendances** : Les couches d'infrastructure et d'accès aux données (`adapters/out/`) ainsi que les interfaces utilisateur (`adapters/in/`) dépendent des abstractions et interfaces définies par le domaine ou la couche application.
 - **Modularité Étanche** : Le code est partitionné entre domaines métier autonomes (`internal/core/`) et services transversaux partagés (`internal/shared/`).
-- **Parité des Adaptateurs Primaires** : Tout cas d'usage exposé via l'interface Web HTMX doit être accessible de manière équivalente depuis l'interface en ligne de commande TUI Bubble Tea.
+- **Interface unique 100 % Web (Go Templates + HTMX)** : Tous les cas d'usage sont exposés exclusivement via l'interface Web HTMX et les endpoints API HTTP.
 - **Double Persistance Duale** : Chaque module persisté supporte nativement et conjointement PostgreSQL (serveur Hub) et SQLite (postes nomades Spokes).
 
 ---
@@ -35,8 +35,7 @@ internal/
     ├── contacts/                       # Carnet d'adresses et personnes
     ├── identity/                       # Gestion hiérarchique des organisations et typologies
     ├── postgres/                       # Initialisation du pool et helpers PostgreSQL
-    ├── sqlite/                         # Initialisation, pragmas WAL et helpers SQLite
-    └── ui/                             # Thème Lip Gloss, styles ANSI et navigation TUI
+    └── sqlite/                         # Initialisation, pragmas WAL et helpers SQLite
 ```
 
 ---
@@ -58,8 +57,7 @@ Chaque module (qu'il soit dans `internal/core/` ou `internal/shared/`) respecte 
 │
 └── adapters/                           # 3. PORTS & ADAPTATEURS (Infrastructure & I/O)
     ├── in/                             # Adaptateurs Primaires (Driving / Entrées)
-    │   ├── web/                        # Handlers net/http, templates HTML, fragments HTMX
-    │   └── tui/                        # Modèles Bubble Tea, Keymaps, composants Lip Gloss
+    │   └── web/                        # Handlers net/http, templates HTML, fragments HTMX
     │
     └── out/                            # Adaptateurs Secondaires (Driven / Sorties)
         ├── postgres/                   # Repositories SQL pgx, Ensure*Schema, requêtes PostgreSQL
@@ -80,11 +78,10 @@ Chaque module (qu'il soit dans `internal/core/` ou `internal/shared/`) respecte 
 - Orchestre les flux métiers et coordonne les entités de domaine avec les repositories.
 - Reçoit et transmet systématiquement le `context.Context` pour la gestion des annulations et timeouts.
 - Enrichit les erreurs avec le contexte d'exécution (ex. `fmt.Errorf("task service update: %w", err)`).
-- Ne dépend ni de `net/http`, ni de `tea.Model`, ni du SQL.
+- Ne dépend ni de `net/http`, ni du SQL.
 
 ### 4.3 Adaptateurs d'Entrée (`adapters/in/`)
 - **Web (`adapters/in/web`)** : Utilise le routeur natif Go (`http.ServeMux`), extrait les paramètres d'URL (`r.PathValue`), analyse les formulaires, orchestre les statuts HTTP (200, 303, 400, 404, 500) et sélectionne les templates de vue.
-- **TUI (`adapters/in/tui`)** : Implémente le cycle de vie Bubble Tea (`Init`, `Update`, `View`) et satisfait le contrat unifié du shell Adytum (`SetSize`, `Shortcuts`, `StatusMsg`, `IsTyping`, `Reload`).
 
 ### 4.4 Adaptateurs de Sortie (`adapters/out/`)
 - Implémente les interfaces de repositories définies par le domaine.

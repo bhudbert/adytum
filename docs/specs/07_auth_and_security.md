@@ -6,7 +6,7 @@ Fiche de référence du module de sécurité, d'authentification et de contrôle
 
 ## 1. Objectif Métier et Responsabilités
 
-Le module **Auth & Security** assure la protection périmétrique stricte de l'application Adytum (interfaces Web HTMX et terminaux TUI Bubble Tea) contre tout accès non sollicité, même en environnement réseau exposé ou partagé.
+Le module **Auth & Security** assure la protection périmétrique stricte de l'application Web Adytum contre tout accès non sollicité, même en environnement réseau exposé ou partagé.
 
 ### Responsabilités principales :
 - **Double Barrière de Protection** :
@@ -128,7 +128,7 @@ type SessionRepository interface {
 
 ---
 
-## 4. Matrice des Routes HTTP, Endpoints HTMX et Commandes TUI
+## 4. Matrice des Routes HTTP et Endpoints HTMX
 
 | Méthode | Route / URL | Type / Rendu | Rôle et Comportement |
 | :--- | :--- | :--- | :--- |
@@ -184,7 +184,7 @@ Ce script permet d'autoriser une machine physique ou virtuelle dans la table `au
 ./scripts/add-device.sh .env
 
 # 2. Mode avec nom explicite (génération automatique de clé)
-./scripts/add-device.sh .env "Clockwork uConsole"
+./scripts/add-device.sh .env "Poste Portable"
 
 # 3. Mode avec nom et clé secrète personnalisée
 ./scripts/add-device.sh .env "Laptop Dev" "ma_cle_secrete_ultra_robuste_123"
@@ -194,17 +194,7 @@ Ce script permet d'autoriser une machine physique ou virtuelle dans la table `au
 ./scripts/add-device.sh --env .env.rec "Machine Recette"
 ```
 
-#### Configuration côté client (Terminal & Web) :
-- **Terminal / Client TUI (ex: Clockwork Pi, laptop)** :
-  ```bash
-  # Enregistrement permanent dans le home utilisateur
-  echo "<CLE_SECRETE>" > ~/.adytum_device
-  chmod 600 ~/.adytum_device
-
-  # Ou export temporaire dans la session shell courante
-  export DEVICE_KEY="<CLE_SECRETE>"
-  ./scripts/start-tui.sh .env
-  ```
+#### Configuration côté client (Navigateur Web) :
 - **Navigateur Web** :
   - Accéder directement à l'URL d'enrôlement :
     `http://<serveur>:<port>/login?device_key=<CLE_SECRETE>`

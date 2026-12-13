@@ -1,6 +1,6 @@
 # Adytum
 
-Application Go monolithique moderne offrant une double interface **Web HTML/HTMX (Tailwind CSS)** et **TUI Terminal (Bubbletea)**, avec persistance **PostgreSQL** ou **SQLite** et synchronisation bidirectionnelle automatique Last-Write-Wins (LWW).
+Application Go monolithique moderne offrant une interface **Web HTML/HTMX (Tailwind CSS)**, avec persistance **PostgreSQL** ou **SQLite** et synchronisation bidirectionnelle automatique Last-Write-Wins (LWW).
 
 ---
 
@@ -9,7 +9,6 @@ Application Go monolithique moderne offrant une double interface **Web HTML/HTMX
 L'application respecte les principes du **Domain-Driven Design (DDD)** et de l'**Architecture Hexagonale (Ports & Adapters)** :
 
 - `cmd/web` : Point d'entrée de l'application Web.
-- `cmd/tui` : Point d'entrée de l'interface terminal TUI (Bubbletea).
 - `internal/core/` : Modules métier cœurs :
   - `agenda/` : Blocks de temps, événements et affectation de personnes.
   - `documents/` : Documents, variants d'images, galeries photos, pistes audio & albums de musique, pièces jointes.
@@ -21,7 +20,6 @@ L'application respecte les principes du **Domain-Driven Design (DDD)** et de l'*
   - `classification/` : Métadonnées génériques (Types, Catégories, Tags, Champs personnalisés de catégorie).
   - `contacts/` : Carnet de contacts : Personnes et Organisations (entreprises, équipes, groupes).
   - `postgres/` & `sqlite/` : Adaptateurs de persistance SQL.
-  - `ui/` : Thème, styles et helpers d'interface TUI.
 - `internal/app/` : Bootstrap de l'application web HTTP, routage et orchestration.
 - `internal/view/` : Rendu des templates HTML.
 - `web/templates/` & `web/static/` : Views HTML/HTMX et fichiers statiques.
@@ -29,16 +27,16 @@ L'application respecte les principes du **Domain-Driven Design (DDD)** et de l'*
 
 ---
 
-## 🎯 Navigations & Modules Fonctionnels (Parité Web & TUI)
+## 🎯 Navigation & Modules Fonctionnels
 
-L'application est structurée autour de 4 piliers principaux accessibles aussi bien via l'interface Web que via le menu TUI (`[F1]` à `[F4]`) :
+L'application Web est structurée autour de 4 piliers principaux :
 
-| Raccourci TUI | Domaine | Fonctionnalités |
+| Pilier | Domaine | Fonctionnalités |
 |---|---|---|
-| **`[F1] Organisation`** | Agenda, Projets, Tâches, Personnes | Inscription d'événements, gestion de projets, suivi des tâches et annuaire des personnes. |
-| **`[F2] Connaissances`** | Fiches & Révisions | Base de connaissances (articles, cours, chapitres) et fiches de révision / flashcards. |
-| **`[F3] Pratique`** | Courses & Achats | Catalogue d'articles, liste de courses active (cochage en direct) et historique des sessions. |
-| **`[F4] Paramètres`** | Métadonnées & Sync | Configuration des types, catégories, tags génériques et état de la synchronisation. |
+| **Organisation** | Agenda, Projets, Tâches, Personnes | Inscription d'événements, gestion de projets, suivi des tâches et annuaire des personnes. |
+| **Connaissances** | Fiches & Révisions | Base de connaissances (articles, cours, chapitres) et fiches de révision / flashcards. |
+| **Pratique** | Courses & Achats | Catalogue d'articles, liste de courses active (cochage en direct) et historique des sessions. |
+| **Paramètres** | Métadonnées & Sync | Configuration des types, catégories, tags génériques et état de la synchronisation. |
 
 ---
 
@@ -67,12 +65,6 @@ go run ./cmd/web
 ```
 
 Puis ouvrir dans un navigateur : [http://localhost:8080](http://localhost:8080)
-
-### 4. Lancer l'Interface Terminal TUI
-
-```bash
-go run ./cmd/tui
-```
 
 ---
 

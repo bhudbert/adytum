@@ -22,7 +22,6 @@ build_target() {
   local platform="${os}-${arch}"
 
   local bin_web="bin/adytum-${platform}"
-  local bin_tui="bin/adytum-tui-${platform}"
 
   echo "------------------------------------------------------"
   echo "=> Compilation pour : ${platform}${arm_ver:+ (GOARM=${arm_ver})}"
@@ -37,11 +36,8 @@ build_target() {
     unset GOARM || true
   fi
 
-  echo "   [1/2] Serveur Web (cmd/web) -> ${bin_web}..."
+  echo "   Serveur Web (cmd/web) -> ${bin_web}..."
   go build -ldflags="-s -w" -o "$bin_web" ./cmd/web/
-
-  echo "   [2/2] TUI uConsole (cmd/tui) -> ${bin_tui}..."
-  go build -ldflags="-s -w" -o "$bin_tui" ./cmd/tui/
 }
 
 # Détecter la plateforme locale
@@ -65,7 +61,7 @@ detect_host_platform() {
 }
 
 echo "======================================================"
-echo "=> Build unifié d'Adytum (Web & TUI)"
+echo "=> Build d'Adytum (Web)"
 echo "======================================================"
 
 case "$TARGET" in
@@ -103,7 +99,7 @@ case "$TARGET" in
 esac
 
 # Nettoyer d'anciens liens symboliques s'ils existent
-rm -f bin/adytum bin/adytum-tui
+rm -f bin/adytum
 
 echo "======================================================"
 echo "=> Build terminé avec succès dans bin/ :"

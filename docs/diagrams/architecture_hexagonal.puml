@@ -13,7 +13,6 @@ skinparam defaultFontName "DejaVu Sans", "Helvetica", sans-serif
 ' =========================================================
 package "Adaptateurs Primaires / Entrées (Driving Adapters)" {
   [Navigateur Web / HTMX] as ClientWeb
-  [Terminal / TUI Bubble Tea] as ClientTUI
 
   package "Web Inbound (internal/**/adapters/in/web)" {
     component "Auth & Device Middleware" as AuthMiddleware
@@ -21,10 +20,8 @@ package "Adaptateurs Primaires / Entrées (Driving Adapters)" {
     component "View Renderer\n(Go html/template + Tailwind)" as ViewRenderer
   }
 
-  package "TUI Inbound (cmd/tui & internal/**/adapters/in/tui)" {
-    component "AppModel (Bubble Tea Router)" as TUIRouter
-    component "TUI Module Views\n([F1] Organisation, [F2] Savoirs,\n[F3] Pratique, [F4] Paramètres)" as TUIViews
-    component "Lip Gloss Styles" as TUIStyles
+  package "Sync API Inbound (internal/core/sync/adapters/in/api)" {
+    component "Sync REST API\n(/api/v1/sync/push & pull)" as SyncAPI
   }
 }
 
@@ -99,17 +96,7 @@ WebHandlers --> ShoppingService
 WebHandlers --> ClassifService
 WebHandlers --> SyncService
 
-ClientTUI --> TUIRouter : Saisie Clavier
-TUIRouter --> TUIViews : Événements Update/View
-TUIViews --> TUIStyles : Stylisation ANSI
-TUIViews --> ProjectService
-TUIViews --> AgendaService
-TUIViews --> NotesService
-TUIViews --> KnowledgeService
-TUIViews --> RevisionService
-TUIViews --> ShoppingService
-TUIViews --> ClassifService
-TUIViews --> SyncService
+SyncAPI --> SyncService : Push / Pull JSON
 
 ' Application vers Domaine
 AuthService --> DomainEntities

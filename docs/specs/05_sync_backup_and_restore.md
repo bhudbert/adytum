@@ -6,7 +6,7 @@ Fiche de référence du moteur de synchronisation décentralisé (`internal/core
 
 ## 1. Objectif Métier et Responsabilités
 
-Le moteur de **Synchronisation** permet la réplication bidirectionnelle fiable et déconnectée entre une instance centrale (Hub, typiquement serveur PostgreSQL) et des postes clients nomades ou stations locales (Spokes, sous SQLite ou PostgreSQL) tels que laptops, machines de bureau ou terminaux embarqués (Clockwork uConsole).
+Le moteur de **Synchronisation** permet la réplication bidirectionnelle fiable et déconnectée entre une instance centrale (Hub, typiquement serveur PostgreSQL) et des postes clients nomades ou stations locales (Spokes, sous SQLite ou PostgreSQL) tels que laptops ou machines de bureau.
 
 ### Responsabilités principales :
 - **Topologie Hub & Spoke Décentralisée** : Les Spokes synchronisent leurs données de manière périodique, au démarrage de l'application ou à la demande de l'utilisateur.
@@ -16,7 +16,7 @@ Le moteur de **Synchronisation** permet la réplication bidirectionnelle fiable 
 - **Résolution des Conflits Last-Write-Wins (LWW)** : En cas de modification concurrente d'une même entité, l'horodatage `updated_at` fait foi. La version la plus récente écrase la plus ancienne de manière déterministe.
 - **Propagation des Suppressions Logiques (Soft Deletes)** : Les suppressions sont modélisées par un champ `deleted_at TIMESTAMPTZ` pour être répliquées sans perte de cohérence relationnelle.
 - **Journalisation & Métriques d'Audit (`sync_logs`, `sync_state`)** : Traçabilité complète des exécutions (durée en millisecondes, volumes d'éléments émis/reçus, statut de succès ou détail des erreurs).
-- **Interface Utilisateur & Parité TUI** : Écran de supervision `/settings/sync` sous Web HTMX et sous le raccourci `[F4] Paramètres -> Synchronisation` en mode TUI Bubble Tea.
+- **Interface Utilisateur Web** : Écran de supervision `/settings/sync` sous Web HTMX.
 
 ---
 
@@ -108,14 +108,14 @@ type SyncRepository interface {
 
 ---
 
-## 4. Matrice des Routes HTTP, Endpoints HTMX et Commandes TUI
+## 4. Matrice des Routes HTTP et Endpoints HTMX
 
-| Méthode | Route / URL | Type / Fragment | Rôle et Comportement | Navigation TUI |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/settings/sync` | Page `home` (`sync-dashboard`) | Tableau de bord de statut et historique des logs | `[F4] -> Synchronisation` |
-| `POST` | `/settings/sync/run` | Fragment `sync-status` | Déclenche une synchronisation immédiate (Push puis Pull) | `s` dans vue sync |
-| `POST` | `/api/v1/sync/push` | JSON API (M2M) | Endpoint Hub réceptionnant le payload Push d'un client | N/A (Machine-to-Machine) |
-| `GET` | `/api/v1/sync/pull` | JSON API (M2M) | Endpoint Hub renvoyant le payload delta filtré par horodatage `since` | N/A (Machine-to-Machine) |
+| Méthode | Route / URL | Type / Fragment | Rôle et Comportement |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/settings/sync` | Page `home` (`sync-dashboard`) | Tableau de bord de statut et historique des logs |
+| `POST` | `/settings/sync/run` | Fragment `sync-status` | Déclenche une synchronisation immédiate (Push puis Pull) |
+| `POST` | `/api/v1/sync/push` | JSON API (M2M) | Endpoint Hub réceptionnant le payload Push d'un client |
+| `GET` | `/api/v1/sync/pull` | JSON API (M2M) | Endpoint Hub renvoyant le payload delta filtré par horodatage `since` |
 
 ---
 
@@ -152,7 +152,7 @@ Complémentaire au protocole de synchronisation applicative incrémentale (LWW),
 
 | Mécanisme | Périmètre | Fréquence / Déclencheur | Support Moteur | Rôle Principal |
 | :--- | :--- | :--- | :--- | :--- |
-| **Sync Hub & Spoke** | Deltas applicatifs incrémentaux (`updated_at`) | Périodique ou à la demande (`/settings/sync`, TUI) | PostgreSQL / SQLite | Réplication multi-postes nomades déconnectés |
+| **Sync Hub & Spoke** | Deltas applicatifs incrémentaux (`updated_at`) | Périodique ou à la demande (`/settings/sync`) | PostgreSQL / SQLite | Réplication multi-postes nomades déconnectés |
 | **Sauvegarde (`backup-db.sh`)** | Snapshot complet de la base de données | Manuel, avant maintenance, ou cron quotidien | PostgreSQL / SQLite | Sauvegarde froide/chaude, archivage compressé |
 | **Restauration (`restore-db.sh`)** | Réinjection intégrale d'un snapshot | En cas d'incident, migration serveur, ou reset dev | PostgreSQL / SQLite | Reprise sur sinistre (PRA), rafraîchissement d'environnement |
 

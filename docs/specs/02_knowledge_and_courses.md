@@ -276,17 +276,7 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 
 ---
 
-## 6. Modèle TUI (Interface Console Bubbletea)
-
-Conformément à la règle de parité Web & TUI :
-- Le module dispose d'un modèle dédié sous `internal/core/knowledge/adapters/in/tui/model.go`.
-- Implémente le contrat attendu par `AppModel` (`SetSize`, `Shortcuts`, `StatusMsg`, `IsTyping`, `Reload`).
-- Permet la navigation au clavier dans l'arborescence des manuels et la lecture des fiches directement dans le terminal.
-- Affiche les badges textuels de maturité `[DRAFT]`, `[REVIEW]`, `[COMPLETED]` ainsi que le type de document dans la liste et l'en-tête de lecture.
-
----
-
-## 7. Moteur de Synchronisation
+## 6. Moteur de Synchronisation
 
 - Les tables `knowledge_entries`, `knowledge_hierarchies` et `knowledge_entry_tags` sont entièrement prises en charge par `internal/core/sync`.
 - Mappées dans `SyncPayload` sous `KnowledgeEntries`, `KnowledgeHierarchies` et `KnowledgeEntryTags`.

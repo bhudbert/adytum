@@ -13,7 +13,7 @@ Le module **Classification** fournit une infrastructure générique et transvers
 - **Catégorisation hiérarchique (`metadata_categories`)** : Arborescence de classement avec support de catégories parentes et d'héritage d'attributs (ex. *Informatique > Systèmes d'exploitation > Linux*).
 - **Gabarits de métadonnées dynamiques (`category_field_definitions`)** : Définition par catégorie d'un schéma d'attributs personnalisés avec types stricts (`STRING`, `INT`, `FLOAT`, `BOOLEAN`, `SELECT`, `LONG_TEXT`) et contraintes de validation.
 - **Étiquetage libre & transverse (`metadata_tags` & `entity_tag_associations`)** : Mots-clés libres associables dynamiquement à n'importe quelle entité du système.
-- **Administration fluide via Web & TUI** : Gestion des typologies, de l'arbre de catégories et ordonnancement interactif des champs dynamiques par glisser-déposer / requêtes HTMX.
+- **Administration fluide via Web (HTMX)** : Gestion des typologies, de l'arbre de catégories et ordonnancement interactif des champs dynamiques par glisser-déposer / requêtes HTMX.
 
 ---
 
@@ -220,31 +220,31 @@ type MetadataTagRepository interface {
 
 ---
 
-## 4. Matrice des Routes HTTP, Endpoints HTMX et Commandes TUI
+## 4. Matrice des Routes HTTP et Endpoints HTMX
 
-| Méthode | Route / URL | Type / Fragment HTMX | Rôle et Comportement | Navigation TUI |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/metadata/categories` | Page `home` (`metadata-categories`) | Liste toutes les catégories avec arborescence | `[F4] -> Catégories` |
-| `GET` | `/metadata/categories/new` | Page `home` (`metadata-categories-new`) | Formulaire de création de catégorie | `n` dans liste catégories |
-| `GET` | `/metadata/categories/{id}/edit` | Page `home` (`metadata-categories-edit`) | Formulaire d'édition (nom, description, parent) | `e` ou `Enter` sur catégorie |
-| `POST` | `/metadata/categories` | Redirect `303` | Création de la catégorie | Action formulaire modal |
-| `POST` | `/metadata/categories/{id}/update` | Redirect `303` | Mise à jour de la catégorie | Action formulaire modal |
-| `DELETE` | `/metadata/categories/{id}` | Fragment `metadata-category-list` | Suppression (si sans dépendances) | `d` avec confirmation |
-| `GET` | `/classification/categories/chain` | Fragment `classification-chain-select` | Composant déroulant en cascade (niveaux parents/enfants) | N/A (Web UI) |
-| `GET` | `/metadata/categories/eligible-parents` | Fragment `category-parent-select` | Sélection dynamique HTMX des catégories parentes éligibles selon types d'entités | N/A (Web UI) |
-| `GET` | `/metadata/categories/{id}/fields` | Fragment `category-fields-admin` | Panneau HTMX de gestion des champs dynamiques | `f` sur catégorie |
-| `POST` | `/metadata/categories/{id}/fields` | Fragment `category-fields-admin` | Ajout d'une définition d'attribut au gabarit | `a` dans vue champs |
-| `DELETE` | `/metadata/categories/{id}/fields/{fieldID}` | Fragment `category-fields-admin` | Suppression d'un attribut dynamique | `d` sur champ |
-| `POST` | `/metadata/categories/{id}/fields/reorder` | Fragment `category-fields-admin` | Réordonnancement interactif des attributs | `K` / `J` (monter/descendre) |
-| `GET` | `/metadata/types` | Page `home` (`metadata-types`) | Liste des types de classification | `[F4] -> Types` |
-| `GET` | `/metadata/types/new` | Page `home` (`metadata-types-new`) | Formulaire de création de type avec choix parent | `n` dans liste types |
-| `GET` | `/metadata/types/{id}/edit` | Page `home` (`metadata-types-edit`) | Formulaire d'édition de type avec choix parent | `e` dans liste types |
-| `POST` | `/metadata/types` | Redirect `303` | Création d'un type | `n` dans liste types |
-| `POST` | `/metadata/types/{id}/update` | Redirect `303` | Mise à jour d'un type | Action formulaire modal |
-| `GET` | `/metadata/types/eligible-parents` | Fragment `type-parent-select` | Sélection dynamique HTMX des types parents éligibles selon types d'entités | N/A (Web UI) |
-| `GET` | `/classification/types/chain` | Fragment `classification-chain-select` | Composant déroulant en cascade pour types | N/A (Web UI) |
-| `GET` | `/metadata/tags` | Page `home` (`metadata-tags`) | Référentiel des tags transversaux | `[F4] -> Tags` |
-| `POST` | `/metadata/tags` | Redirect `303` | Création d'un tag | `n` dans liste tags |
+| Méthode | Route / URL | Type / Fragment HTMX | Rôle et Comportement |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/metadata/categories` | Page `home` (`metadata-categories`) | Liste toutes les catégories avec arborescence |
+| `GET` | `/metadata/categories/new` | Page `home` (`metadata-categories-new`) | Formulaire de création de catégorie |
+| `GET` | `/metadata/categories/{id}/edit` | Page `home` (`metadata-categories-edit`) | Formulaire d'édition (nom, description, parent) |
+| `POST` | `/metadata/categories` | Redirect `303` | Création de la catégorie |
+| `POST` | `/metadata/categories/{id}/update` | Redirect `303` | Mise à jour de la catégorie |
+| `DELETE` | `/metadata/categories/{id}` | Fragment `metadata-category-list` | Suppression (si sans dépendances) |
+| `GET` | `/classification/categories/chain` | Fragment `classification-chain-select` | Composant déroulant en cascade (niveaux parents/enfants) |
+| `GET` | `/metadata/categories/eligible-parents` | Fragment `category-parent-select` | Sélection dynamique HTMX des catégories parentes éligibles selon types d'entités |
+| `GET` | `/metadata/categories/{id}/fields` | Fragment `category-fields-admin` | Panneau HTMX de gestion des champs dynamiques |
+| `POST` | `/metadata/categories/{id}/fields` | Fragment `category-fields-admin` | Ajout d'une définition d'attribut au gabarit |
+| `DELETE` | `/metadata/categories/{id}/fields/{fieldID}` | Fragment `category-fields-admin` | Suppression d'un attribut dynamique |
+| `POST` | `/metadata/categories/{id}/fields/reorder` | Fragment `category-fields-admin` | Réordonnancement interactif des attributs |
+| `GET` | `/metadata/types` | Page `home` (`metadata-types`) | Liste des types de classification |
+| `GET` | `/metadata/types/new` | Page `home` (`metadata-types-new`) | Formulaire de création de type avec choix parent |
+| `GET` | `/metadata/types/{id}/edit` | Page `home` (`metadata-types-edit`) | Formulaire d'édition de type avec choix parent |
+| `POST` | `/metadata/types` | Redirect `303` | Création d'un type |
+| `POST` | `/metadata/types/{id}/update` | Redirect `303` | Mise à jour d'un type |
+| `GET` | `/metadata/types/eligible-parents` | Fragment `type-parent-select` | Sélection dynamique HTMX des types parents éligibles selon types d'entités |
+| `GET` | `/classification/types/chain` | Fragment `classification-chain-select` | Composant déroulant en cascade pour types |
+| `GET` | `/metadata/tags` | Page `home` (`metadata-tags`) | Référentiel des tags transversaux |
+| `POST` | `/metadata/tags` | Redirect `303` | Création d'un tag |
 
 ---
 

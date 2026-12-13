@@ -6,14 +6,14 @@ Fiche de référence du module Pratique et gestion des courses du quotidien (`in
 
 ## 1. Objectif Métier et Responsabilités
 
-Le module **Pratique / Courses** fournit une gestion ergonomique, prédictive et sans friction des listes d'achats alimentaires et matériels du quotidien, optimisée pour une utilisation sur mobile, desktop et terminaux TUI nomades.
+Le module **Pratique / Courses** fournit une gestion ergonomique, prédictive et sans friction des listes d'achats alimentaires et matériels du quotidien, optimisée pour une utilisation sur mobile et desktop via navigateur Web.
 
 ### Responsabilités principales :
 - **Catalogue Personnel d'Articles (`shopping_items`)** : Référentiel apprenant stockant les habitudes d'achat de l'utilisateur avec catégorisation par défaut (ex. *Rayon Frais*, *Fruits & Légumes*, *Entretien*, *Divers*).
 - **Saisie Prédictive Réactive (`<datalist>`)** : Autocomplétion native HTML5 au fil de la frappe sans composant JavaScript lourd. Si un article n'existe pas dans le catalogue, il est automatiquement enregistré lors de son premier ajout.
 - **Sessions de Courses Découplées (`shopping_runs` & `shopping_run_items`)** : Distinction entre la session active en cours (`status = 'PENDING'`) et l'historique des sessions archivées (`status = 'COMPLETED'`).
 - **Validation Intelligente avec Report Automatique** : À la clôture d'une session, les articles cochés sont validés avec horodatage d'achat, tandis que tous les articles non cochés (non trouvés ou reportés) sont **automatiquement transférés** dans la nouvelle session active.
-- **Parité Web HTMX & Bubble Tea TUI** : Coche rapide des articles d'un clic ou d'une touche (`[Space]`), gestion de la quantité et consultation de l'historique des sessions passées.
+- **Interface Web HTMX réactive** : Coche rapide des articles en un clic, gestion de la quantité et consultation de l'historique des sessions passées.
 
 ---
 
@@ -132,17 +132,17 @@ type ShoppingRepository interface {
 
 ---
 
-## 4. Matrice des Routes HTTP, Endpoints HTMX et Commandes TUI
+## 4. Matrice des Routes HTTP et Endpoints HTMX
 
-| Méthode | Route / URL | Type / Fragment | Rôle et Comportement | Navigation TUI |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/shopping` | Page `home` (`shopping-active`) | Session active de courses avec saisie prédictive | `[F3] -> Courses` |
-| `POST` | `/shopping/items` | Fragment `shopping-list` | Ajoute un produit (crée l'item au catalogue si nouveau) | `a` dans session active |
-| `POST` | `/shopping/items/{id}/toggle` | Fragment `shopping-list` | Coche / décoche l'article instantanément | `[Space]` sur l'article |
-| `DELETE` | `/shopping/items/{id}` | Fragment `shopping-list` | Supprime un article de la session en cours | `d` sur l'article |
-| `POST` | `/shopping/complete` | Redirect `303` | Valide la session et reporte les non cochés | `c` (Clôturer) |
-| `GET` | `/shopping/history` | Page `home` (`shopping-history`) | Historique chronologique des sessions passées | `h` (Historique) |
-| `GET` | `/shopping/history/{id}` | Page `home` (`shopping-run-detail`)| Consultation du détail d'une session clôturée | `Enter` sur historique |
+| Méthode | Route / URL | Type / Fragment | Rôle et Comportement |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/shopping` | Page `home` (`shopping-active`) | Session active de courses avec saisie prédictive |
+| `POST` | `/shopping/items` | Fragment `shopping-list` | Ajoute un produit (crée l'item au catalogue si nouveau) |
+| `POST` | `/shopping/items/{id}/toggle` | Fragment `shopping-list` | Coche / décoche l'article instantanément |
+| `DELETE` | `/shopping/items/{id}` | Fragment `shopping-list` | Supprime un article de la session en cours |
+| `POST` | `/shopping/complete` | Redirect `303` | Valide la session et reporte les non cochés |
+| `GET` | `/shopping/history` | Page `home` (`shopping-history`) | Historique chronologique des sessions passées |
+| `GET` | `/shopping/history/{id}` | Page `home` (`shopping-run-detail`)| Consultation du détail d'une session clôturée |
 
 ---
 

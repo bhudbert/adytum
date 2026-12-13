@@ -14,7 +14,7 @@ Le module **Révisions** fournit un système d'apprentissage espacé et de mémo
   - Format `TWO_STEPS` (2 étapes) : Question / Concept -> Réponse / Définition.
   - Format `THREE_STEPS` (3 étapes) : Indice / Question -> Démonstration / Exemple -> Règle générale / Conclusion.
 - **Moteur de Lecture Interactif Pas à Pas** : Navigation fluide via HTMX au clic ou au clavier (`[→]`, `[Espace]`, `[Enter]`), avec indicateur de progression en temps réel et animation de transition.
-- **Parité Totale Web & TUI** : Expérience d'étude identique dans le navigateur et sur console/terminal (`revision_model.go` sous Bubble Tea).
+- **Interface Web HTMX fluide** : Expérience d'étude interactive dans le navigateur avec révélation progressive par fragments HTMX.
 - **Suppression Logique (Soft Delete)** : Préservation de l'historique et des métriques de mémorisation via `deleted_at`.
 
 ---
@@ -120,23 +120,23 @@ type RevisionCardRepository interface {
 
 ---
 
-## 4. Matrice des Routes HTTP, Endpoints HTMX et Commandes TUI
+## 4. Matrice des Routes HTTP et Endpoints HTMX
 
-| Méthode | Route / URL | Type / Fragment | Rôle et Comportement | Navigation TUI |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/knowledge/revisions` | Page `home` (`revision-hub`) | Hub central listant les sujets et statistiques de cartes | `[F2] -> Révisions` |
-| `GET` | `/knowledge/revisions/subjects/new` | Page `home` (`revision-new-subject`) | Formulaire de création de sujet | `n` dans liste sujets |
-| `POST` | `/knowledge/revisions/subjects` | Redirect `303` | Création d'un sujet | Formulaire modal |
-| `GET` | `/knowledge/revisions/subjects/{id}/edit` | Page `home` (`revision-edit-subject`) | Formulaire d'édition du sujet | `e` sur sujet |
-| `POST` | `/knowledge/revisions/subjects/{id}/update` | Redirect `303` | Mise à jour du sujet | Formulaire modal |
-| `DELETE` | `/knowledge/revisions/subjects/{id}` | Redirect `303` ou fragment | Soft delete du sujet et de ses cartes | `d` sur sujet |
-| `GET` | `/knowledge/revisions/subjects/{id}/cards` | Page `home` (`card-manage`) | Gestionnaire des cartes d'un sujet | `c` ou `Enter` sur sujet |
-| `POST` | `/knowledge/revisions/subjects/{id}/cards` | Redirect `303` | Création d'une nouvelle carte | `a` dans gestionnaire |
-| `GET` | `/knowledge/revisions/cards/{id}/edit` | Page `home` (`card-manage`) | Formulaire de modification d'une carte | `e` sur carte |
-| `POST` | `/knowledge/revisions/cards/{id}/update` | Redirect `303` | Mise à jour de la carte | Validation |
-| `DELETE` | `/knowledge/revisions/cards/{id}` | Fragment `card-manage` | Suppression logique de la carte | `d` sur carte |
-| `GET` | `/knowledge/revisions/play` | Page `home` (`revision-player`) | Démarre la session d'étude sur le sujet choisi | `p` ou `Space` sur sujet |
-| `GET` | `/knowledge/revisions/step` | Fragment `card-step` | Transition HTMX révélant l'étape suivante ou la carte suivante | `[→]` ou `Space` |
+| Méthode | Route / URL | Type / Fragment | Rôle et Comportement |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/knowledge/revisions` | Page `home` (`revision-hub`) | Hub central listant les sujets et statistiques de cartes |
+| `GET` | `/knowledge/revisions/subjects/new` | Page `home` (`revision-new-subject`) | Formulaire de création de sujet |
+| `POST` | `/knowledge/revisions/subjects` | Redirect `303` | Création d'un sujet |
+| `GET` | `/knowledge/revisions/subjects/{id}/edit` | Page `home` (`revision-edit-subject`) | Formulaire d'édition du sujet |
+| `POST` | `/knowledge/revisions/subjects/{id}/update` | Redirect `303` | Mise à jour du sujet |
+| `DELETE` | `/knowledge/revisions/subjects/{id}` | Redirect `303` ou fragment | Soft delete du sujet et de ses cartes |
+| `GET` | `/knowledge/revisions/subjects/{id}/cards` | Page `home` (`card-manage`) | Gestionnaire des cartes d'un sujet |
+| `POST` | `/knowledge/revisions/subjects/{id}/cards` | Redirect `303` | Création d'une nouvelle carte |
+| `GET` | `/knowledge/revisions/cards/{id}/edit` | Page `home` (`card-manage`) | Formulaire de modification d'une carte |
+| `POST` | `/knowledge/revisions/cards/{id}/update` | Redirect `303` | Mise à jour de la carte |
+| `DELETE` | `/knowledge/revisions/cards/{id}` | Fragment `card-manage` | Suppression logique de la carte |
+| `GET` | `/knowledge/revisions/play` | Page `home` (`revision-player`) | Démarre la session d'étude sur le sujet choisi |
+| `GET` | `/knowledge/revisions/step` | Fragment `card-step` | Transition HTMX révélant l'étape suivante ou la carte suivante |
 
 ---
 

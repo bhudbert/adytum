@@ -8,7 +8,7 @@ Fiche de référence des couches de persistance, de compatibilité SQL et du mot
 
 Adytum est conçu pour fonctionner sans compromis de fonctionnalité dans deux modes d'exploitation distincts :
 1. **Mode Hub / Serveur Central** : Persistance PostgreSQL 16+ via `github.com/jackc/pgx/v5/stdlib`, optimisée pour les accès concurrents et l'intégrité relationnelle stricte.
-2. **Mode Spoke / Station Embarquée & Nomade** : Persistance SQLite 3 via le pilote pur Go `modernc.org/sqlite` (sans dépendance CGO), adaptée aux PC portables, machines de bureau hors ligne et terminaux ultra-mobiles (ex. Clockwork uConsole).
+2. **Mode Spoke / Station Locale & Nomade** : Persistance SQLite 3 via le pilote pur Go `modernc.org/sqlite` (sans dépendance CGO), adaptée aux PC portables et machines de bureau hors ligne.
 
 ### Responsabilités principales :
 - **Double Compatibilité Stricte** : Chaque table, index, clé étrangère et requête SQL doit être répliquée et testée à l'identique sous PostgreSQL et SQLite.
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 
 ## 4. Architecture d'Initialisation au Démarrage (`internal/app/app.go`)
 
-Au lancement de l'exécutable (`cmd/web` ou `cmd/tui`), le bootstrap identifie la variable d'environnement `DATABASE_DRIVER` :
+Au lancement de l'exécutable (`cmd/web`), le bootstrap identifie la variable d'environnement `DATABASE_DRIVER` :
 
 ### 4.1 Initialisation PostgreSQL (`DATABASE_DRIVER=postgres`)
 1. Connexion via le pool `pgx` (`postgres.Open(dsn)`).

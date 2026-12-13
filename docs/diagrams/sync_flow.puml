@@ -8,7 +8,7 @@ skinparam roundcorner 8
 skinparam shadowing false
 skinparam defaultFontName "DejaVu Sans", "Helvetica", sans-serif
 
-participant "Utilisateur / Cron\n(Web ou TUI)" as User
+participant "Utilisateur / Cron\n(Web)" as User
 participant "Client Spoke Local\n(SQLite / Postgres)" as Client
 database "BDD Locale Spoke" as LocalDB
 participant "Serveur Hub Central\n(PostgreSQL)" as Hub

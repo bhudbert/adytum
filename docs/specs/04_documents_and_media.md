@@ -278,7 +278,7 @@ type AudioRepository interface {
 
 3. **Support Obligatoire du Header HTTP `Range` pour l'Audio** :
    - Le streaming des pistes audio délègue à `http.ServeContent` qui analyse automatiquement les en-têtes `Range: bytes=start-end` et répond avec un code HTTP `206 Partial Content`.
-   - Permet aux lecteurs Web et TUI de naviguer librement dans la timeline sans télécharger l'intégralité du fichier.
+   - Permet au lecteur Web de naviguer librement dans la timeline sans télécharger l'intégralité du fichier.
 
 4. **Intégrité des Variantes et Suppression en Cascade** :
    - La suppression d'un document (`documents`) purge physiquement et logiquement ses variantes générées (`document_variants`) via `ON DELETE CASCADE`.
