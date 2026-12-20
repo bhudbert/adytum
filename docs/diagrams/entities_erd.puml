@@ -1,5 +1,4 @@
 @startuml entities_erd
-!theme toy
 
 title Adytum - Diagramme Entité-Relation Exhaustif (ERD)
 
@@ -261,7 +260,8 @@ package "4. Notes & Révisions" {
   entity "revision_cards" as revision_cards {
     + id: BIGSERIAL {PK}
     --
-    * subject_id: BIGINT {FK}
+    subject_id: BIGINT {FK}
+    book_id: TEXT {FK}
     * title: TEXT
     * format: VARCHAR(20)
     * step1_content: TEXT
@@ -276,10 +276,24 @@ package "4. Notes & Révisions" {
 ' 5. CONNAISSANCES STRUCTURÉES (MANUELS)
 ' ==========================================
 package "5. Connaissances Structurées (Manuels)" {
+  entity "knowledge_domains" as knowledge_domains {
+    + id: TEXT {PK, UUID}
+    --
+    * title: TEXT
+    slug: VARCHAR(255)
+    description: TEXT
+    * color: VARCHAR(32)
+    * display_order: INT
+    * created_at: TIMESTAMPTZ
+    * updated_at: TIMESTAMPTZ
+    deleted_at: TIMESTAMPTZ
+  }
+
   entity "knowledge_entries" as knowledge_entries {
     + id: TEXT {PK, UUID}
     --
     category_id: BIGINT {FK}
+    domain_id: TEXT {FK}
     type_id: BIGINT {FK}
     * status: VARCHAR(32)
     * title: TEXT
@@ -552,7 +566,8 @@ notes "1" *-- "0..*" note_links : "source_id"
 revision_subjects "1" *-- "0..*" revision_cards : "contient"
 
 ' Connaissances Structurées (Manuels & Chapitres)
-metadata_categories "0..1" -- "0..*" knowledge_entries : "catégorise"
+knowledge_domains "0..1" -- "0..*" knowledge_entries : "regroupe (domain_id)"
+metadata_categories "0..1" -- "0..*" knowledge_entries : "catégorise (legacy)"
 metadata_types "0..1" -- "0..*" knowledge_entries : "type_id"
 knowledge_entries "1" *-- "0..*" knowledge_hierarchies : "parent_entry_id"
 knowledge_entries "1" <-- "0..*" knowledge_hierarchies : "child_entry_id"

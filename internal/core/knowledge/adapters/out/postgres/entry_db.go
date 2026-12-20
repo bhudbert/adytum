@@ -26,15 +26,16 @@ func (r *KnowledgeEntryRepository) Create(ctx context.Context, entry *domain.Kno
 
 	const query = `
 	INSERT INTO knowledge_entries (
-		id, category_id, type_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at
+		id, category_id, domain_id, type_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at
 	) VALUES (
-		$1, NULLIF($2, 0), $3, $4, $5, NULLIF($6, ''), $7, $8, $9, $10, NOW(), NOW()
+		$1, NULLIF($2, 0), $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, NOW(), NOW()
 	)
 	RETURNING created_at, updated_at;
 	`
 	err := r.db.QueryRowContext(ctx, query,
 		entry.ID,
 		entry.CategoryID,
+		entry.DomainID,
 		entry.TypeID,
 		string(entry.Status),
 		entry.Title,
@@ -60,11 +61,12 @@ func (r *KnowledgeEntryRepository) Create(ctx context.Context, entry *domain.Kno
 
 func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id string) (*domain.KnowledgeEntry, error) {
 	const query = `
-	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	SELECT e.id, COALESCE(e.category_id, 0), e.domain_id, e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
 	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
-	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	       COALESCE(c.name, '') AS category_name, COALESCE(d.title, '') AS domain_name, COALESCE(d.color, '') AS domain_color, COALESCE(t.name, '') AS type_name
 	FROM knowledge_entries e
 	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN knowledge_domains d ON d.id = e.domain_id AND d.deleted_at IS NULL
 	LEFT JOIN metadata_types t ON t.id = e.type_id
 	WHERE e.id = $1 AND e.deleted_at IS NULL;
 	`
@@ -73,6 +75,7 @@ func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id string) (*dom
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
 		&entry.ID,
 		&entry.CategoryID,
+		&entry.DomainID,
 		&entry.TypeID,
 		&statusStr,
 		&entry.Title,
@@ -85,6 +88,8 @@ func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id string) (*dom
 		&entry.UpdatedAt,
 		&entry.DeletedAt,
 		&entry.CategoryName,
+		&entry.DomainName,
+		&entry.DomainColor,
 		&entry.TypeName,
 	)
 	if err != nil {
@@ -107,11 +112,12 @@ func (r *KnowledgeEntryRepository) GetByID(ctx context.Context, id string) (*dom
 
 func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (*domain.KnowledgeEntry, error) {
 	const query = `
-	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	SELECT e.id, COALESCE(e.category_id, 0), e.domain_id, e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
 	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
-	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	       COALESCE(c.name, '') AS category_name, COALESCE(d.title, '') AS domain_name, COALESCE(d.color, '') AS domain_color, COALESCE(t.name, '') AS type_name
 	FROM knowledge_entries e
 	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN knowledge_domains d ON d.id = e.domain_id AND d.deleted_at IS NULL
 	LEFT JOIN metadata_types t ON t.id = e.type_id
 	WHERE e.slug = $1 AND e.deleted_at IS NULL;
 	`
@@ -120,6 +126,7 @@ func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (
 	err := r.db.QueryRowContext(ctx, query, slug).Scan(
 		&entry.ID,
 		&entry.CategoryID,
+		&entry.DomainID,
 		&entry.TypeID,
 		&statusStr,
 		&entry.Title,
@@ -132,6 +139,8 @@ func (r *KnowledgeEntryRepository) GetBySlug(ctx context.Context, slug string) (
 		&entry.UpdatedAt,
 		&entry.DeletedAt,
 		&entry.CategoryName,
+		&entry.DomainName,
+		&entry.DomainColor,
 		&entry.TypeName,
 	)
 	if err != nil {
@@ -160,20 +169,22 @@ func (r *KnowledgeEntryRepository) Update(ctx context.Context, entry *domain.Kno
 	const query = `
 	UPDATE knowledge_entries
 	SET category_id = NULLIF($1, 0),
-	    type_id = $2,
-	    status = $3,
-	    title = $4,
-	    slug = NULLIF($5, ''),
-	    summary = $6,
-	    content_markdown = $7,
-	    entry_type = $8,
-	    is_published = $9,
+	    domain_id = $2,
+	    type_id = $3,
+	    status = $4,
+	    title = $5,
+	    slug = NULLIF($6, ''),
+	    summary = $7,
+	    content_markdown = $8,
+	    entry_type = $9,
+	    is_published = $10,
 	    updated_at = NOW()
-	WHERE id = $10 AND deleted_at IS NULL
+	WHERE id = $11 AND deleted_at IS NULL
 	RETURNING updated_at;
 	`
 	err := r.db.QueryRowContext(ctx, query,
 		entry.CategoryID,
+		entry.DomainID,
 		entry.TypeID,
 		string(entry.Status),
 		entry.Title,
@@ -223,11 +234,12 @@ func (r *KnowledgeEntryRepository) Delete(ctx context.Context, id string) error 
 
 func (r *KnowledgeEntryRepository) ListBooksByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {
 	const query = `
-	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	SELECT e.id, COALESCE(e.category_id, 0), e.domain_id, e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
 	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
-	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	       COALESCE(c.name, '') AS category_name, COALESCE(d.title, '') AS domain_name, COALESCE(d.color, '') AS domain_color, COALESCE(t.name, '') AS type_name
 	FROM knowledge_entries e
 	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN knowledge_domains d ON d.id = e.domain_id AND d.deleted_at IS NULL
 	LEFT JOIN metadata_types t ON t.id = e.type_id
 	WHERE e.category_id = $1 AND e.entry_type = 'BOOK' AND e.deleted_at IS NULL
 	ORDER BY e.title ASC;
@@ -243,11 +255,12 @@ func (r *KnowledgeEntryRepository) ListBooksByCategory(ctx context.Context, cate
 
 func (r *KnowledgeEntryRepository) ListAllBooks(ctx context.Context) ([]domain.KnowledgeEntry, error) {
 	const query = `
-	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	SELECT e.id, COALESCE(e.category_id, 0), e.domain_id, e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
 	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
-	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	       COALESCE(c.name, '') AS category_name, COALESCE(d.title, '') AS domain_name, COALESCE(d.color, '') AS domain_color, COALESCE(t.name, '') AS type_name
 	FROM knowledge_entries e
 	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN knowledge_domains d ON d.id = e.domain_id AND d.deleted_at IS NULL
 	LEFT JOIN metadata_types t ON t.id = e.type_id
 	WHERE e.entry_type = 'BOOK' AND e.deleted_at IS NULL
 	ORDER BY COALESCE(c.name, ''), e.title ASC;
@@ -263,11 +276,12 @@ func (r *KnowledgeEntryRepository) ListAllBooks(ctx context.Context) ([]domain.K
 
 func (r *KnowledgeEntryRepository) ListAll(ctx context.Context) ([]domain.KnowledgeEntry, error) {
 	const query = `
-	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	SELECT e.id, COALESCE(e.category_id, 0), e.domain_id, e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
 	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
-	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	       COALESCE(c.name, '') AS category_name, COALESCE(d.title, '') AS domain_name, COALESCE(d.color, '') AS domain_color, COALESCE(t.name, '') AS type_name
 	FROM knowledge_entries e
 	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN knowledge_domains d ON d.id = e.domain_id AND d.deleted_at IS NULL
 	LEFT JOIN metadata_types t ON t.id = e.type_id
 	WHERE e.deleted_at IS NULL
 	ORDER BY e.title ASC;
@@ -319,11 +333,12 @@ func (r *KnowledgeEntryRepository) ListFiltered(ctx context.Context, filter doma
 	}
 
 	query := `
-	SELECT e.id, COALESCE(e.category_id, 0), e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
+	SELECT e.id, COALESCE(e.category_id, 0), e.domain_id, e.type_id, COALESCE(e.status, 'DRAFT'), e.title, COALESCE(e.slug, ''), e.summary,
 	       e.content_markdown, e.entry_type, e.is_published, e.created_at, e.updated_at, e.deleted_at,
-	       COALESCE(c.name, '') AS category_name, COALESCE(t.name, '') AS type_name
+	       COALESCE(c.name, '') AS category_name, COALESCE(d.title, '') AS domain_name, COALESCE(d.color, '') AS domain_color, COALESCE(t.name, '') AS type_name
 	FROM knowledge_entries e
 	LEFT JOIN metadata_categories c ON c.id = e.category_id
+	LEFT JOIN knowledge_domains d ON d.id = e.domain_id AND d.deleted_at IS NULL
 	LEFT JOIN metadata_types t ON t.id = e.type_id
 	WHERE ` + strings.Join(conditions, " AND ") + `
 	ORDER BY e.title ASC;
@@ -405,6 +420,7 @@ func (r *KnowledgeEntryRepository) scanEntries(rows *sql.Rows) ([]domain.Knowled
 		if err := rows.Scan(
 			&entry.ID,
 			&entry.CategoryID,
+			&entry.DomainID,
 			&entry.TypeID,
 			&statusStr,
 			&entry.Title,
@@ -417,6 +433,8 @@ func (r *KnowledgeEntryRepository) scanEntries(rows *sql.Rows) ([]domain.Knowled
 			&entry.UpdatedAt,
 			&entry.DeletedAt,
 			&entry.CategoryName,
+			&entry.DomainName,
+			&entry.DomainColor,
 			&entry.TypeName,
 		); err != nil {
 			return nil, fmt.Errorf("scan knowledge entry postgres: %w", err)

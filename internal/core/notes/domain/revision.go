@@ -57,8 +57,10 @@ func (f CardFormat) IsValid() bool {
 
 type RevisionCard struct {
 	ID           int64      `json:"id"`
-	SubjectID    int64      `json:"subject_id"`
+	SubjectID    int64      `json:"subject_id,omitempty"`
 	SubjectTitle string     `json:"subject_title,omitempty"`
+	BookID       *string    `json:"book_id,omitempty"`
+	BookTitle    string     `json:"book_title,omitempty"`
 	Title        string     `json:"title"`
 	Format       CardFormat `json:"format"`
 	Step1Content string     `json:"step1_content"`
@@ -69,7 +71,8 @@ type RevisionCard struct {
 }
 
 func (c *RevisionCard) Validate() error {
-	if c.SubjectID <= 0 {
+	hasBook := c.BookID != nil && strings.TrimSpace(*c.BookID) != ""
+	if c.SubjectID <= 0 && !hasBook {
 		return ErrEmptyCardSubject
 	}
 
@@ -117,4 +120,7 @@ type RevisionCardRepository interface {
 	Delete(ctx context.Context, id int64) error
 	ListBySubject(ctx context.Context, subjectID int64) ([]RevisionCard, error)
 	ListForRevision(ctx context.Context, subjectID int64) ([]RevisionCard, error)
+	ListByBook(ctx context.Context, bookID string) ([]RevisionCard, error)
+	ListForRevisionByBook(ctx context.Context, bookID string) ([]RevisionCard, error)
+	CountByBook(ctx context.Context, bookID string) (int, error)
 }

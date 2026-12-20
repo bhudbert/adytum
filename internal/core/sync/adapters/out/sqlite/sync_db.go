@@ -467,9 +467,36 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 		}
 	}
 
+	// 11b. Knowledge Domains (UUID-based autonomous domains)
+	{
+		rows, err := r.db.QueryContext(ctx, `SELECT id, title, COALESCE(slug, ''), COALESCE(description, ''), COALESCE(color, '#4f46e5'), display_order, created_at, updated_at, deleted_at FROM knowledge_domains WHERE updated_at > ?`, sinceStr)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var item knowledgedomain.KnowledgeDomain
+				var cStr, uStr, dStr sql.NullString
+				if err := rows.Scan(&item.ID, &item.Title, &item.Slug, &item.Description, &item.Color, &item.DisplayOrder, &cStr, &uStr, &dStr); err == nil {
+					if cStr.Valid {
+						item.CreatedAt, _ = time.Parse(time.RFC3339, cStr.String)
+					}
+					if uStr.Valid {
+						item.UpdatedAt, _ = time.Parse(time.RFC3339, uStr.String)
+					}
+					if dStr.Valid && dStr.String != "" {
+						t, err := time.Parse(time.RFC3339, dStr.String)
+						if err == nil {
+							item.DeletedAt = &t
+						}
+					}
+					payload.KnowledgeDomains = append(payload.KnowledgeDomains, item)
+				}
+			}
+		}
+	}
+
 	// 12. Knowledge Entries (UUID-based structured knowledge)
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), type_id, COALESCE(status, 'DRAFT'), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at, deleted_at FROM knowledge_entries WHERE updated_at > ?`, sinceStr)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, COALESCE(category_id, 0), domain_id, type_id, COALESCE(status, 'DRAFT'), title, COALESCE(slug, ''), summary, content_markdown, entry_type, is_published, created_at, updated_at, deleted_at FROM knowledge_entries WHERE updated_at > ?`, sinceStr)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
@@ -477,7 +504,7 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 				var isPub int
 				var statusStr, entryTypeStr string
 				var cStr, uStr, dStr sql.NullString
-				if err := rows.Scan(&item.ID, &item.CategoryID, &item.TypeID, &statusStr, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &entryTypeStr, &isPub, &cStr, &uStr, &dStr); err == nil {
+				if err := rows.Scan(&item.ID, &item.CategoryID, &item.DomainID, &item.TypeID, &statusStr, &item.Title, &item.Slug, &item.Summary, &item.ContentMarkdown, &entryTypeStr, &isPub, &cStr, &uStr, &dStr); err == nil {
 					item.EntryType = knowledgedomain.EntryType(entryTypeStr)
 					item.Status = knowledgedomain.EntryStatus(statusStr)
 					item.IsPublished = isPub == 1
@@ -1060,6 +1087,33 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		}
 	}
 
+	// 11b. Knowledge Domains (UUID string) - MUST be applied before KnowledgeEntries for domain_id FK
+	for _, item := range payload.KnowledgeDomains {
+		apply, exists, err := shouldApplyString("knowledge_domains", item.ID, item.UpdatedAt)
+		if err != nil || !apply {
+			continue
+		}
+		color := item.Color
+		if color == "" {
+			color = "#4f46e5"
+		}
+		var delStr *string
+		if item.DeletedAt != nil {
+			s := item.DeletedAt.UTC().Format(time.RFC3339)
+			delStr = &s
+		}
+		if exists {
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_domains SET title=?, slug=?, description=?, color=?, display_order=?, updated_at=?, deleted_at=? WHERE id=?`,
+				item.Title, item.Slug, item.Description, color, item.DisplayOrder, item.UpdatedAt.Format(time.RFC3339), delStr, item.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_domains (id, title, slug, description, color, display_order, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.Title, item.Slug, item.Description, color, item.DisplayOrder, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339), delStr)
+		}
+		if err == nil {
+			appliedCount++
+		}
+	}
+
 	// 12. Knowledge Entries (UUID string)
 	for _, item := range payload.KnowledgeEntries {
 		apply, exists, err := shouldApplyString("knowledge_entries", item.ID, item.UpdatedAt)
@@ -1084,11 +1138,11 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 			delStr = &s
 		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=?, type_id=?, status=?, title=?, slug=?, summary=?, content_markdown=?, entry_type=?, is_published=?, updated_at=?, deleted_at=? WHERE id=?`,
-				catID, item.TypeID, status, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.UpdatedAt.Format(time.RFC3339), delStr, item.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_entries SET category_id=?, domain_id=?, type_id=?, status=?, title=?, slug=?, summary=?, content_markdown=?, entry_type=?, is_published=?, updated_at=?, deleted_at=? WHERE id=?`,
+				catID, item.DomainID, item.TypeID, status, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.UpdatedAt.Format(time.RFC3339), delStr, item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, type_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				item.ID, catID, item.TypeID, status, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339), delStr)
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_entries (id, category_id, domain_id, type_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, catID, item.DomainID, item.TypeID, status, item.Title, item.Slug, item.Summary, item.ContentMarkdown, string(item.EntryType), isPub, item.CreatedAt.Format(time.RFC3339), item.UpdatedAt.Format(time.RFC3339), delStr)
 		}
 		if err == nil {
 			appliedCount++

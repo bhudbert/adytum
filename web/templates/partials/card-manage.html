@@ -1,9 +1,24 @@
 {{define "card-manage"}}
 <div class="space-y-8" id="card-manage-container">
-    <!-- En-tête avec informations sur le sujet -->
+    {{$bookID := .BookID}}
+    {{if $bookID}}
+    <nav aria-label="Fil d'Ariane" class="flex items-center gap-1.5 text-xs text-slate-500 flex-wrap">
+        <a href="/knowledge/books" class="hover:text-indigo-600 transition font-medium">Connaissances</a>
+        {{if .DomainName}}
+        <span class="text-slate-300">›</span>
+        <span>{{.DomainName}}</span>
+        {{end}}
+        <span class="text-slate-300">›</span>
+        <a href="/knowledge/books/{{$bookID}}/read" class="hover:text-indigo-600 transition font-medium">{{.BookTitle}}</a>
+        <span class="text-slate-300">›</span>
+        <span class="font-semibold text-emerald-700">Fiches de révision</span>
+    </nav>
+    {{end}}
+
+    <!-- En-tête avec informations sur le manuel / sujet -->
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200 pb-5">
         <div class="flex items-center gap-3">
-            <a href="/knowledge/revisions" class="rounded-xl border border-slate-200 bg-white p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition shadow-2xs">
+            <a href="{{if $bookID}}/knowledge/books/{{$bookID}}/read{{else}}/knowledge/revisions{{end}}" class="rounded-xl border border-slate-200 bg-white p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition shadow-2xs" title="{{if $bookID}}Retour au manuel{{else}}Retour aux sujets{{end}}">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                 </svg>
@@ -11,15 +26,21 @@
             <div>
                 <div class="flex items-center gap-2">
                     <span class="h-3 w-3 rounded-full shrink-0" style="--subject-color: {{if .Subject.Color}}{{.Subject.Color}}{{else}}#4f46e5{{end}}; background-color: var(--subject-color);"></span>
-                    <h2 class="text-lg font-bold text-slate-900">{{.Subject.Title}}</h2>
+                    <h1 class="text-lg font-bold text-slate-900">{{.Subject.Title}}</h1>
                 </div>
-                <p class="text-xs text-slate-500 mt-0.5">Gestion des fiches de mémorisation associées à ce sujet.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Gestion des fiches de mémorisation associées à ce {{if $bookID}}manuel{{else}}sujet{{end}}.</p>
             </div>
         </div>
 
         <div class="flex items-center gap-2">
+            {{if $bookID}}
+            <a href="/knowledge/books/{{$bookID}}/read"
+               class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition">
+                📖 Mode Lecteur
+            </a>
+            {{end}}
             {{if .Cards}}
-            <a href="/knowledge/revisions/play?subject_id={{.Subject.ID}}"
+            <a href="{{if $bookID}}/knowledge/books/{{$bookID}}/revisions/play{{else}}/knowledge/revisions/play?subject_id={{.Subject.ID}}{{end}}"
                class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
@@ -43,7 +64,7 @@
         </div>
         {{end}}
 
-        <form class="space-y-5" action="{{if .Card.ID}}/knowledge/revisions/cards/{{.Card.ID}}/update{{else}}/knowledge/revisions/subjects/{{.Subject.ID}}/cards{{end}}" method="post">
+        <form class="space-y-5" action="{{if $bookID}}{{if .Card.ID}}/knowledge/books/{{$bookID}}/revisions/cards/{{.Card.ID}}/update{{else}}/knowledge/books/{{$bookID}}/revisions/cards{{end}}{{else}}{{if .Card.ID}}/knowledge/revisions/cards/{{.Card.ID}}/update{{else}}/knowledge/revisions/subjects/{{.Subject.ID}}/cards{{end}}{{end}}" method="post">
             <!-- Question / Titre -->
             <div class="space-y-2">
                 <label for="title" class="text-sm font-semibold text-slate-700">Question / Titre de la carte <span class="text-rose-500">*</span></label>
@@ -110,7 +131,7 @@
 
             <div class="flex items-center justify-end gap-3 pt-2">
                 {{if .Card.ID}}
-                <a href="/knowledge/revisions/subjects/{{.Subject.ID}}/cards" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <a href="{{if $bookID}}/knowledge/books/{{$bookID}}/revisions{{else}}/knowledge/revisions/subjects/{{.Subject.ID}}/cards{{end}}" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
                     Annuler la modification
                 </a>
                 {{end}}
@@ -161,11 +182,11 @@
                         </td>
                         <td class="px-5 py-3.5 whitespace-nowrap text-right text-xs">
                             <div class="flex items-center justify-end gap-2">
-                                <a href="/knowledge/revisions/cards/{{.ID}}/edit" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900">
+                                <a href="{{if $bookID}}/knowledge/books/{{$bookID}}/revisions/cards/{{.ID}}/edit{{else}}/knowledge/revisions/cards/{{.ID}}/edit{{end}}" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900">
                                     Modifier
                                 </a>
                                 <button type="button"
-                                        hx-delete="/knowledge/revisions/cards/{{.ID}}"
+                                        hx-delete="{{if $bookID}}/knowledge/books/{{$bookID}}/revisions/cards/{{.ID}}{{else}}/knowledge/revisions/cards/{{.ID}}{{end}}"
                                         hx-target="#card-manage-container"
                                         hx-swap="outerHTML"
                                         hx-confirm="Supprimer cette fiche de révision ?"

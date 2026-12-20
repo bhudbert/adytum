@@ -24,11 +24,12 @@ func (r *RevisionCardRepository) Create(ctx context.Context, card domain.Revisio
 	}
 
 	query := `
-		INSERT INTO revision_cards (subject_id, title, format, step1_content, step2_content, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		INSERT INTO revision_cards (subject_id, book_id, title, format, step1_content, step2_content, created_at, updated_at)
+		VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 	`
 	res, err := r.db.ExecContext(ctx, query,
 		card.SubjectID,
+		card.BookID,
 		card.Title,
 		string(card.Format),
 		card.Step1Content,
@@ -51,7 +52,7 @@ func (r *RevisionCardRepository) Create(ctx context.Context, card domain.Revisio
 
 func (r *RevisionCardRepository) FindByID(ctx context.Context, id int64) (domain.RevisionCard, error) {
 	query := `
-		SELECT r.id, r.subject_id, COALESCE(s.title, ''), r.title, r.format, r.step1_content, r.step2_content,
+		SELECT r.id, COALESCE(r.subject_id, 0), COALESCE(s.title, ''), r.book_id, '', r.title, r.format, r.step1_content, r.step2_content,
 		       r.created_at, r.updated_at, r.deleted_at
 		FROM revision_cards r
 		LEFT JOIN revision_subjects s ON r.subject_id = s.id
@@ -64,6 +65,8 @@ func (r *RevisionCardRepository) FindByID(ctx context.Context, id int64) (domain
 		&card.ID,
 		&card.SubjectID,
 		&card.SubjectTitle,
+		&card.BookID,
+		&card.BookTitle,
 		&card.Title,
 		&formatStr,
 		&card.Step1Content,
@@ -91,11 +94,12 @@ func (r *RevisionCardRepository) Update(ctx context.Context, card domain.Revisio
 
 	query := `
 		UPDATE revision_cards
-		SET subject_id = ?, title = ?, format = ?, step1_content = ?, step2_content = ?, updated_at = CURRENT_TIMESTAMP
+		SET subject_id = NULLIF(?, 0), book_id = ?, title = ?, format = ?, step1_content = ?, step2_content = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ? AND deleted_at IS NULL
 	`
 	res, err := r.db.ExecContext(ctx, query,
 		card.SubjectID,
+		card.BookID,
 		card.Title,
 		string(card.Format),
 		card.Step1Content,
@@ -219,4 +223,67 @@ func (r *RevisionCardRepository) ListForRevision(ctx context.Context, subjectID 
 	}
 
 	return cards, nil
+}
+
+func (r *RevisionCardRepository) ListByBook(ctx context.Context, bookID string) ([]domain.RevisionCard, error) {
+	query := `
+		SELECT r.id, COALESCE(r.subject_id, 0), COALESCE(s.title, ''), r.book_id, '', r.title, r.format, r.step1_content, r.step2_content,
+		       r.created_at, r.updated_at, r.deleted_at
+		FROM revision_cards r
+		LEFT JOIN revision_subjects s ON r.subject_id = s.id
+		WHERE r.deleted_at IS NULL AND r.book_id = ?
+		ORDER BY r.created_at DESC
+	`
+	return r.scanBookCards(ctx, query, bookID)
+}
+
+func (r *RevisionCardRepository) ListForRevisionByBook(ctx context.Context, bookID string) ([]domain.RevisionCard, error) {
+	query := `
+		SELECT r.id, COALESCE(r.subject_id, 0), COALESCE(s.title, ''), r.book_id, '', r.title, r.format, r.step1_content, r.step2_content,
+		       r.created_at, r.updated_at, r.deleted_at
+		FROM revision_cards r
+		LEFT JOIN revision_subjects s ON r.subject_id = s.id
+		WHERE r.deleted_at IS NULL AND r.book_id = ?
+		ORDER BY r.id ASC
+	`
+	return r.scanBookCards(ctx, query, bookID)
+}
+
+func (r *RevisionCardRepository) scanBookCards(ctx context.Context, query, bookID string) ([]domain.RevisionCard, error) {
+	rows, err := r.db.QueryContext(ctx, query, bookID)
+	if err != nil {
+		return nil, fmt.Errorf("revision card sqlite repo list by book: %w", err)
+	}
+	defer rows.Close()
+
+	var cards []domain.RevisionCard
+	for rows.Next() {
+		var card domain.RevisionCard
+		var formatStr string
+		if err := rows.Scan(
+			&card.ID,
+			&card.SubjectID,
+			&card.SubjectTitle,
+			&card.BookID,
+			&card.BookTitle,
+			&card.Title,
+			&formatStr,
+			&card.Step1Content,
+			&card.Step2Content,
+			&card.CreatedAt,
+			&card.UpdatedAt,
+			&card.DeletedAt,
+		); err != nil {
+			return nil, fmt.Errorf("revision card sqlite repo list by book scan: %w", err)
+		}
+		card.Format = domain.CardFormat(formatStr)
+		cards = append(cards, card)
+	}
+	return cards, rows.Err()
+}
+
+func (r *RevisionCardRepository) CountByBook(ctx context.Context, bookID string) (int, error) {
+	var count int
+	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM revision_cards WHERE deleted_at IS NULL AND book_id = ?`, bookID).Scan(&count)
+	return count, err
 }

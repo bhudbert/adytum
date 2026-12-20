@@ -740,13 +740,26 @@ func TestSyncRepository_SQLite_StructuredKnowledge(t *testing.T) {
 	}
 
 	typeID := int64(1)
+	domainID := "dom-uuid-1"
 
-	// 1. Initial insert of KnowledgeEntries (Book + Chapter), KnowledgeHierarchy, and KnowledgeEntryTag
+	// 1. Initial insert of KnowledgeDomains, KnowledgeEntries (Book + Chapter), KnowledgeHierarchy, and KnowledgeEntryTag
 	initialPayload := &domain.SyncPayload{
 		Timestamp: t1,
+		KnowledgeDomains: []knowledgedomain.KnowledgeDomain{
+			{
+				ID:          domainID,
+				Title:       "Développement",
+				Slug:        "developpement",
+				Description: "Manuels techniques",
+				Color:       "#0284c7",
+				CreatedAt:   t1,
+				UpdatedAt:   t1,
+			},
+		},
 		KnowledgeEntries: []knowledgedomain.KnowledgeEntry{
 			{
 				ID:              "book-uuid-1",
+				DomainID:        &domainID,
 				TypeID:          &typeID,
 				Status:          knowledgedomain.StatusReview,
 				Title:           "Guide Go",
@@ -791,8 +804,8 @@ func TestSyncRepository_SQLite_StructuredKnowledge(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initial knowledge apply failed: %v", err)
 	}
-	if applied != 4 {
-		t.Errorf("expected 4 applied items (2 entries + 1 hierarchy + 1 tag), got %d", applied)
+	if applied != 5 {
+		t.Errorf("expected 5 applied items (1 domain + 2 entries + 1 hierarchy + 1 tag), got %d", applied)
 	}
 
 	// 2. Newer update (t3 > t1)
@@ -862,6 +875,9 @@ func TestSyncRepository_SQLite_StructuredKnowledge(t *testing.T) {
 	exportedAll, err := repo.ExportChangesSince(ctx, t0)
 	if err != nil {
 		t.Fatalf("export all failed: %v", err)
+	}
+	if len(exportedAll.KnowledgeDomains) != 1 || exportedAll.KnowledgeDomains[0].Title != "Développement" {
+		t.Fatalf("expected 1 exported knowledge domain, got %+v", exportedAll.KnowledgeDomains)
 	}
 	if len(exportedAll.KnowledgeEntryTags) != 1 {
 		t.Fatalf("expected 1 exported knowledge tag, got %d", len(exportedAll.KnowledgeEntryTags))

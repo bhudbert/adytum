@@ -147,7 +147,8 @@ func EnsureNotesSchema(ctx context.Context, db *sql.DB) error {
 
 	CREATE TABLE IF NOT EXISTS revision_cards (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		subject_id INTEGER NOT NULL REFERENCES revision_subjects(id) ON DELETE CASCADE,
+		subject_id INTEGER REFERENCES revision_subjects(id) ON DELETE CASCADE,
+		book_id TEXT,
 		title TEXT NOT NULL,
 		format TEXT NOT NULL DEFAULT 'TWO_STEPS',
 		step1_content TEXT NOT NULL DEFAULT '',
@@ -169,6 +170,8 @@ func EnsureNotesSchema(ctx context.Context, db *sql.DB) error {
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_notes_type_id ON notes(type_id);")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE revision_cards ADD COLUMN subject_id INTEGER REFERENCES revision_subjects(id) ON DELETE CASCADE;")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_revision_cards_subject_id ON revision_cards(subject_id);")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE revision_cards ADD COLUMN book_id TEXT;")
+	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_revision_cards_book_id ON revision_cards(book_id);")
 	return nil
 }
 

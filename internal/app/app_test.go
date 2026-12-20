@@ -755,6 +755,25 @@ func (m *mockRevisionCardRepo) ListForRevision(ctx context.Context, subjectID in
 	return m.ListBySubject(ctx, subjectID)
 }
 
+func (m *mockRevisionCardRepo) ListByBook(ctx context.Context, bookID string) ([]notesdomain.RevisionCard, error) {
+	var res []notesdomain.RevisionCard
+	for _, c := range m.cards {
+		if c.DeletedAt == nil && c.BookID != nil && *c.BookID == bookID {
+			res = append(res, c)
+		}
+	}
+	return res, nil
+}
+
+func (m *mockRevisionCardRepo) ListForRevisionByBook(ctx context.Context, bookID string) ([]notesdomain.RevisionCard, error) {
+	return m.ListByBook(ctx, bookID)
+}
+
+func (m *mockRevisionCardRepo) CountByBook(ctx context.Context, bookID string) (int, error) {
+	list, _ := m.ListByBook(ctx, bookID)
+	return len(list), nil
+}
+
 type mockShoppingRepo struct {
 	items []practicaldomain.ShoppingItem
 	runs  []practicaldomain.ShoppingRun

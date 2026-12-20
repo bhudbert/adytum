@@ -22,6 +22,7 @@ func GenerateSlug(title string) string {
 type KnowledgeService struct {
 	entryRepo     domain.KnowledgeEntryRepository
 	hierarchyRepo domain.KnowledgeHierarchyRepository
+	domainRepo    domain.KnowledgeDomainRepository
 }
 
 func NewKnowledgeService(
@@ -32,6 +33,92 @@ func NewKnowledgeService(
 		entryRepo:     entryRepo,
 		hierarchyRepo: hierarchyRepo,
 	}
+}
+
+func (s *KnowledgeService) WithDomainRepository(repo domain.KnowledgeDomainRepository) *KnowledgeService {
+	s.domainRepo = repo
+	return s
+}
+
+func (s *KnowledgeService) ListDomains(ctx context.Context) ([]domain.KnowledgeDomain, error) {
+	if s.domainRepo == nil {
+		return nil, nil
+	}
+	return s.domainRepo.List(ctx)
+}
+
+func (s *KnowledgeService) GetDomain(ctx context.Context, id string) (*domain.KnowledgeDomain, error) {
+	if s.domainRepo == nil {
+		return nil, domain.ErrDomainNotFound
+	}
+	return s.domainRepo.GetByID(ctx, strings.TrimSpace(id))
+}
+
+func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description, color string) (*domain.KnowledgeDomain, error) {
+	if s.domainRepo == nil {
+		return nil, fmt.Errorf("knowledge domain repository not configured")
+	}
+	d := &domain.KnowledgeDomain{
+		ID:          uuid.NewString(),
+		Title:       strings.TrimSpace(title),
+		Slug:        GenerateSlug(title),
+		Description: strings.TrimSpace(description),
+		Color:       strings.TrimSpace(color),
+	}
+	if err := s.domainRepo.Create(ctx, d); err != nil {
+		return nil, fmt.Errorf("knowledge service create domain: %w", err)
+	}
+	return d, nil
+}
+
+func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, description, color string) (*domain.KnowledgeDomain, error) {
+	if s.domainRepo == nil {
+		return nil, domain.ErrDomainNotFound
+	}
+	existing, err := s.domainRepo.GetByID(ctx, strings.TrimSpace(id))
+	if err != nil {
+		return nil, fmt.Errorf("knowledge service update domain lookup: %w", err)
+	}
+	existing.Title = strings.TrimSpace(title)
+	existing.Slug = GenerateSlug(existing.Title)
+	existing.Description = strings.TrimSpace(description)
+	existing.Color = strings.TrimSpace(color)
+	if err := s.domainRepo.Update(ctx, existing); err != nil {
+		return nil, fmt.Errorf("knowledge service update domain: %w", err)
+	}
+	return existing, nil
+}
+
+func (s *KnowledgeService) DeleteDomain(ctx context.Context, id string) error {
+	if s.domainRepo == nil {
+		return domain.ErrDomainNotFound
+	}
+	if err := s.domainRepo.Delete(ctx, strings.TrimSpace(id)); err != nil {
+		return fmt.Errorf("knowledge service delete domain: %w", err)
+	}
+	return nil
+}
+
+func (s *KnowledgeService) CreateBookInDomain(ctx context.Context, title, summary string, domainID *string) (*domain.KnowledgeEntry, error) {
+	var cleanDomainID *string
+	if domainID != nil && strings.TrimSpace(*domainID) != "" {
+		v := strings.TrimSpace(*domainID)
+		cleanDomainID = &v
+	}
+	entry := &domain.KnowledgeEntry{
+		ID:          uuid.NewString(),
+		DomainID:    cleanDomainID,
+		Status:      domain.StatusDraft,
+		Title:       strings.TrimSpace(title),
+		Slug:        GenerateSlug(title),
+		Summary:     strings.TrimSpace(summary),
+		EntryType:   domain.EntryTypeBook,
+		IsPublished: true,
+	}
+	if err := s.entryRepo.Create(ctx, entry); err != nil {
+		return nil, fmt.Errorf("knowledge service create book in domain: %w", err)
+	}
+	return entry, nil
 }
 
 func (s *KnowledgeService) CreateBook(ctx context.Context, title, summary string, categoryID int64) (*domain.KnowledgeEntry, error) {

@@ -50,6 +50,7 @@ func (s EntryStatus) IsValid() bool {
 type KnowledgeEntry struct {
 	ID              string       `json:"id"`
 	CategoryID      int64        `json:"category_id"`
+	DomainID        *string      `json:"domain_id,omitempty"`
 	TypeID          *int64       `json:"type_id,omitempty"`
 	Status          EntryStatus  `json:"status"`
 	Title           string       `json:"title"`
@@ -63,6 +64,8 @@ type KnowledgeEntry struct {
 	DeletedAt       *time.Time   `json:"deleted_at,omitempty"`
 
 	CategoryName string   `json:"category_name,omitempty"`
+	DomainName   string   `json:"domain_name,omitempty"`
+	DomainColor  string   `json:"domain_color,omitempty"`
 	TypeName     string   `json:"type_name,omitempty"`
 	TagIDs       []int64  `json:"tag_ids,omitempty"`
 	TagNames     []string `json:"tag_names,omitempty"`

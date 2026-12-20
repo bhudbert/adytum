@@ -48,6 +48,7 @@ type SyncPayload struct {
 	Notes                 []notesdomain.KnowledgeEntry            `json:"notes,omitempty"`
 	NotePropertyValues    []notesdomain.EntryPropertyValue        `json:"note_property_values,omitempty"`
 	NoteLinks             []notesdomain.KnowledgeLink             `json:"note_links,omitempty"`
+	KnowledgeDomains      []knowledgedomain.KnowledgeDomain       `json:"knowledge_domains,omitempty"`
 	KnowledgeEntries      []knowledgedomain.KnowledgeEntry        `json:"knowledge_entries,omitempty"`
 	KnowledgeHierarchies  []knowledgedomain.KnowledgeHierarchy    `json:"knowledge_hierarchies,omitempty"`
 	KnowledgeEntryTags    []KnowledgeEntryTagSync                 `json:"knowledge_entry_tags,omitempty"`
@@ -80,6 +81,7 @@ func (p *SyncPayload) TotalItemsCount() int {
 		len(p.Notes) +
 		len(p.NotePropertyValues) +
 		len(p.NoteLinks) +
+		len(p.KnowledgeDomains) +
 		len(p.KnowledgeEntries) +
 		len(p.KnowledgeHierarchies) +
 		len(p.KnowledgeEntryTags) +

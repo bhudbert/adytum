@@ -41,7 +41,7 @@ func TestPostgresKnowledge_Repositories(t *testing.T) {
 		}
 
 		mock.ExpectQuery("INSERT INTO knowledge_entries").
-			WithArgs(book.ID, book.CategoryID, (*int64)(nil), "DRAFT", book.Title, book.Slug, book.Summary, book.ContentMarkdown, "BOOK", true).
+			WithArgs(book.ID, book.CategoryID, (*string)(nil), (*int64)(nil), "DRAFT", book.Title, book.Slug, book.Summary, book.ContentMarkdown, "BOOK", true).
 			WillReturnRows(sqlmock.NewRows([]string{"created_at", "updated_at"}).AddRow(now, now))
 
 		if err := repo.Create(ctx, book); err != nil {
@@ -49,13 +49,13 @@ func TestPostgresKnowledge_Repositories(t *testing.T) {
 		}
 
 		cols := []string{
-			"id", "category_id", "type_id", "status", "title", "slug", "summary", "content_markdown",
-			"entry_type", "is_published", "created_at", "updated_at", "deleted_at", "category_name", "type_name",
+			"id", "category_id", "domain_id", "type_id", "status", "title", "slug", "summary", "content_markdown",
+			"entry_type", "is_published", "created_at", "updated_at", "deleted_at", "category_name", "domain_name", "domain_color", "type_name",
 		}
 		mock.ExpectQuery("SELECT e.id, COALESCE.*FROM knowledge_entries e.*WHERE e.id = \\$1").
 			WithArgs("book-1").
 			WillReturnRows(sqlmock.NewRows(cols).AddRow(
-				"book-1", int64(10), nil, "DRAFT", "Guitare", "guitare", "Livre guitare", "", "BOOK", true, now, now, nil, "Musique", "",
+				"book-1", int64(10), nil, nil, "DRAFT", "Guitare", "guitare", "Livre guitare", "", "BOOK", true, now, now, nil, "Musique", "", "", "",
 			))
 
 		mock.ExpectQuery("SELECT t.id, t.name.*FROM knowledge_entry_tags").

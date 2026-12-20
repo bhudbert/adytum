@@ -84,7 +84,13 @@ func TestKnowledgeWebHandler(t *testing.T) {
 
 	entryRepo := sqlite.NewKnowledgeEntryRepository(db)
 	hierRepo := sqlite.NewKnowledgeHierarchyRepository(db)
-	svc := application.NewKnowledgeService(entryRepo, hierRepo)
+	domRepo := sqlite.NewKnowledgeDomainRepository(db)
+	svc := application.NewKnowledgeService(entryRepo, hierRepo).WithDomainRepository(domRepo)
+
+	dom, err := svc.CreateDomain(ctx, "Musique & Théorie", "Manuels musicaux", "#059669")
+	if err != nil {
+		t.Fatalf("create domain: %v", err)
+	}
 
 	renderer := setupTestRenderer(t)
 	handler := web.NewHandler(svc, catSvc, typeSvc, tagSvc, renderer)
@@ -292,6 +298,53 @@ func TestKnowledgeWebHandler(t *testing.T) {
 		}
 		if !strings.Contains(body, `id="reader-toc-filter"`) || !strings.Contains(body, `id="reader-focus-toggle"`) {
 			t.Errorf("expected reader filter input and focus toggle button")
+		}
+		if !strings.Contains(body, `href="/knowledge/books"`) {
+			t.Errorf("expected breadcrumb link back to /knowledge/books")
+		}
+	})
+
+	// 4b. Test HubPage & Domain CRUD endpoints (GET /knowledge/books, POST /knowledge/domains, DELETE)
+	t.Run("HubPageAndDomainCRUD", func(t *testing.T) {
+		if _, err := svc.CreateBookInDomain(ctx, "Harmonie Moderne", "Guide accords", &dom.ID); err != nil {
+			t.Fatalf("create book in domain: %v", err)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/knowledge/books", nil)
+		req.Header.Set("HX-Request", "true")
+
+		w := httptest.NewRecorder()
+		handler.HubPage(w, req)
+
+		if w.Result().StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK on HubPage, got %d", w.Result().StatusCode)
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, "Domaines de Connaissances") || !strings.Contains(body, "Musique &amp; Théorie") || !strings.Contains(body, "Harmonie Moderne") {
+			t.Errorf("expected hub heading, domain card and book title in HubPage, got:\n%s", body)
+		}
+
+		// Create new domain via POST /knowledge/domains
+		domForm := url.Values{
+			"title":       {"Architecture"},
+			"description": {"Patterns & DDD"},
+			"color":       {"#0284c7"},
+		}
+		reqCreate := httptest.NewRequest(http.MethodPost, "/knowledge/domains", strings.NewReader(domForm.Encode()))
+		reqCreate.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		wCreate := httptest.NewRecorder()
+		handler.CreateDomain(wCreate, reqCreate)
+		if wCreate.Result().StatusCode != http.StatusSeeOther {
+			t.Fatalf("expected 303 on CreateDomain, got %d", wCreate.Result().StatusCode)
+		}
+
+		// Edit form for autonomous domain
+		reqEdit := httptest.NewRequest(http.MethodGet, "/knowledge/domains/"+dom.ID+"/edit", nil)
+		reqEdit.SetPathValue("id", dom.ID)
+		wEdit := httptest.NewRecorder()
+		handler.EditDomainForm(wEdit, reqEdit)
+		if wEdit.Result().StatusCode != http.StatusOK || !strings.Contains(wEdit.Body.String(), "Modifier le Domaine") {
+			t.Fatalf("expected domain edit form, got %d", wEdit.Result().StatusCode)
 		}
 	})
 

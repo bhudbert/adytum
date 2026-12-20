@@ -301,6 +301,14 @@
 <section class="space-y-4 wide-layout" data-layout-width="90%">
     {{template "knowledge-edit-form" .}}
 </section>
+{{else if eq .Page "knowledge-hub"}}
+<section class="space-y-4">
+    {{template "knowledge-hub" .}}
+</section>
+{{else if eq .Page "knowledge-domain-form"}}
+<section class="space-y-4">
+    {{template "knowledge-domain-form" .}}
+</section>
 {{else if eq .Page "knowledge-reader"}}
 <section class="space-y-4">
     {{template "knowledge-reader-content" .}}
@@ -308,6 +316,14 @@
 {{else if eq .Page "knowledge-toc-manage"}}
 <section class="space-y-4">
     {{template "knowledge-toc-manage-content" .}}
+</section>
+{{else if eq .Page "knowledge-book-revisions"}}
+<section class="space-y-4">
+    {{template "card-manage" .}}
+</section>
+{{else if eq .Page "knowledge-book-revisions-play"}}
+<section class="space-y-4">
+    {{template "revision-player" .}}
 </section>
 {{else if or (eq .Page "knowledge-page-edit") (eq .Page "article-form")}}
 <section class="space-y-4">

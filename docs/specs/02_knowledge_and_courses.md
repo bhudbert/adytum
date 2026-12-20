@@ -227,13 +227,21 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 
 | Méthode | Route | Description | Rendu / Réponse |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/knowledge/sidebar` | Volet escamotable (Drawer) affichant l'arborescence des domaines, sous-domaines et manuels | Fragment HTML `knowledge-sidebar` chargé dans `#sidebar-secondary-content` |
-| `GET` | `/knowledge/domains/{id}/edit` | Formulaire d'édition inline du titre d'un domaine / manuel racine (input texte + boutons Valider/Annuler) | Fragment HTML `knowledge-domain-edit` |
-| `GET` | `/knowledge/domains/{id}/header` | Annulation de l'édition inline et retour à l'affichage de l'en-tête du domaine | Fragment HTML `knowledge-domain-header` |
-| `PUT` | `/knowledge/domains/{id}` | Sauvegarde du nouveau titre du domaine (et mise à jour du slug) | Fragment HTML `knowledge-domain-header` mis à jour |
+| `GET` | `/knowledge/books` | Page d'accueil des Connaissances : grille de cartes par domaine autonome (`knowledge_domains`) avec pastille couleur, actions ✎/🗑, liste cliquable des manuels et création | Page complète `home` (`Page: "knowledge-hub"`) ou fragment `knowledge-hub` |
+| `GET` | `/knowledge/domains/new` | Formulaire de création d'un domaine de connaissances (titre, description, couleur) | Page complète `home` (`Page: "knowledge-domain-form"`) |
+| `POST` | `/knowledge/domains` | Création d'un domaine autonome | Redirection `303 /knowledge/books` |
+| `GET` | `/knowledge/domains/{id}/edit` | Formulaire d'édition d'un domaine autonome (`knowledge-domain-form`) ou édition inline du titre d'un manuel racine (`knowledge-domain-edit`) | Page `home` ou fragment HTML |
+| `POST` | `/knowledge/domains/{id}/update` | Mise à jour d'un domaine autonome (titre, description, couleur) ou du titre d'un manuel racine | Redirection `303 /knowledge/books` ou fragment HTML |
+| `DELETE` | `/knowledge/domains/{id}` | Soft delete d'un domaine autonome (les manuels restent accessibles dans « Sans domaine ») | Fragment `knowledge-hub` (HTMX) ou redirection `303` |
+| `GET` | `/knowledge/domains/{id}/header` | Annulation de l'édition inline du titre d'un manuel racine | Fragment HTML `knowledge-domain-header` |
+| `PUT` | `/knowledge/domains/{id}` | Sauvegarde inline du nouveau titre d'un manuel racine (et mise à jour du slug) | Fragment HTML `knowledge-domain-header` mis à jour |
 | `GET` | `/knowledge/books/{bookID}/read` | Lecteur de manuel (ouvre la première page disponible en parcours DFS) | Page complète ou partial `knowledge-reader-content` |
 | `GET` | `/knowledge/books/{bookID}/read/{pageID}` | Lecteur Markdown de la page spécifique avec TOC arborescente dépliable, badges (type, statut, tags) et pagination | Page complète ou partial `knowledge-reader-content` |
 | `GET` | `/knowledge/books/{bookID}/toc` | Écran de gestion et d'organisation du sommaire arborescent du manuel (chapitres, sous-chapitres et pages) | Page complète ou partial `knowledge-toc-manage-content` |
+| `GET` | `/knowledge/books/{bookID}/revisions` | Gestionnaire des fiches de révision (flashcards) directement rattachées au manuel `{bookID}` | Page complète `home` (`knowledge-book-revisions`) ou fragment `card-manage` |
+| `POST` | `/knowledge/books/{bookID}/revisions/cards` | Création d'une fiche de révision rattachée au manuel `{bookID}` | Redirection `303 /knowledge/books/{bookID}/revisions` |
+| `GET` / `POST` / `DELETE` | `/knowledge/books/{bookID}/revisions/cards/{id}` | Édition (`.../edit`, `.../update`) et suppression HTMX d'une fiche du manuel | Page `home` / fragment `card-manage` |
+| `GET` | `/knowledge/books/{bookID}/revisions/play` & `.../step` | Session d'étude interactive (2 ou 3 étapes) des fiches du manuel avec retour direct au manuel | Page `home` (`revision-player`) / fragment `card-step` |
 | `PUT` / `POST` | `/knowledge/courses/{course_id}/reorder` | Réordonnancement interactif des chapitres racines (`parent_id = course_id`), des sous-chapitres ou des pages d'un chapitre (`parent_id = chapter_id`) via `item_ids[]` (drag-and-drop SortableJS `⠿`) ou `item_id` + `direction` (`up`/`down` HTMX) | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` (liens Précédent/Suivant) |
 | `PUT` / `POST` | `/knowledge/courses/{course_id}/tree/move` | Déplacement et réordonnancement cross-conteneur (reparentage de chapitres/sous-chapitres entre niveaux et déplacement de pages entre chapitres via SortableJS `group: chapters/pages`) avec `moved_item_id`, `item_type`, `new_parent_id`, `ordered_sibling_ids[]` | Fragment HTML complet `#course-toc-tree` (`knowledge-toc-tree`) + mise à jour OOB `#reader-pagination` |
 | `PUT` / `POST` | `/knowledge/books/{bookID}/reorder` | Alias de réordonnancement interactif des chapitres, sous-chapitres ou pages sous un parent | Fragment HTML actualisé `knowledge-toc-tree` + mise à jour OOB `#reader-pagination` |
@@ -245,10 +253,12 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 | `POST` | `/knowledge/pages/{id}/update` | Enregistrement des modifications d'une page (inclus type, statut, tags) | Redirection vers le lecteur de la page |
 | `DELETE`| `/knowledge/entries/{id}` | Suppression d'un livre, chapitre, sous-chapitre ou page | Redirection vers le sommaire ou la racine |
 
-### 5.1 Cloisonnement des Métadonnées & Volet Latéral
-- **Volet latéral (`/knowledge/sidebar`)** : L'arborescence des catégories (domaines et sous-domaines) est construite exclusivement à partir des catégories éligibles obtenues via `ListForEntity(ctx, "knowledge")`. Les catégories affectées exclusivement aux tâches, projets ou personnes sont ainsi filtrées de l'affichage.
-  - **Affichage conditionnel du message vide** : Le message *"Aucun livre dans ce domaine"* ne s'affiche que si le domaine ET l'ensemble de ses sous-catégories sont dépourvus de livre (`not .Books` et `not .HasSubcategoryBooks`). Si une sous-catégorie contient au moins un manuel, la mention est omise.
-  - **Compteur global par domaine** : L'en-tête de chaque domaine affiche le nombre total de manuels (`.TotalBooksCount`), incluant les manuels des sous-catégories directes et indirectes.
+### 5.1 Domaines Autonomes & Accueil des Connaissances
+- **Page d'accueil des Connaissances (`/knowledge/books`)** : Les domaines sont désormais des entités métier autonomes (`knowledge_domains` : titre, description, couleur, soft delete), gérées directement dans le module Connaissances sur le même modèle que les sujets de révision (`RevisionSubject`), indépendamment de `metadata_categories`.
+  - Chaque grand domaine est affiché sous forme de carte (grille 2 colonnes) avec pastille de couleur, compteur de manuels, boutons ✎ (modifier) et 🗑 (supprimer), et la liste cliquable de ses manuels (accès direct au lecteur `/read` et au sommaire `/toc`).
+  - Les manuels sans domaine rattaché apparaissent dans une carte dédiée *« Général (Sans domaine) »*.
+  - Le fil d'Ariane de chaque manuel (`/read` et `/toc`) affiche `Connaissances › [Domaine] › [Manuel] › ...` et permet de revenir directement à `/knowledge/books`.
+  - Migration douce `024_knowledge_domains.sql` : les catégories `metadata_categories` déjà associées à des manuels existants sont automatiquement converties en `knowledge_domains` sans perte de données.
 - **Formulaires d'édition (`/knowledge/pages/{id}/edit`, etc.)** : Les types de document et tags transversaux proposés dans les sélecteurs sont restreints via `ListForEntity(ctx, "knowledge")`. Si une fiche existante référence déjà un type ou tag historique non tagué "knowledge", celui-ci est maintenu dans la liste pour éviter toute perte d'assignation.
   - **Lecteur de Manuel (Vue "Book" `knowledge-reader.html`) & Composant Split Layout (`.split-layout-*`)** :
     - La vue de lecture d'un livre/manuel adopte le composant universel `.split-layout-container.is-view` de largeur $x + x + y = 1600px$ (`.split-layout-width`).
@@ -261,7 +271,7 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
     - `.split-form-main` / `.split-layout-main` : Espace principal droite de largeur $x + y = 1280px$ (`80rem`), structuré en `.split-layout-main-header` et `.split-layout-main-body` (`flex-1 min-h-0`).
     - *Largeur globale* : Encadrée par `.split-layout-width` ($x + x + y = 1600px$) dans `base.html`.
     - *Intégrité HTMX* : La balise `<form>` enveloppe les deux colonnes de façon à soumettre l'intégralité des données en une seule requête `hx-post="/knowledge/pages/{id}/update"`.
-  - **Éditeur WYSIWYG & Synchronisation Markdown** : Le formulaire intègre un éditeur riche visuel (TipTap 2 via CDN ESM `esm.sh` avec l'extension `tiptap-markdown`). Le conteneur visuel synchronise automatiquement le contenu avec le champ `<textarea name="content_markdown">` masqué.
+  - **Éditeur WYSIWYG & Synchronisation Markdown** : Le formulaire intègre un éditeur riche visuel (TipTap 2 bundlé localement dans `web/static/vendor/editor.bundle.js` avec l'extension `tiptap-markdown`, 100 % hors ligne). Le conteneur visuel synchronise automatiquement le contenu avec le champ `<textarea name="content_markdown">` masqué.
   - **Styles de texte & Couleurs (`TextStyle` & `Color`)** : Palette de couleurs prédéfinies et sélecteur couleur libre intégrés à la barre d'outils. Les couleurs appliquées sont sérialisées en balises HTML `<span style="color: ...">` acceptées par Goldmark (`html.WithUnsafe()`).
   - **Coloration syntaxique (`CodeBlockLowlight` & `lowlight`)** : Insertion et édition de blocs de code avec coloration syntaxique automatique temps réel via la bibliothèque `lowlight` (langages Go, Python, JavaScript, TypeScript, SQL, HTML/XML, CSS, Bash, JSON, YAML, Rust). Un sélecteur de langage dédié permet de basculer la coloration. Côté lecteur (`knowledge-reader`), les blocs sont rehaussés par `highlight.js` et harmonisés avec la palette sombre de l'application.
   - **Tableaux personnalisables & Redimensionnement (`Table`, `TableRow`, `TableHeader`, `TableCell`)** : Intégration des extensions officielles TipTap avec redimensionnement interactif (`resizable: true`).
@@ -278,7 +288,7 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 
 ## 6. Moteur de Synchronisation
 
-- Les tables `knowledge_entries`, `knowledge_hierarchies` et `knowledge_entry_tags` sont entièrement prises en charge par `internal/core/sync`.
-- Mappées dans `SyncPayload` sous `KnowledgeEntries`, `KnowledgeHierarchies` et `KnowledgeEntryTags`.
-- Résolution de conflits Last-Write-Wins (LWW) basée sur `updated_at` pour les entrées, et idempotent insert pour les hiérarchies et tags.
-- Ordre d'ingestion garanti : `knowledge_entries` ingéré avant `knowledge_hierarchies`, puis `knowledge_entry_tags` pour satisfaire les contraintes d'intégrité de clés étrangères.
+- Les tables `knowledge_domains`, `knowledge_entries`, `knowledge_hierarchies` et `knowledge_entry_tags` sont entièrement prises en charge par `internal/core/sync`.
+- Mappées dans `SyncPayload` sous `KnowledgeDomains`, `KnowledgeEntries`, `KnowledgeHierarchies` et `KnowledgeEntryTags`.
+- Résolution de conflits Last-Write-Wins (LWW) basée sur `updated_at` pour les domaines et entrées, et idempotent insert pour les hiérarchies et tags.
+- Ordre d'ingestion garanti : `knowledge_domains` ingéré avant `knowledge_entries`, puis `knowledge_hierarchies` et `knowledge_entry_tags` pour satisfaire les contraintes d'intégrité de clés étrangères.

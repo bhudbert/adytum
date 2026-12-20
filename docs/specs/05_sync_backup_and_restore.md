@@ -128,7 +128,7 @@ type SyncRepository interface {
    3. `Organizations` (parents avant enfants), `Persons`
    4. `Projects`, `Tasks`
    5. `TimeBlocks`, `TimeBlockPersons`, `EntityTagAssociations`
-   6. `KnowledgeEntries`, `CourseChapters`, `EntryPropertyValues`, `KnowledgeLinks`
+   6. `KnowledgeDomains`, `KnowledgeEntries`, `KnowledgeHierarchies`, `KnowledgeEntryTags`, `CourseChapters`, `EntryPropertyValues`, `KnowledgeLinks`
    7. `ShoppingItems`, `ShoppingRuns`, `ShoppingRunItems`
    8. `Galleries`, `Documents`, `DocumentVariants`, `MusicAlbums`, `AudioTracks`, `EntryAudioAttachments`
 

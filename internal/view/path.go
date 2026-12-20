@@ -65,6 +65,8 @@ func TemplatesFiles() ([]string, error) {
 		filepath.Join(root, "web", "templates", "partials", "knowledge-fields-template.html"),
 		filepath.Join(root, "web", "templates", "partials", "knowledge-markdown-preview.html"),
 		filepath.Join(root, "web", "templates", "partials", "knowledge-sidebar.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-hub.html"),
+		filepath.Join(root, "web", "templates", "partials", "knowledge-domain-form.html"),
 		filepath.Join(root, "web", "templates", "partials", "knowledge-reader.html"),
 		filepath.Join(root, "web", "templates", "partials", "knowledge-toc-manage.html"),
 		filepath.Join(root, "web", "templates", "partials", "knowledge-page-edit.html"),

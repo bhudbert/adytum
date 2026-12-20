@@ -1,0 +1,251 @@
+{{define "knowledge-hub"}}
+<div class="space-y-6" id="knowledge-hub-container">
+    <!-- En-tête avec boutons Nouveau Domaine & Nouveau Manuel (style revision-hub) -->
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h1 class="text-lg font-semibold text-slate-900">Domaines de Connaissances</h1>
+            <p class="text-sm text-slate-500">Organisez vos domaines de savoirs et ouvrez vos manuels en un clic.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="/knowledge/domains/new"
+               class="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                Nouveau Domaine
+            </a>
+            <button type="button"
+                    onclick="document.getElementById('new-book-panel').classList.toggle('hidden')"
+                    class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 cursor-pointer">
+                <svg class="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+                Nouveau Manuel
+            </button>
+        </div>
+    </div>
+
+    <!-- Formulaire repliable de création d'un manuel -->
+    <div id="new-book-panel" class="hidden rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5 shadow-2xs">
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-indigo-950">Créer un nouveau manuel</h2>
+            <button type="button"
+                    onclick="document.getElementById('new-book-panel').classList.add('hidden')"
+                    class="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white hover:text-slate-800 transition cursor-pointer">
+                Fermer
+            </button>
+        </div>
+        <form action="/knowledge/books" method="POST" class="grid gap-3 sm:grid-cols-3">
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Titre du manuel</label>
+                <input type="text" name="title" required placeholder="Ex: Harmonie Jazz"
+                       class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Résumé</label>
+                <input type="text" name="summary" placeholder="Description courte..."
+                       class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
+            </div>
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Domaine de rattachement</label>
+                <div class="mt-1 flex items-center gap-2">
+                    <select name="domain_id"
+                            class="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none">
+                        <option value="">-- Sans domaine (Général) --</option>
+                        {{range .AllDomains}}
+                        <option value="{{.ID}}">{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <button type="submit"
+                            class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 transition cursor-pointer shrink-0">
+                        Créer
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <!-- Grille des Domaines (2 par ligne, style fiches de révision) -->
+    {{$cardCounts := .BookCardCounts}}
+    {{if or .Domains .UnassignedBooks}}
+    <div class="grid gap-6 md:grid-cols-2">
+        {{range .Domains}}
+        <article class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-soft transition hover:shadow-md">
+            <div>
+                <!-- En-tête de la carte Domaine -->
+                <div class="flex items-start justify-between gap-3 mb-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="h-4 w-4 rounded-full shrink-0 shadow-2xs" style="background-color: {{if .Domain.Color}}{{.Domain.Color}}{{else}}#4f46e5{{end}};"></span>
+                        <h2 class="font-bold text-base sm:text-lg text-slate-900 leading-snug truncate" title="{{.Domain.Title}}">{{.Domain.Title}}</h2>
+                    </div>
+
+                    <div class="flex items-center gap-1 shrink-0">
+                        <span class="inline-flex items-center font-bold text-xs text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full mr-1">
+                            {{.Domain.BookCount}} manuel{{if ne .Domain.BookCount 1}}s{{end}}
+                        </span>
+                        <a href="/knowledge/domains/{{.Domain.ID}}/edit" title="Modifier le domaine"
+                           class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition">
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                            </svg>
+                        </a>
+                        <button type="button"
+                                hx-delete="/knowledge/domains/{{.Domain.ID}}"
+                                hx-target="#knowledge-hub-container"
+                                hx-swap="outerHTML"
+                                hx-confirm="Supprimer ce domaine ? Les manuels associés resteront accessibles dans « Sans domaine »."
+                                title="Supprimer le domaine"
+                                class="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer">
+                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Description -->
+                {{if .Domain.Description}}
+                <p class="text-xs text-slate-500 line-clamp-2 leading-relaxed mb-4">{{.Domain.Description}}</p>
+                {{else}}
+                <p class="text-xs text-slate-400 italic mb-4">Aucune description.</p>
+                {{end}}
+
+                <!-- Liste cliquable des manuels -->
+                {{if .Books}}
+                <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                    {{range .Books}}
+                    <li class="flex items-center justify-between gap-2 py-2.5 group">
+                        <a href="/knowledge/books/{{.ID}}/read"
+                           hx-get="/knowledge/books/{{.ID}}/read"
+                           hx-target="#main-content"
+                           hx-swap="innerHTML"
+                           hx-push-url="true"
+                           class="flex items-center gap-2.5 min-w-0 flex-1 rounded-lg px-2 py-1 -mx-2 hover:bg-indigo-50/70 transition">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 text-xs font-bold group-hover:bg-indigo-600 group-hover:text-white transition">
+                                📖
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-semibold text-slate-800 group-hover:text-indigo-900 truncate">{{.Title}}</p>
+                                {{if .Summary}}
+                                <p class="text-xs text-slate-500 truncate">{{.Summary}}</p>
+                                {{end}}
+                            </div>
+                            <svg class="h-4 w-4 text-slate-300 group-hover:text-indigo-600 transition shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </a>
+                        <div class="flex items-center gap-1 shrink-0">
+                            {{$cnt := index $cardCounts .ID}}
+                            <a href="/knowledge/books/{{.ID}}/revisions"
+                               title="Fiches de révision de {{.Title}}"
+                               class="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 transition">
+                                <span>Fiches</span>
+                                {{if gt $cnt 0}}<span class="rounded-full bg-emerald-600 px-1.5 text-[10px] text-white">{{$cnt}}</span>{{end}}
+                            </a>
+                            <a href="/knowledge/books/{{.ID}}/toc"
+                               hx-get="/knowledge/books/{{.ID}}/toc"
+                               hx-target="#main-content"
+                               hx-swap="innerHTML"
+                               hx-push-url="true"
+                               title="Gérer le sommaire de {{.Title}}"
+                               class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 transition shrink-0">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+                                </svg>
+                            </a>
+                        </div>
+                    </li>
+                    {{end}}
+                </ul>
+                {{else}}
+                <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-4 text-center text-xs text-slate-400 italic">
+                    Aucun manuel dans ce domaine pour le moment.
+                </div>
+                {{end}}
+            </div>
+        </article>
+        {{end}}
+
+        {{if .UnassignedBooks}}
+        <article class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-soft transition hover:shadow-md">
+            <div>
+                <div class="flex items-start justify-between gap-3 mb-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="h-4 w-4 rounded-full shrink-0 bg-slate-400 shadow-2xs"></span>
+                        <h2 class="font-bold text-base sm:text-lg text-slate-900 leading-snug truncate">Général (Sans domaine)</h2>
+                    </div>
+                    <span class="inline-flex items-center font-bold text-xs text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full shrink-0">
+                        {{len .UnassignedBooks}} manuel{{if ne (len .UnassignedBooks) 1}}s{{end}}
+                    </span>
+                </div>
+                <p class="text-xs text-slate-400 italic mb-4">Manuels non rattachés à un domaine spécifique.</p>
+                <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                    {{range .UnassignedBooks}}
+                    <li class="flex items-center justify-between gap-2 py-2.5 group">
+                        <a href="/knowledge/books/{{.ID}}/read"
+                           hx-get="/knowledge/books/{{.ID}}/read"
+                           hx-target="#main-content"
+                           hx-swap="innerHTML"
+                           hx-push-url="true"
+                           class="flex items-center gap-2.5 min-w-0 flex-1 rounded-lg px-2 py-1 -mx-2 hover:bg-indigo-50/70 transition">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 text-xs font-bold group-hover:bg-indigo-600 group-hover:text-white transition">
+                                📖
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-semibold text-slate-800 group-hover:text-indigo-900 truncate">{{.Title}}</p>
+                                {{if .Summary}}
+                                <p class="text-xs text-slate-500 truncate">{{.Summary}}</p>
+                                {{end}}
+                            </div>
+                            <svg class="h-4 w-4 text-slate-300 group-hover:text-indigo-600 transition shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </a>
+                        <div class="flex items-center gap-1 shrink-0">
+                            {{$cnt := index $cardCounts .ID}}
+                            <a href="/knowledge/books/{{.ID}}/revisions"
+                               title="Fiches de révision de {{.Title}}"
+                               class="inline-flex items-center gap-1 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 transition">
+                                <span>Fiches</span>
+                                {{if gt $cnt 0}}<span class="rounded-full bg-emerald-600 px-1.5 text-[10px] text-white">{{$cnt}}</span>{{end}}
+                            </a>
+                            <a href="/knowledge/books/{{.ID}}/toc"
+                               hx-get="/knowledge/books/{{.ID}}/toc"
+                               hx-target="#main-content"
+                               hx-swap="innerHTML"
+                               hx-push-url="true"
+                               title="Gérer le sommaire de {{.Title}}"
+                               class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 transition shrink-0">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7" />
+                                </svg>
+                            </a>
+                        </div>
+                    </li>
+                    {{end}}
+                </ul>
+            </div>
+        </article>
+        {{end}}
+    </div>
+    {{else}}
+    <!-- État vide -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-12 text-center shadow-soft">
+        <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 mb-4">
+            <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+        </div>
+        <h2 class="text-base font-bold text-slate-900 mb-1">Aucun domaine de connaissance créé</h2>
+        <p class="text-xs text-slate-500 max-w-sm mx-auto mb-6">
+            Créez votre premier domaine (ex: « DevOps », « Musique », « Architecture ») pour y ranger vos manuels structurés.
+        </p>
+        <a href="/knowledge/domains/new"
+           class="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600">
+            Créer un premier domaine
+        </a>
+    </div>
+    {{end}}
+</div>
+{{end}}

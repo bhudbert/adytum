@@ -47,8 +47,8 @@ func defaultQuickNavGroups() []searchResultGroup {
 				{Title: "Projets", Subtitle: "Suivi des projets", Badge: "Organisation", URL: "/projects"},
 				{Title: "Personnes", Subtitle: "Carnet de contacts", Badge: "Organisation", URL: "/persons"},
 				{Title: "Organisations", Subtitle: "Structures & membres", Badge: "Organisation", URL: "/identity/organizations"},
-				{Title: "Fiches (Notes)", Subtitle: "Bloc-notes & articles", Badge: "Notes", URL: "/notes"},
-				{Title: "Révisions (Flashcards)", Subtitle: "Sujets & cartes", Badge: "Notes", URL: "/notes/revisions"},
+				{Title: "Notes", Subtitle: "Bloc-notes & articles", Badge: "Notes", URL: "/notes"},
+				{Title: "Connaissances", Subtitle: "Domaines, manuels & fiches de révision", Badge: "Savoirs", URL: "/knowledge/books"},
 				{Title: "Courses", Subtitle: "Liste active", Badge: "Pratique", URL: "/practical/shopping"},
 				{Title: "Catégories", Subtitle: "Taxonomie hiérarchique", Badge: "Paramètres", URL: "/metadata/categories"},
 				{Title: "Types", Subtitle: "Typologie des entités", Badge: "Paramètres", URL: "/metadata/types"},
@@ -119,9 +119,13 @@ func newSearchHandler(
 							badge = "Page"
 						}
 					}
+					subtitle := e.DomainName
+					if subtitle == "" {
+						subtitle = e.CategoryName
+					}
 					items = append(items, searchResultItem{
 						Title:    e.Title,
-						Subtitle: e.CategoryName,
+						Subtitle: subtitle,
 						Badge:    badge,
 						URL:      url,
 						UseHTMX:  true,

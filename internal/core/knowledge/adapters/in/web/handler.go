@@ -10,6 +10,7 @@ import (
 
 	knowledgeapp "adytum/internal/core/knowledge/application"
 	knowledgedomain "adytum/internal/core/knowledge/domain"
+	notesapp "adytum/internal/core/notes/application"
 	classificationapp "adytum/internal/shared/classification/application"
 	classificationdomain "adytum/internal/shared/classification/domain"
 	"adytum/internal/view"
@@ -53,6 +54,27 @@ type SidebarData struct {
 	ActiveBookID   string
 }
 
+type HubDomainCard struct {
+	Domain knowledgedomain.KnowledgeDomain
+	Books  []knowledgedomain.KnowledgeEntry
+}
+
+type HubPageData struct {
+	Title           string
+	Page            string
+	Domains         []HubDomainCard
+	UnassignedBooks []knowledgedomain.KnowledgeEntry
+	AllDomains      []knowledgedomain.KnowledgeDomain
+	BookCardCounts  map[string]int
+}
+
+type DomainFormPageData struct {
+	Title        string
+	Page         string
+	Domain       knowledgedomain.KnowledgeDomain
+	ErrorMessage string
+}
+
 type BreadcrumbItem struct {
 	ID     string
 	Number string
@@ -70,6 +92,7 @@ type ReaderPageData struct {
 	TOC          knowledgedomain.TableOfContents
 	PrevPage     *knowledgedomain.KnowledgeEntry
 	NextPage     *knowledgedomain.KnowledgeEntry
+	CardCount    int
 	ErrorMessage string
 }
 
@@ -81,16 +104,23 @@ type TOCPageData struct {
 	CurrentPage   knowledgedomain.KnowledgeEntry
 	PrevPage      *knowledgedomain.KnowledgeEntry
 	NextPage      *knowledgedomain.KnowledgeEntry
+	CardCount     int
 	SwapOOBReader bool
 	ErrorMessage  string
 }
 
 type Handler struct {
 	knowledge  *knowledgeapp.KnowledgeService
+	revisions  *notesapp.RevisionService
 	categories *classificationapp.MetadataCategoryService
 	types      *classificationapp.MetadataTypeService
 	tags       *classificationapp.MetadataTagService
 	renderer   *view.Renderer
+}
+
+func (h *Handler) WithRevisions(revisions *notesapp.RevisionService) *Handler {
+	h.revisions = revisions
+	return h
 }
 
 func NewHandler(
@@ -107,6 +137,127 @@ func NewHandler(
 		tags:       tags,
 		renderer:   renderer,
 	}
+}
+
+// HubPage displays all knowledge domains as cards with clickable lists of manuals.
+func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	domains, _ := h.knowledge.ListDomains(ctx)
+	allBooks, _ := h.knowledge.ListAllBooks(ctx)
+
+	booksByDomain := make(map[string][]knowledgedomain.KnowledgeEntry, len(domains))
+	domainSet := make(map[string]bool, len(domains))
+	for _, d := range domains {
+		domainSet[d.ID] = true
+	}
+
+	var unassigned []knowledgedomain.KnowledgeEntry
+	for _, b := range allBooks {
+		if b.DomainID != nil && *b.DomainID != "" && domainSet[*b.DomainID] {
+			booksByDomain[*b.DomainID] = append(booksByDomain[*b.DomainID], b)
+		} else {
+			unassigned = append(unassigned, b)
+		}
+	}
+
+	cards := make([]HubDomainCard, 0, len(domains))
+	for _, d := range domains {
+		d.BookCount = len(booksByDomain[d.ID])
+		cards = append(cards, HubDomainCard{
+			Domain: d,
+			Books:  booksByDomain[d.ID],
+		})
+	}
+
+	cardCounts := make(map[string]int, len(allBooks))
+	if h.revisions != nil {
+		for _, b := range allBooks {
+			if c, err := h.revisions.CountCardsByBook(ctx, b.ID); err == nil {
+				cardCounts[b.ID] = c
+			}
+		}
+	}
+
+	data := HubPageData{
+		Title:           "Connaissances - Adytum",
+		Page:            "knowledge-hub",
+		Domains:         cards,
+		UnassignedBooks: unassigned,
+		AllDomains:      domains,
+		BookCardCounts:  cardCounts,
+	}
+
+	if r.Header.Get("HX-Request") == "true" {
+		if err := h.renderer.Render(w, "knowledge-hub", data); err != nil {
+			http.Error(w, "render hub error: "+err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+
+	if err := h.renderer.Render(w, "home", data); err != nil {
+		http.Error(w, "render hub error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// NewDomainForm renders the creation form for a new KnowledgeDomain.
+func (h *Handler) NewDomainForm(w http.ResponseWriter, r *http.Request) {
+	data := DomainFormPageData{
+		Title: "Nouveau Domaine - Connaissances",
+		Page:  "knowledge-domain-form",
+		Domain: knowledgedomain.KnowledgeDomain{
+			Color: "#4f46e5",
+		},
+	}
+	if err := h.renderer.Render(w, "home", data); err != nil {
+		http.Error(w, "render domain form error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// CreateDomain handles POST /knowledge/domains.
+func (h *Handler) CreateDomain(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	title := strings.TrimSpace(r.FormValue("title"))
+	description := strings.TrimSpace(r.FormValue("description"))
+	color := strings.TrimSpace(r.FormValue("color"))
+	if color == "" {
+		color = "#4f46e5"
+	}
+
+	if _, err := h.knowledge.CreateDomain(r.Context(), title, description, color); err != nil {
+		data := DomainFormPageData{
+			Title:        "Nouveau Domaine - Connaissances",
+			Page:         "knowledge-domain-form",
+			Domain:       knowledgedomain.KnowledgeDomain{Title: title, Description: description, Color: color},
+			ErrorMessage: err.Error(),
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		_ = h.renderer.Render(w, "home", data)
+		return
+	}
+
+	http.Redirect(w, r, "/knowledge/books", http.StatusSeeOther)
+}
+
+// DeleteDomain handles DELETE /knowledge/domains/{id}.
+func (h *Handler) DeleteDomain(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" {
+		http.Error(w, "domain id is required", http.StatusBadRequest)
+		return
+	}
+	if err := h.knowledge.DeleteDomain(r.Context(), id); err != nil {
+		http.Error(w, "delete domain error: "+err.Error(), http.StatusNotFound)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		h.HubPage(w, r)
+		return
+	}
+	http.Redirect(w, r, "/knowledge/books", http.StatusSeeOther)
 }
 
 // Sidebar renders the drawer navigation (Level 2 contextual menu)
@@ -217,6 +368,7 @@ func (h *Handler) ReaderPage(w http.ResponseWriter, r *http.Request) {
 		TOC:         nav.TOC,
 		PrevPage:    nav.PrevPage,
 		NextPage:    nav.NextPage,
+		CardCount:   h.countBookCards(r, nav.TOC.Book.ID),
 	}
 
 	if r.Header.Get("HX-Request") == "true" {
@@ -290,6 +442,7 @@ func (h *Handler) TOCPage(w http.ResponseWriter, r *http.Request) {
 		CurrentPage: nav.CurrentPage,
 		PrevPage:    nav.PrevPage,
 		NextPage:    nav.NextPage,
+		CardCount:   h.countBookCards(r, nav.TOC.Book.ID),
 	}
 
 	if r.Header.Get("HX-Request") == "true" {
@@ -538,12 +691,25 @@ func (h *Handler) MoveTreeNode(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// EditDomainForm renders the inline edit form for a domain / root book title (GET /knowledge/domains/{id}/edit)
+// EditDomainForm renders the full edit form for an autonomous KnowledgeDomain,
+// or falls back to the inline edit form for a root book title (GET /knowledge/domains/{id}/edit)
 func (h *Handler) EditDomainForm(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
 		http.Error(w, "domain id is required", http.StatusBadRequest)
+		return
+	}
+
+	if dom, err := h.knowledge.GetDomain(ctx, id); err == nil && dom != nil {
+		data := DomainFormPageData{
+			Title:  "Modifier le Domaine - Connaissances",
+			Page:   "knowledge-domain-form",
+			Domain: *dom,
+		}
+		if err := h.renderer.Render(w, "home", data); err != nil {
+			http.Error(w, "render domain edit form error: "+err.Error(), http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -611,6 +777,32 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" {
 		http.Error(w, "domain id is required", http.StatusBadRequest)
+		return
+	}
+
+	if dom, err := h.knowledge.GetDomain(ctx, id); err == nil && dom != nil {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form", http.StatusBadRequest)
+			return
+		}
+		title := strings.TrimSpace(r.FormValue("title"))
+		description := strings.TrimSpace(r.FormValue("description"))
+		color := strings.TrimSpace(r.FormValue("color"))
+		if color == "" {
+			color = dom.Color
+		}
+		if _, err := h.knowledge.UpdateDomainInfo(ctx, id, title, description, color); err != nil {
+			data := DomainFormPageData{
+				Title:        "Modifier le Domaine - Connaissances",
+				Page:         "knowledge-domain-form",
+				Domain:       knowledgedomain.KnowledgeDomain{ID: id, Title: title, Description: description, Color: color},
+				ErrorMessage: err.Error(),
+			}
+			w.WriteHeader(http.StatusBadRequest)
+			_ = h.renderer.Render(w, "home", data)
+			return
+		}
+		http.Redirect(w, r, "/knowledge/books", http.StatusSeeOther)
 		return
 	}
 
@@ -687,6 +879,7 @@ func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
 
 	title := strings.TrimSpace(r.FormValue("title"))
 	summary := strings.TrimSpace(r.FormValue("summary"))
+	domainIDStr := strings.TrimSpace(r.FormValue("domain_id"))
 	catIDStr := r.FormValue("category_id")
 	catID, _ := strconv.ParseInt(catIDStr, 10, 64)
 
@@ -695,21 +888,31 @@ func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	typeIDStr := r.FormValue("type_id")
-	var typeID *int64
-	if typeIDStr != "" && typeIDStr != "0" {
-		if tid, err := strconv.ParseInt(typeIDStr, 10, 64); err == nil && tid > 0 {
-			typeID = &tid
+	var book *knowledgedomain.KnowledgeEntry
+	var err error
+	if domainIDStr != "" || catID == 0 {
+		var dID *string
+		if domainIDStr != "" {
+			dID = &domainIDStr
 		}
-	}
+		book, err = h.knowledge.CreateBookInDomain(r.Context(), title, summary, dID)
+	} else {
+		typeIDStr := r.FormValue("type_id")
+		var typeID *int64
+		if typeIDStr != "" && typeIDStr != "0" {
+			if tid, err := strconv.ParseInt(typeIDStr, 10, 64); err == nil && tid > 0 {
+				typeID = &tid
+			}
+		}
 
-	statusStr := strings.TrimSpace(r.FormValue("status"))
-	status := knowledgedomain.StatusDraft
-	if statusStr != "" {
-		status = knowledgedomain.EntryStatus(statusStr)
-	}
+		statusStr := strings.TrimSpace(r.FormValue("status"))
+		status := knowledgedomain.StatusDraft
+		if statusStr != "" {
+			status = knowledgedomain.EntryStatus(statusStr)
+		}
 
-	book, err := h.knowledge.CreateBookWithOptions(r.Context(), title, summary, catID, typeID, status, nil)
+		book, err = h.knowledge.CreateBookWithOptions(r.Context(), title, summary, catID, typeID, status, nil)
+	}
 	if err != nil {
 		http.Error(w, "create book error: "+err.Error(), http.StatusInternalServerError)
 		return

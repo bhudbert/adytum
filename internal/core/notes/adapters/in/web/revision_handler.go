@@ -14,6 +14,9 @@ import (
 type RevisionPageData struct {
 	Title        string
 	Page         string
+	BookID       string
+	BookTitle    string
+	DomainName   string
 	Subjects     []knowledgedomain.RevisionSubject
 	Subject      knowledgedomain.RevisionSubject
 	Cards        []knowledgedomain.RevisionCard

@@ -10,7 +10,7 @@ import (
 func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	// Migration défensive si l'ancienne table knowledge_entries de type INTEGER existe
 	var isLegacyTable bool
-	var hasTypeID, hasStatus bool
+	var hasTypeID, hasStatus, hasDomainID bool
 	if rows, err := db.QueryContext(ctx, "PRAGMA table_info(knowledge_entries)"); err == nil {
 		for rows.Next() {
 			var cid int
@@ -27,6 +27,9 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 				if name == "status" {
 					hasStatus = true
 				}
+				if name == "domain_id" {
+					hasDomainID = true
+				}
 			}
 		}
 		rows.Close()
@@ -40,6 +43,9 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		}
 		if !hasStatus {
 			_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN status TEXT NOT NULL DEFAULT 'DRAFT';")
+		}
+		if !hasDomainID {
+			_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN domain_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL;")
 		}
 	}
 
@@ -63,9 +69,25 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	}
 
 	query := `
+	CREATE TABLE IF NOT EXISTS knowledge_domains (
+		id TEXT PRIMARY KEY,
+		title TEXT NOT NULL,
+		slug TEXT NOT NULL DEFAULT '',
+		description TEXT NOT NULL DEFAULT '',
+		color TEXT NOT NULL DEFAULT '#4f46e5',
+		display_order INTEGER NOT NULL DEFAULT 0,
+		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		deleted_at DATETIME
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_kd_order ON knowledge_domains(display_order, title);
+	CREATE INDEX IF NOT EXISTS idx_kd_deleted ON knowledge_domains(deleted_at);
+
 	CREATE TABLE IF NOT EXISTS knowledge_entries (
 		id TEXT PRIMARY KEY,
 		category_id INTEGER REFERENCES metadata_categories(id) ON DELETE SET NULL,
+		domain_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL,
 		type_id INTEGER REFERENCES metadata_types(id) ON DELETE SET NULL,
 		status TEXT NOT NULL DEFAULT 'DRAFT',
 		title TEXT NOT NULL,
@@ -80,6 +102,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_ke_category ON knowledge_entries(category_id);
+	CREATE INDEX IF NOT EXISTS idx_ke_domain ON knowledge_entries(domain_id);
 	CREATE INDEX IF NOT EXISTS idx_ke_type ON knowledge_entries(entry_type);
 	CREATE INDEX IF NOT EXISTS idx_ke_type_id ON knowledge_entries(type_id);
 	CREATE INDEX IF NOT EXISTS idx_ke_status ON knowledge_entries(status);
@@ -112,5 +135,76 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, query); err != nil {
 		return fmt.Errorf("ensure knowledge schema sqlite: %w", err)
 	}
+
+	// Migration douce et idempotente des anciennes fiches de révision vers les manuels (best-effort si tables présentes)
+	_, _ = db.ExecContext(ctx, `
+		UPDATE revision_cards
+		SET book_id = (
+			SELECT b.id FROM knowledge_entries b
+			WHERE b.entry_type = 'BOOK'
+			  AND b.deleted_at IS NULL
+			  AND LOWER(TRIM(b.title)) = LOWER(TRIM((SELECT s.title FROM revision_subjects s WHERE s.id = revision_cards.subject_id)))
+			ORDER BY b.created_at ASC
+			LIMIT 1
+		)
+		WHERE book_id IS NULL
+		  AND subject_id IS NOT NULL
+		  AND deleted_at IS NULL
+		  AND EXISTS (
+			SELECT 1 FROM revision_subjects s
+			JOIN knowledge_entries b ON b.entry_type = 'BOOK' AND b.deleted_at IS NULL AND LOWER(TRIM(b.title)) = LOWER(TRIM(s.title))
+			WHERE s.id = revision_cards.subject_id AND s.deleted_at IS NULL
+		  );
+	`)
+	_, _ = db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO knowledge_domains (id, title, slug, description, color, display_order, created_at, updated_at)
+		SELECT
+			'migrated-rev-subj-' || CAST(s.id AS TEXT),
+			s.title,
+			LOWER(REPLACE(TRIM(s.title), ' ', '-')),
+			COALESCE(s.description, ''),
+			COALESCE(NULLIF(TRIM(s.color), ''), '#4f46e5'),
+			0,
+			CURRENT_TIMESTAMP,
+			CURRENT_TIMESTAMP
+		FROM revision_subjects s
+		WHERE s.deleted_at IS NULL
+		  AND EXISTS (
+			SELECT 1 FROM revision_cards c
+			WHERE c.subject_id = s.id AND c.book_id IS NULL AND c.deleted_at IS NULL
+		  );
+	`)
+	_, _ = db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO knowledge_entries (id, domain_id, status, title, slug, summary, content_markdown, entry_type, is_published, created_at, updated_at)
+		SELECT
+			'migrated-rev-book-' || CAST(s.id AS TEXT),
+			'migrated-rev-subj-' || CAST(s.id AS TEXT),
+			'DRAFT',
+			s.title,
+			LOWER(REPLACE(TRIM(s.title), ' ', '-')),
+			COALESCE(s.description, ''),
+			'',
+			'BOOK',
+			1,
+			CURRENT_TIMESTAMP,
+			CURRENT_TIMESTAMP
+		FROM revision_subjects s
+		WHERE s.deleted_at IS NULL
+		  AND EXISTS (
+			SELECT 1 FROM revision_cards c
+			WHERE c.subject_id = s.id AND c.book_id IS NULL AND c.deleted_at IS NULL
+		  );
+	`)
+	_, _ = db.ExecContext(ctx, `
+		UPDATE revision_cards
+		SET book_id = 'migrated-rev-book-' || CAST(subject_id AS TEXT)
+		WHERE book_id IS NULL
+		  AND subject_id IS NOT NULL
+		  AND deleted_at IS NULL
+		  AND EXISTS (
+			SELECT 1 FROM knowledge_entries b
+			WHERE b.id = 'migrated-rev-book-' || CAST(revision_cards.subject_id AS TEXT)
+		  );
+	`)
 	return nil
 }

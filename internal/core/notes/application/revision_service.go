@@ -76,9 +76,11 @@ func (s *RevisionService) CreateCard(ctx context.Context, card domain.RevisionCa
 		return domain.RevisionCard{}, fmt.Errorf("revision service create card validation: %w", err)
 	}
 
-	// Vérifier l'existence du sujet
-	if _, err := s.subjectRepo.FindByID(ctx, card.SubjectID); err != nil {
-		return domain.RevisionCard{}, fmt.Errorf("revision service create card subject check: %w", err)
+	// Vérifier l'existence du sujet uniquement si la carte n'est pas rattachée à un manuel
+	if card.BookID == nil || *card.BookID == "" {
+		if _, err := s.subjectRepo.FindByID(ctx, card.SubjectID); err != nil {
+			return domain.RevisionCard{}, fmt.Errorf("revision service create card subject check: %w", err)
+		}
 	}
 
 	created, err := s.cardRepo.Create(ctx, card)
@@ -101,8 +103,10 @@ func (s *RevisionService) UpdateCard(ctx context.Context, card domain.RevisionCa
 		return domain.RevisionCard{}, fmt.Errorf("revision service update card validation: %w", err)
 	}
 
-	if _, err := s.subjectRepo.FindByID(ctx, card.SubjectID); err != nil {
-		return domain.RevisionCard{}, fmt.Errorf("revision service update card subject check: %w", err)
+	if card.BookID == nil || *card.BookID == "" {
+		if _, err := s.subjectRepo.FindByID(ctx, card.SubjectID); err != nil {
+			return domain.RevisionCard{}, fmt.Errorf("revision service update card subject check: %w", err)
+		}
 	}
 
 	updated, err := s.cardRepo.Update(ctx, card)
@@ -138,4 +142,24 @@ func (s *RevisionService) GetRevisionDeckBySubject(ctx context.Context, subjectI
 		return domain.RevisionSubject{}, nil, fmt.Errorf("revision service get deck cards: %w", err)
 	}
 	return subj, cards, nil
+}
+
+func (s *RevisionService) ListCardsByBook(ctx context.Context, bookID string) ([]domain.RevisionCard, error) {
+	cards, err := s.cardRepo.ListByBook(ctx, bookID)
+	if err != nil {
+		return nil, fmt.Errorf("revision service list cards by book: %w", err)
+	}
+	return cards, nil
+}
+
+func (s *RevisionService) GetRevisionDeckByBook(ctx context.Context, bookID string) ([]domain.RevisionCard, error) {
+	cards, err := s.cardRepo.ListForRevisionByBook(ctx, bookID)
+	if err != nil {
+		return nil, fmt.Errorf("revision service get deck cards by book: %w", err)
+	}
+	return cards, nil
+}
+
+func (s *RevisionService) CountCardsByBook(ctx context.Context, bookID string) (int, error) {
+	return s.cardRepo.CountByBook(ctx, bookID)
 }

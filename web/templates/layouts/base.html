@@ -54,24 +54,13 @@
             display: flex !important;
         }
 
-        /* Panneau secondaire contextuel coulissant (Niveau 2) */
-        #sidebar-secondary.is-open {
-            transform: translateX(0) !important;
-            opacity: 1 !important;
-            pointer-events: auto !important;
-        }
-
         /* Ajustement dynamique des marges du contenu principal */
         #content-wrapper.with-compact-nav {
             padding-left: 4rem !important; /* 64px */
         }
-        #content-wrapper.with-secondary-nav {
-            padding-left: 20rem !important; /* 64px + 256px = 320px */
-        }
         @media (max-width: 1023px) {
             #content-wrapper,
-            #content-wrapper.with-compact-nav,
-            #content-wrapper.with-secondary-nav {
+            #content-wrapper.with-compact-nav {
                 padding-left: 0 !important;
             }
         }
@@ -369,11 +358,6 @@
     <!-- Menu principal Niveau 1 -->
     {{template "sidebar" .}}
 
-    <!-- Panneau secondaire contextuel Niveau 2 (chargé dynamiquement via HTMX) -->
-    <div id="sidebar-secondary" class="fixed inset-y-0 z-20 flex w-72 max-w-[calc(100vw-4rem)] lg:w-64 flex-col border-r border-slate-200 bg-white shadow-xl transition-all duration-300 ease-in-out -translate-x-full opacity-0 pointer-events-none left-0 lg:left-16">
-        <div id="sidebar-secondary-content" class="h-full"></div>
-    </div>
-
     <!-- Conteneur de contenu principal avec marge réactive -->
     <div id="content-wrapper" class="min-w-0 overflow-x-hidden transition-all duration-300 ease-in-out lg:pl-64">
         <header class="sticky top-0 z-10 border-b border-blue-200 bg-blue-100/90 backdrop-blur">
@@ -500,16 +484,10 @@
         backdrop?.classList.add('hidden');
     }
 
-    // --- Logique Master-Detail Navigation (Niveau 1 compactable + Niveau 2 coulissant) ---
+    // --- Logique Navigation (Sidebar compactable + mobile) ---
     function toggleSidebarCompact() {
         const sidebar = document.getElementById('sidebar-primary');
         const wrapper = document.getElementById('content-wrapper');
-        const secondary = document.getElementById('sidebar-secondary');
-        
-        if (secondary && secondary.classList.contains('is-open')) {
-            closeSecondaryNav();
-            return;
-        }
 
         sidebar.classList.toggle('is-compact');
         if (sidebar.classList.contains('is-compact')) {
@@ -521,84 +499,26 @@
         }
     }
 
-    function openSecondaryNav(section) {
-        const sidebar = document.getElementById('sidebar-primary');
-        const secondary = document.getElementById('sidebar-secondary');
-        const wrapper = document.getElementById('content-wrapper');
-
-        // 1. Compacter le menu principal
-        sidebar.classList.add('is-compact');
-        
-        // 2. Ouvrir le volet secondaire
-        secondary.classList.add('is-open');
-
-        // 3. Décaler le contenu principal à 320px (64px + 256px)
-        wrapper.classList.remove('lg:pl-64', 'with-compact-nav');
-        wrapper.classList.add('with-secondary-nav');
-
-        // 4. Marquer le bouton actif
-        document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
-    }
-
-    function closeSecondaryNav(keepKnowledgeActive) {
-        closeMobileSidebar();
-        const sidebar = document.getElementById('sidebar-primary');
-        const secondary = document.getElementById('sidebar-secondary');
-        const wrapper = document.getElementById('content-wrapper');
-
-        if (!secondary || !secondary.classList.contains('is-open')) return;
-
-        // 1. Fermer le volet secondaire
-        secondary.classList.remove('is-open');
-
-        // 2. Réétendre le menu principal
-        sidebar.classList.remove('is-compact');
-
-        // 3. Rétablir la marge normale du contenu principal
-        wrapper.classList.remove('with-secondary-nav', 'with-compact-nav');
-        wrapper.classList.add('lg:pl-64');
-
-        // 4. Gérer l'état actif du bouton Connaissances
-        const isKnowledgePage = keepKnowledgeActive || window.location.pathname.startsWith('/knowledge/books') || window.location.pathname.startsWith('/knowledge/pages');
-        if (!isKnowledgePage) {
-            document.getElementById('btn-nav-connaissances')?.classList.remove('bg-blue-900/80', 'bg-blue-900/90', 'text-white', 'font-semibold', 'shadow-2xs');
-        } else {
-            document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
-        }
-    }
-
-    function selectNavConnaissances() {
-        closeSecondaryNav(true);
-        syncNavState('/knowledge/books');
-    }
-
     function syncNavState(targetPath) {
         const path = targetPath || window.location.pathname;
+        const knowLink = document.getElementById('nav-link-connaissances');
+        if (!knowLink) return;
         if (path.startsWith('/knowledge/books') || path.startsWith('/knowledge/pages')) {
-            document.getElementById('btn-nav-connaissances')?.classList.add('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
             document.querySelectorAll('#sidebar-primary a').forEach(a => {
                 a.classList.remove('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
             });
+            knowLink.classList.add('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
             const notesDetails = document.getElementById('nav-details-notes');
             if (notesDetails) {
                 notesDetails.open = false;
             }
         } else {
-            document.getElementById('btn-nav-connaissances')?.classList.remove('bg-blue-900/80', 'bg-blue-900/90', 'text-white', 'font-semibold', 'shadow-2xs');
+            knowLink.classList.remove('bg-blue-900/80', 'text-white', 'font-semibold', 'shadow-2xs');
         }
     }
 
-    function handleConnaissancesClick(e) {
-        if (e) e.preventDefault();
-        const secondary = document.getElementById('sidebar-secondary');
-        if (secondary && secondary.classList.contains('is-open')) {
-            closeSecondaryNav();
-        } else {
-            openSecondaryNav('knowledge');
-            if (window.htmx) {
-                htmx.ajax('GET', '/knowledge/sidebar', '#sidebar-secondary-content');
-            }
-        }
+    function closeSecondaryNav() {
+        closeMobileSidebar();
     }
 
     function setActiveMusicItem(el) {

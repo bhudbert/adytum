@@ -1,5 +1,4 @@
 @startuml sync_flow
-!theme toy
 
 title Adytum - Protocole de Synchronisation Bidirectionnelle Hub & Spoke (LWW)
 

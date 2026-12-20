@@ -191,3 +191,94 @@ func TestStructuredKnowledge_SQLite(t *testing.T) {
 		t.Fatalf("expected root book-1 after reparenting, got %s, err: %v", rootBookAfterMove, err)
 	}
 }
+
+func TestSQLite_LegacyRevisionCardsAutoMigration(t *testing.T) {
+	ctx := context.Background()
+	db, err := sharedsqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	_, err = db.ExecContext(ctx, `
+		CREATE TABLE metadata_categories (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_types (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_tags (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE revision_subjects (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			title TEXT NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
+			color TEXT NOT NULL DEFAULT '#4f46e5',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			deleted_at DATETIME NULL
+		);
+		CREATE TABLE revision_cards (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			subject_id INTEGER,
+			book_id TEXT,
+			title TEXT NOT NULL,
+			format TEXT NOT NULL DEFAULT 'TWO_STEPS',
+			step1_content TEXT NOT NULL DEFAULT '',
+			step2_content TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			deleted_at DATETIME NULL
+		);
+	`)
+	if err != nil {
+		t.Fatalf("setup legacy tables: %v", err)
+	}
+
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("initial ensure schema: %v", err)
+	}
+
+	_, err = db.ExecContext(ctx, `INSERT INTO knowledge_entries (id, title, entry_type, is_published) VALUES ('existing-book-go', 'Go Avancé', 'BOOK', 1)`)
+	if err != nil {
+		t.Fatalf("insert existing book: %v", err)
+	}
+
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO revision_subjects (id, title, description, color) VALUES
+			(1, 'go avancé', 'Ancien sujet Go', '#059669'),
+			(2, 'Vocabulaire Japonais', 'JLPT N5', '#e11d48');
+		INSERT INTO revision_cards (subject_id, title, step1_content) VALUES
+			(1, 'Goroutines', 'Lightweight threads'),
+			(2, 'Arigatou', 'Merci');
+	`)
+	if err != nil {
+		t.Fatalf("insert legacy subjects/cards: %v", err)
+	}
+
+	// Run schema migration twice to confirm idempotency
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("migrate 1: %v", err)
+	}
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("migrate 2: %v", err)
+	}
+
+	var bookID1, bookID2 string
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(book_id, '') FROM revision_cards WHERE title = 'Goroutines'`).Scan(&bookID1); err != nil {
+		t.Fatalf("query card 1: %v", err)
+	}
+	if bookID1 != "existing-book-go" {
+		t.Fatalf("expected card 1 to attach to existing-book-go, got %q", bookID1)
+	}
+
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(book_id, '') FROM revision_cards WHERE title = 'Arigatou'`).Scan(&bookID2); err != nil {
+		t.Fatalf("query card 2: %v", err)
+	}
+	if bookID2 != "migrated-rev-book-2" {
+		t.Fatalf("expected card 2 to attach to migrated-rev-book-2, got %q", bookID2)
+	}
+
+	var domTitle, domColor string
+	if err := db.QueryRowContext(ctx, `SELECT title, color FROM knowledge_domains WHERE id = 'migrated-rev-subj-2'`).Scan(&domTitle, &domColor); err != nil {
+		t.Fatalf("query migrated domain: %v", err)
+	}
+	if domTitle != "Vocabulaire Japonais" || domColor != "#e11d48" {
+		t.Fatalf("unexpected migrated domain: %q / %q", domTitle, domColor)
+	}
+}

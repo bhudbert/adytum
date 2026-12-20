@@ -200,7 +200,8 @@ func EnsureNotesSchema(ctx context.Context, db *sql.DB) error {
 
 	CREATE TABLE IF NOT EXISTS revision_cards (
 		id BIGSERIAL PRIMARY KEY,
-		subject_id BIGINT NOT NULL REFERENCES revision_subjects(id) ON DELETE CASCADE,
+		subject_id BIGINT REFERENCES revision_subjects(id) ON DELETE CASCADE,
+		book_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE,
 		title TEXT NOT NULL,
 		format VARCHAR(20) NOT NULL DEFAULT 'TWO_STEPS',
 		step1_content TEXT NOT NULL DEFAULT '',
@@ -231,7 +232,17 @@ func EnsureNotesSchema(ctx context.Context, db *sql.DB) error {
 			UPDATE revision_cards SET subject_id = (SELECT id FROM revision_subjects ORDER BY id ASC LIMIT 1) WHERE subject_id IS NULL;
 			ALTER TABLE revision_cards ALTER COLUMN subject_id SET NOT NULL;
 		END IF;
+		IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'revision_cards') THEN
+			IF NOT EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_name = 'revision_cards' AND column_name = 'book_id'
+			) THEN
+				ALTER TABLE revision_cards ADD COLUMN book_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE;
+			END IF;
+			ALTER TABLE revision_cards ALTER COLUMN subject_id DROP NOT NULL;
+		END IF;
 	END $$;
+	CREATE INDEX IF NOT EXISTS idx_revision_cards_book_id ON revision_cards(book_id);
 	`
 	_, _ = db.ExecContext(ctx, defensiveMigration)
 

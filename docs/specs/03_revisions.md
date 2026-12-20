@@ -122,9 +122,19 @@ type RevisionCardRepository interface {
 
 ## 4. Matrice des Routes HTTP et Endpoints HTMX
 
+> [!NOTE]
+> Les fiches de révision sont désormais rattachées aux **Manuels de Connaissances** (`revision_cards.book_id`, migration `025_revision_cards_book_id.sql`) et accessibles directement depuis **Connaissances** (`/knowledge/books`), le lecteur (`/read`) et le sommaire (`/toc`).
+
 | Méthode | Route / URL | Type / Fragment | Rôle et Comportement |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/knowledge/revisions` | Page `home` (`revision-hub`) | Hub central listant les sujets et statistiques de cartes |
+| `GET` | `/knowledge/books/{bookID}/revisions` | Page `home` (`knowledge-book-revisions`) | Gestionnaire des fiches de révision rattachées au manuel |
+| `POST` | `/knowledge/books/{bookID}/revisions/cards` | Redirect `303` | Création d'une fiche de révision pour ce manuel |
+| `GET` | `/knowledge/books/{bookID}/revisions/cards/{id}/edit` | Page `home` (`knowledge-book-revisions`) | Formulaire d'édition d'une fiche du manuel |
+| `POST` | `/knowledge/books/{bookID}/revisions/cards/{id}/update` | Redirect `303` | Mise à jour de la fiche |
+| `DELETE` | `/knowledge/books/{bookID}/revisions/cards/{id}` | Fragment `card-manage` | Suppression logique de la fiche |
+| `GET` | `/knowledge/books/{bookID}/revisions/play` | Page `home` (`knowledge-book-revisions-play`) | Démarre la session d'étude sur les fiches du manuel |
+| `GET` | `/knowledge/books/{bookID}/revisions/step` | Fragment `card-step` | Transition HTMX révélant l'étape ou la fiche suivante |
+| `GET` | `/knowledge/revisions` | *(Legacy)* Page `home` (`revision-hub`) | Ancien hub par sujets conservé pour compatibilité |
 | `GET` | `/knowledge/revisions/subjects/new` | Page `home` (`revision-new-subject`) | Formulaire de création de sujet |
 | `POST` | `/knowledge/revisions/subjects` | Redirect `303` | Création d'un sujet |
 | `GET` | `/knowledge/revisions/subjects/{id}/edit` | Page `home` (`revision-edit-subject`) | Formulaire d'édition du sujet |

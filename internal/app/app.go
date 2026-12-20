@@ -107,6 +107,7 @@ func Run() error {
 	var revisionCardRepo notesdomain.RevisionCardRepository
 	var knowledgeEntryRepo knowledgedomain.KnowledgeEntryRepository
 	var knowledgeHierarchyRepo knowledgedomain.KnowledgeHierarchyRepository
+	var knowledgeDomainRepo knowledgedomain.KnowledgeDomainRepository
 	var shoppingRepo practicaldomain.ShoppingRepository
 	var documentRepo documentsdomain.DocumentRepository
 	var audioRepo documentsdomain.AudioRepository
@@ -149,6 +150,7 @@ func Run() error {
 		revisionCardRepo = notespostgres.NewRevisionCardRepository(db)
 		knowledgeEntryRepo = knowledgepostgres.NewKnowledgeEntryRepository(db)
 		knowledgeHierarchyRepo = knowledgepostgres.NewKnowledgeHierarchyRepository(db)
+		knowledgeDomainRepo = knowledgepostgres.NewKnowledgeDomainRepository(db)
 		shoppingRepo = practicalpostgres.NewShoppingRepository(db)
 		documentRepo = documentspostgres.NewDocumentRepository(db)
 		audioRepo = documentspostgres.NewAudioRepository(db)
@@ -193,6 +195,7 @@ func Run() error {
 		revisionCardRepo = notessqlite.NewRevisionCardRepository(db)
 		knowledgeEntryRepo = knowledgesqlite.NewKnowledgeEntryRepository(db)
 		knowledgeHierarchyRepo = knowledgesqlite.NewKnowledgeHierarchyRepository(db)
+		knowledgeDomainRepo = knowledgesqlite.NewKnowledgeDomainRepository(db)
 		shoppingRepo = practicalsqlite.NewShoppingRepository(db)
 		documentRepo = documentssqlite.NewDocumentRepository(db)
 		audioRepo = documentssqlite.NewAudioRepository(db)
@@ -221,7 +224,7 @@ func Run() error {
 	timeBlockService := agendaapp.NewTimeBlockService(timeBlockRepo)
 	notesService := notesapp.NewKnowledgeService(noteEntryRepo, noteFieldDefRepo, notePropertyRepo, noteLinkRepo, noteCourseRepo)
 	revisionService := notesapp.NewRevisionService(revisionSubjectRepo, revisionCardRepo)
-	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeHierarchyRepo)
+	knowledgeService := knowledgeapp.NewKnowledgeService(knowledgeEntryRepo, knowledgeHierarchyRepo).WithDomainRepository(knowledgeDomainRepo)
 	shoppingService := practicalapp.NewShoppingService(shoppingRepo)
 	documentResizer := documentsdomain.NewDefaultImageResizer()
 	documentService := documentsapp.NewDocumentService(documentRepo, documentResizer, "./data/uploads")
@@ -367,7 +370,7 @@ func buildMux(
 	classificationHandler := classificationweb.NewHandler(metadataTypeService, metadataCategoryService, metadataTagService, categoryFieldService, renderer)
 	notesHandler := notesweb.NewHandler(notesService, metadataTypeService, metadataCategoryService, personService, projectService, taskService, audioService, renderer)
 	revisionHandler := notesweb.NewRevisionHandler(revisionService, renderer)
-	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataCategoryService, metadataTypeService, metadataTagService, renderer)
+	knowledgeHandler := knowledgeweb.NewHandler(knowledgeService, metadataCategoryService, metadataTypeService, metadataTagService, renderer).WithRevisions(revisionService)
 	shoppingHandler := practicalweb.NewShoppingHandler(shoppingService, renderer)
 	documentHandler := documentsweb.NewDocumentHandler(documentService, audioService, metadataCategoryService, personService, renderer)
 	syncAPIHandler := syncapi.NewAPIHandler(syncService)
@@ -532,15 +535,26 @@ func buildMux(
 	mux.HandleFunc("POST /knowledge/{id}/links", notesHandler.AddLink)
 	mux.HandleFunc("DELETE /knowledge/{id}/links/{linkID}", notesHandler.DeleteLink)
 
-	// Nouveau module Connaissances Structurées (Manuels, chapitres et pages hiérarchiques)
+	// Nouveau module Connaissances Structurées (Domaines autonomes, manuels, chapitres et pages hiérarchiques)
+	mux.HandleFunc("GET /knowledge/books", knowledgeHandler.HubPage)
 	mux.HandleFunc("GET /knowledge/sidebar", knowledgeHandler.Sidebar)
+	mux.HandleFunc("GET /knowledge/domains/new", knowledgeHandler.NewDomainForm)
+	mux.HandleFunc("POST /knowledge/domains", knowledgeHandler.CreateDomain)
 	mux.HandleFunc("GET /knowledge/domains/{id}/edit", knowledgeHandler.EditDomainForm)
 	mux.HandleFunc("GET /knowledge/domains/{id}/header", knowledgeHandler.DomainHeader)
 	mux.HandleFunc("PUT /knowledge/domains/{id}", knowledgeHandler.UpdateDomain)
 	mux.HandleFunc("POST /knowledge/domains/{id}/update", knowledgeHandler.UpdateDomain)
+	mux.HandleFunc("DELETE /knowledge/domains/{id}", knowledgeHandler.DeleteDomain)
 	mux.HandleFunc("GET /knowledge/books/{bookID}/read", knowledgeHandler.ReaderPage)
 	mux.HandleFunc("GET /knowledge/books/{bookID}/read/{pageID}", knowledgeHandler.ReaderPage)
 	mux.HandleFunc("GET /knowledge/books/{bookID}/toc", knowledgeHandler.TOCPage)
+	mux.HandleFunc("GET /knowledge/books/{bookID}/revisions", knowledgeHandler.BookRevisionsPage)
+	mux.HandleFunc("POST /knowledge/books/{bookID}/revisions/cards", knowledgeHandler.CreateBookRevisionCard)
+	mux.HandleFunc("GET /knowledge/books/{bookID}/revisions/cards/{id}/edit", knowledgeHandler.EditBookRevisionCardForm)
+	mux.HandleFunc("POST /knowledge/books/{bookID}/revisions/cards/{id}/update", knowledgeHandler.UpdateBookRevisionCard)
+	mux.HandleFunc("DELETE /knowledge/books/{bookID}/revisions/cards/{id}", knowledgeHandler.DeleteBookRevisionCard)
+	mux.HandleFunc("GET /knowledge/books/{bookID}/revisions/play", knowledgeHandler.PlayBookRevisions)
+	mux.HandleFunc("GET /knowledge/books/{bookID}/revisions/step", knowledgeHandler.StepBookRevisions)
 	mux.HandleFunc("PUT /knowledge/books/{bookID}/reorder", knowledgeHandler.Reorder)
 	mux.HandleFunc("POST /knowledge/books/{bookID}/reorder", knowledgeHandler.Reorder)
 	mux.HandleFunc("POST /knowledge/books", knowledgeHandler.CreateBook)
