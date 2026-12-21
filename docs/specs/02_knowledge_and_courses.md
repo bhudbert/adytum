@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS knowledge_domains (
     description TEXT NOT NULL DEFAULT '',
     color VARCHAR(32) NOT NULL DEFAULT '#4f46e5',
     icon VARCHAR(32) NOT NULL DEFAULT '',
+    icon_tone VARCHAR(16) NOT NULL DEFAULT 'light', -- 'light' (#f8fafc) ou 'dark' (#0f172a)
     display_order INT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

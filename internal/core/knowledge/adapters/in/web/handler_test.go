@@ -87,7 +87,7 @@ func TestKnowledgeWebHandler(t *testing.T) {
 	domRepo := sqlite.NewKnowledgeDomainRepository(db)
 	svc := application.NewKnowledgeService(entryRepo, hierRepo).WithDomainRepository(domRepo)
 
-	dom, err := svc.CreateDomain(ctx, "Musique & Théorie", "Manuels musicaux", "#059669", "🎵", nil)
+	dom, err := svc.CreateDomain(ctx, "Musique & Théorie", "Manuels musicaux", "#059669", "music", "light", nil)
 	if err != nil {
 		t.Fatalf("create domain: %v", err)
 	}

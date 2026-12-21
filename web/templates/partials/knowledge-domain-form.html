@@ -1,5 +1,5 @@
 {{define "knowledge-domain-form"}}
-<div class="max-w-2xl mx-auto space-y-6">
+<div class="wide-layout mx-auto space-y-6" data-layout-width="90%">
     <div class="flex items-center gap-3">
         <a href="/knowledge/books" class="text-slate-400 hover:text-slate-700 transition" title="Retour aux Connaissances">
             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -8,7 +8,7 @@
         </a>
         <div>
             <h1 class="text-lg font-bold text-slate-900">{{if .Domain.ID}}Modifier le Domaine{{else}}Nouveau Domaine de Connaissances{{end}}</h1>
-            <p class="text-xs text-slate-500">Définissez l'intitulé, la filiation éventuelle, l'icône et la couleur de la bulle.</p>
+            <p class="text-xs text-slate-500">Définissez l'intitulé, la filiation éventuelle, la couleur de la bulle et son icône monochrome.</p>
         </div>
     </div>
 
@@ -21,115 +21,171 @@
 
         {{$currentColor := .Domain.Color}}
         {{if not $currentColor}}{{$currentColor = "#4f46e5"}}{{end}}
+        {{$currentTone := .Domain.IconTone}}
+        {{if not $currentTone}}{{$currentTone = "light"}}{{end}}
 
         <form class="space-y-6" action="{{if .Domain.ID}}/knowledge/domains/{{.Domain.ID}}/update{{else}}/knowledge/domains{{end}}" method="post">
             <!-- Aperçu en direct de la bulle et du titre -->
-            <div class="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3">
+            <div class="flex items-center gap-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3.5">
                 <span id="domain-bubble-preview"
-                      class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg text-white shadow-xs transition-all"
-                      style="background-color: {{$currentColor}};">{{.Domain.Icon}}</span>
+                      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-xs transition-all border border-black/5"
+                      style="background-color: {{$currentColor}}; color: {{.Domain.IconTextColor}};">
+                    {{if .Domain.Icon}}{{domainIconSVG .Domain.Icon "h-5 w-5"}}{{end}}
+                </span>
                 <div class="min-w-0">
                     <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Aperçu de la bulle</p>
                     <p id="domain-title-preview" class="text-sm font-bold text-slate-900 truncate">{{if .Domain.Title}}{{.Domain.Title}}{{else}}Nom du domaine{{end}}</p>
                 </div>
             </div>
 
-            <!-- Titre du Domaine -->
-            <div class="space-y-2">
-                <label for="title" class="text-sm font-semibold text-slate-700">Titre du Domaine <span class="text-rose-500">*</span></label>
-                <input id="title" name="title" type="text" required
-                       value="{{.Domain.Title}}"
-                       oninput="document.getElementById('domain-title-preview').textContent = this.value.trim() || 'Nom du domaine'"
-                       placeholder="Ex: DevOps & Cloud, Musique, Architecture Logicielle..."
-                       class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-            </div>
+            <div class="grid gap-6 md:grid-cols-2">
+                <!-- Titre du Domaine -->
+                <div class="space-y-2">
+                    <label for="title" class="text-sm font-semibold text-slate-700">Titre du Domaine <span class="text-rose-500">*</span></label>
+                    <input id="title" name="title" type="text" required
+                           value="{{.Domain.Title}}"
+                           oninput="document.getElementById('domain-title-preview').textContent = this.value.trim() || 'Nom du domaine'"
+                           placeholder="Ex: DevOps & Cloud, Musique, Architecture Logicielle..."
+                           class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                </div>
 
-            <!-- Filiation : Domaine parent (optionnel -> 1 niveau de sous-domaine) -->
-            <div class="space-y-2">
-                <label for="parent_id" class="text-sm font-semibold text-slate-700">Domaine parent (optionnel)</label>
-                {{if .HasChildren}}
-                <input type="hidden" name="parent_id" value="">
-                <p class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
-                    Ce domaine possède déjà des sous-domaines et reste donc un domaine principal.
-                </p>
-                {{else}}
-                <select id="parent_id" name="parent_id"
-                        class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                    <option value="">-- Aucun (Domaine principal) --</option>
-                    {{range .ParentDomains}}
-                    <option value="{{.ID}}" {{if eq .ID $.Domain.ParentIDValue}}selected{{end}}>{{if .Icon}}{{.Icon}} {{end}}{{.Title}}</option>
+                <!-- Filiation : Domaine parent (optionnel -> 1 niveau de sous-domaine) -->
+                <div class="space-y-2">
+                    <label for="parent_id" class="text-sm font-semibold text-slate-700">Domaine parent (optionnel)</label>
+                    {{if .HasChildren}}
+                    <input type="hidden" name="parent_id" value="">
+                    <p class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+                        Ce domaine possède déjà des sous-domaines et reste donc un domaine principal.
+                    </p>
+                    {{else}}
+                    <select id="parent_id" name="parent_id"
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
+                        <option value="">-- Aucun (Domaine principal) --</option>
+                        {{range .ParentDomains}}
+                        <option value="{{.ID}}" {{if eq .ID $.Domain.ParentIDValue}}selected{{end}}>{{.Title}}</option>
+                        {{end}}
+                    </select>
+                    <p class="text-[11px] text-slate-500">Sélectionnez un domaine principal pour créer un sous-domaine rattaché.</p>
                     {{end}}
-                </select>
-                <p class="text-[11px] text-slate-500">Sélectionnez un domaine principal pour créer un sous-domaine rattaché.</p>
-                {{end}}
+                </div>
             </div>
 
             <!-- Description -->
             <div class="space-y-2">
                 <label for="description" class="text-sm font-semibold text-slate-700">Description</label>
-                <textarea id="description" name="description" rows="3"
+                <textarea id="description" name="description" rows="2"
                           placeholder="Ex: Manuels de référence, cours structurés et guides pratiques..."
                           class="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 leading-relaxed">{{.Domain.Description}}</textarea>
             </div>
 
-            <!-- Icône dans la bulle -->
-            <div class="space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                    <label for="domain-icon-input" class="text-sm font-semibold text-slate-700">Icône dans la bulle</label>
-                    <button type="button" onclick="selectDomainIcon('')"
-                            class="text-[11px] font-medium text-slate-500 hover:text-slate-800 underline cursor-pointer">
-                        Sans icône
-                    </button>
+            <div class="grid gap-6 md:grid-cols-3 items-start">
+                <!-- Couleur de la bulle (2/3 largeur) -->
+                <div class="space-y-3 md:col-span-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="text-sm font-semibold text-slate-700">Couleur de la bulle</label>
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                            <span>Personnalisée :</span>
+                            <input type="color" id="domain-color-picker" value="{{$currentColor}}"
+                                   oninput="selectDomainColor(this.value, true)"
+                                   class="h-7 w-9 rounded-lg border border-slate-300 bg-white p-0.5 cursor-pointer">
+                        </label>
+                    </div>
+                    <input type="hidden" id="domain-color-input" name="color" value="{{$currentColor}}">
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Tons profonds & vifs -->
+                        <button type="button" onclick="selectDomainColor('#4f46e5', true)" data-color="#4f46e5" style="background-color: #4f46e5;" title="Indigo"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#4f46e5"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#1d4ed8', true)" data-color="#1d4ed8" style="background-color: #1d4ed8;" title="Bleu royal"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#1d4ed8"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#0284c7', true)" data-color="#0284c7" style="background-color: #0284c7;" title="Bleu ciel"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#0284c7"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#0d9488', true)" data-color="#0d9488" style="background-color: #0d9488;" title="Turquoise"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#0d9488"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#059669', true)" data-color="#059669" style="background-color: #059669;" title="Émeraude"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#059669"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#65a30d', true)" data-color="#65a30d" style="background-color: #65a30d;" title="Citron vert"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#65a30d"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#d97706', true)" data-color="#d97706" style="background-color: #d97706;" title="Ambre"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#d97706"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#ea580c', true)" data-color="#ea580c" style="background-color: #ea580c;" title="Orange"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#ea580c"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#e11d48', true)" data-color="#e11d48" style="background-color: #e11d48;" title="Framboise"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#e11d48"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#db2777', true)" data-color="#db2777" style="background-color: #db2777;" title="Magenta"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#db2777"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#7c3aed', true)" data-color="#7c3aed" style="background-color: #7c3aed;" title="Violet"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#7c3aed"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#475569', true)" data-color="#475569" style="background-color: #475569;" title="Ardoise"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#475569"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#1e293b', true)" data-color="#1e293b" style="background-color: #1e293b;" title="Anthracite"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#1e293b"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-black/10 hover:scale-105{{end}}"></button>
+
+                        <!-- Tons clairs & pastel -->
+                        <button type="button" onclick="selectDomainColor('#e0e7ff', true)" data-color="#e0e7ff" style="background-color: #e0e7ff;" title="Indigo pastel"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#e0e7ff"}}ring-2 ring-offset-2 ring-indigo-500 border-slate-400 scale-110{{else}}border-slate-300 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#bae6fd', true)" data-color="#bae6fd" style="background-color: #bae6fd;" title="Ciel pastel"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#bae6fd"}}ring-2 ring-offset-2 ring-indigo-500 border-slate-400 scale-110{{else}}border-slate-300 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#bbf7d0', true)" data-color="#bbf7d0" style="background-color: #bbf7d0;" title="Menthe pastel"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#bbf7d0"}}ring-2 ring-offset-2 ring-indigo-500 border-slate-400 scale-110{{else}}border-slate-300 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#fde68a', true)" data-color="#fde68a" style="background-color: #fde68a;" title="Jaune pastel"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#fde68a"}}ring-2 ring-offset-2 ring-indigo-500 border-slate-400 scale-110{{else}}border-slate-300 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#fecdd3', true)" data-color="#fecdd3" style="background-color: #fecdd3;" title="Rose pastel"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#fecdd3"}}ring-2 ring-offset-2 ring-indigo-500 border-slate-400 scale-110{{else}}border-slate-300 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#e9d5ff', true)" data-color="#e9d5ff" style="background-color: #e9d5ff;" title="Lavande pastel"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#e9d5ff"}}ring-2 ring-offset-2 ring-indigo-500 border-slate-400 scale-110{{else}}border-slate-300 hover:scale-105{{end}}"></button>
+                        <button type="button" onclick="selectDomainColor('#e2e8f0', true)" data-color="#e2e8f0" style="background-color: #e2e8f0;" title="Gris clair"
+                                class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all cursor-pointer {{if eq $currentColor "#e2e8f0"}}ring-2 ring-offset-2 ring-indigo-500 border-slate-400 scale-110{{else}}border-slate-300 hover:scale-105{{end}}"></button>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <input id="domain-icon-input" name="icon" type="text" maxlength="16"
-                           value="{{.Domain.Icon}}"
-                           oninput="updateDomainIconPreview(this.value)"
-                           placeholder="Ex: 📚"
-                           class="w-24 rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-base text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" onclick="selectDomainIcon('📚')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">📚</button>
-                        <button type="button" onclick="selectDomainIcon('💻')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">💻</button>
-                        <button type="button" onclick="selectDomainIcon('⚙️')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">⚙️</button>
-                        <button type="button" onclick="selectDomainIcon('☁️')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">☁️</button>
-                        <button type="button" onclick="selectDomainIcon('🔐')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">🔐</button>
-                        <button type="button" onclick="selectDomainIcon('🧪')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">🧪</button>
-                        <button type="button" onclick="selectDomainIcon('🧠')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">🧠</button>
-                        <button type="button" onclick="selectDomainIcon('🎵')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">🎵</button>
-                        <button type="button" onclick="selectDomainIcon('🏗️')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">🏗️</button>
-                        <button type="button" onclick="selectDomainIcon('⚖️')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">⚖️</button>
-                        <button type="button" onclick="selectDomainIcon('🌍')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">🌍</button>
-                        <button type="button" onclick="selectDomainIcon('📊')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">📊</button>
-                        <button type="button" onclick="selectDomainIcon('🎨')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">🎨</button>
-                        <button type="button" onclick="selectDomainIcon('📐')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">📐</button>
-                        <button type="button" onclick="selectDomainIcon('✍️')" class="domain-icon-btn flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-base hover:bg-indigo-50 hover:border-indigo-300 transition cursor-pointer">✍️</button>
+                <!-- Couleur de l'icône (Blanc / Noir) -->
+                <div class="space-y-2.5">
+                    <label class="text-sm font-semibold text-slate-700">Teinte de l'icône</label>
+                    <input type="hidden" id="domain-icon-tone-input" name="icon_tone" value="{{$currentTone}}">
+                    <div>
+                        <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 gap-1">
+                            <button type="button" id="tone-btn-light" onclick="selectDomainIconTone('light')"
+                                    class="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition cursor-pointer {{if ne $currentTone "dark"}}bg-white text-slate-900 shadow-2xs{{else}}text-slate-600 hover:text-slate-900{{end}}">
+                                <span class="h-3.5 w-3.5 rounded-full border border-slate-300" style="background-color: #f8fafc;"></span>
+                                Blanc
+                            </button>
+                            <button type="button" id="tone-btn-dark" onclick="selectDomainIconTone('dark')"
+                                    class="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-semibold transition cursor-pointer {{if eq $currentTone "dark"}}bg-white text-slate-900 shadow-2xs{{else}}text-slate-600 hover:text-slate-900{{end}}">
+                                <span class="h-3.5 w-3.5 rounded-full border border-slate-400" style="background-color: #0f172a;"></span>
+                                Noir
+                            </button>
+                        </div>
                     </div>
+                    <p class="text-[11px] text-slate-500">S'adapte automatiquement à la couleur de bulle, commutable librement.</p>
                 </div>
             </div>
 
-            <!-- Couleur de la bulle -->
+            <!-- Tableau des icônes thématiques -->
             <div class="space-y-3">
-                <label class="text-sm font-semibold text-slate-700">Couleur de la bulle</label>
-                <div class="flex flex-wrap items-center gap-3">
-                    <input type="hidden" id="domain-color-input" name="color" value="{{$currentColor}}">
+                <div class="flex items-center justify-between gap-2">
+                    <label class="text-sm font-semibold text-slate-700">Icône thématique dans la bulle</label>
+                    <button type="button" onclick="selectDomainIcon('', null)"
+                            class="text-xs font-medium text-slate-500 hover:text-slate-800 underline cursor-pointer">
+                        Sans icône
+                    </button>
+                </div>
+                <input type="hidden" id="domain-icon-input" name="icon" value="{{.Domain.Icon}}">
 
-                    <button type="button" onclick="selectDomainColor('#4f46e5')" data-color="#4f46e5" style="background-color: #4f46e5;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#4f46e5"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
-                    <button type="button" onclick="selectDomainColor('#059669')" data-color="#059669" style="background-color: #059669;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#059669"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
-                    <button type="button" onclick="selectDomainColor('#d97706')" data-color="#d97706" style="background-color: #d97706;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#d97706"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
-                    <button type="button" onclick="selectDomainColor('#e11d48')" data-color="#e11d48" style="background-color: #e11d48;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#e11d48"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
-                    <button type="button" onclick="selectDomainColor('#0284c7')" data-color="#0284c7" style="background-color: #0284c7;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#0284c7"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
-                    <button type="button" onclick="selectDomainColor('#7c3aed')" data-color="#7c3aed" style="background-color: #7c3aed;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#7c3aed"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
-                    <button type="button" onclick="selectDomainColor('#0d9488')" data-color="#0d9488" style="background-color: #0d9488;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#0d9488"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
-                    <button type="button" onclick="selectDomainColor('#475569')" data-color="#475569" style="background-color: #475569;"
-                            class="domain-color-btn h-8 w-8 rounded-full border-2 transition-all flex items-center justify-center cursor-pointer {{if eq $currentColor "#475569"}}ring-2 ring-offset-2 ring-indigo-500 border-white scale-110{{else}}border-transparent hover:scale-105{{end}}"></button>
+                <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-200"
+                     style="display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 1px;">
+                    {{range domainIcons}}
+                    <button type="button"
+                            onclick="selectDomainIcon('{{.Key}}', this)"
+                            data-icon-key="{{.Key}}"
+                            title="{{.Label}}"
+                            class="domain-icon-btn flex items-center gap-2.5 px-3 py-2.5 text-left transition cursor-pointer {{if eq $.Domain.Icon .Key}}bg-indigo-50 text-indigo-800 font-semibold{{else}}bg-white text-slate-700 hover:bg-slate-50 hover:text-indigo-700{{end}}">
+                        <span class="domain-icon-svg flex h-7 w-7 shrink-0 items-center justify-center rounded-lg {{if eq $.Domain.Icon .Key}}bg-indigo-100 text-indigo-700{{else}}bg-slate-100 text-slate-600{{end}}">
+                            {{domainIconSVG .Key "h-4 w-4"}}
+                        </span>
+                        <span class="text-xs truncate">{{.Label}}</span>
+                    </button>
+                    {{end}}
                 </div>
             </div>
 
@@ -148,36 +204,97 @@
 </div>
 
 <script>
-function selectDomainColor(hex) {
+function isLightHexColor(hex) {
+    if (!hex || hex.length < 7) return false;
+    const clean = hex.replace('#', '');
+    const r = parseInt(clean.substring(0, 2), 16);
+    const g = parseInt(clean.substring(2, 4), 16);
+    const b = parseInt(clean.substring(4, 6), 16);
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return false;
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance > 0.65;
+}
+
+function selectDomainColor(hex, autoTone) {
     document.getElementById('domain-color-input').value = hex;
+    const picker = document.getElementById('domain-color-picker');
+    if (picker && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+        picker.value = hex;
+    }
     const preview = document.getElementById('domain-bubble-preview');
     if (preview) {
         preview.style.backgroundColor = hex;
     }
     document.querySelectorAll('.domain-color-btn').forEach(btn => {
-        if (btn.getAttribute('data-color') === hex) {
-            btn.classList.add('ring-2', 'ring-offset-2', 'ring-indigo-500', 'border-white', 'scale-110');
-            btn.classList.remove('border-transparent');
+        if (btn.getAttribute('data-color').toLowerCase() === hex.toLowerCase()) {
+            btn.classList.add('ring-2', 'ring-offset-2', 'ring-indigo-500', 'scale-110');
         } else {
-            btn.classList.remove('ring-2', 'ring-offset-2', 'ring-indigo-500', 'border-white', 'scale-110');
-            btn.classList.add('border-transparent');
+            btn.classList.remove('ring-2', 'ring-offset-2', 'ring-indigo-500', 'scale-110');
         }
     });
-}
-
-function selectDomainIcon(icon) {
-    const input = document.getElementById('domain-icon-input');
-    if (input) {
-        input.value = icon;
+    if (autoTone) {
+        selectDomainIconTone(isLightHexColor(hex) ? 'dark' : 'light');
     }
-    updateDomainIconPreview(icon);
 }
 
-function updateDomainIconPreview(icon) {
+function selectDomainIconTone(tone) {
+    const normalized = (tone === 'dark') ? 'dark' : 'light';
+    document.getElementById('domain-icon-tone-input').value = normalized;
     const preview = document.getElementById('domain-bubble-preview');
     if (preview) {
-        preview.textContent = (icon || '').trim();
+        preview.style.color = (normalized === 'dark') ? '#0f172a' : '#f8fafc';
     }
+    const lightBtn = document.getElementById('tone-btn-light');
+    const darkBtn = document.getElementById('tone-btn-dark');
+    if (lightBtn && darkBtn) {
+        if (normalized === 'dark') {
+            darkBtn.classList.add('bg-white', 'text-slate-900', 'shadow-2xs');
+            darkBtn.classList.remove('text-slate-600');
+            lightBtn.classList.remove('bg-white', 'text-slate-900', 'shadow-2xs');
+            lightBtn.classList.add('text-slate-600');
+        } else {
+            lightBtn.classList.add('bg-white', 'text-slate-900', 'shadow-2xs');
+            lightBtn.classList.remove('text-slate-600');
+            darkBtn.classList.remove('bg-white', 'text-slate-900', 'shadow-2xs');
+            darkBtn.classList.add('text-slate-600');
+        }
+    }
+}
+
+function selectDomainIcon(key, btnEl) {
+    document.getElementById('domain-icon-input').value = key;
+    const preview = document.getElementById('domain-bubble-preview');
+    if (preview) {
+        const svgWrap = btnEl ? btnEl.querySelector('.domain-icon-svg') : null;
+        if (svgWrap) {
+            preview.innerHTML = svgWrap.innerHTML;
+            const svg = preview.querySelector('svg');
+            if (svg) {
+                svg.classList.remove('h-4', 'w-4');
+                svg.classList.add('h-5', 'w-5');
+            }
+        } else {
+            preview.innerHTML = '';
+        }
+    }
+    document.querySelectorAll('.domain-icon-btn').forEach(btn => {
+        const badge = btn.querySelector('.domain-icon-svg');
+        if (key && btn.getAttribute('data-icon-key') === key) {
+            btn.classList.add('bg-indigo-50', 'text-indigo-800', 'font-semibold');
+            btn.classList.remove('bg-white', 'text-slate-700');
+            if (badge) {
+                badge.classList.add('bg-indigo-100', 'text-indigo-700');
+                badge.classList.remove('bg-slate-100', 'text-slate-600');
+            }
+        } else {
+            btn.classList.remove('bg-indigo-50', 'text-indigo-800', 'font-semibold');
+            btn.classList.add('bg-white', 'text-slate-700');
+            if (badge) {
+                badge.classList.remove('bg-indigo-100', 'text-indigo-700');
+                badge.classList.add('bg-slate-100', 'text-slate-600');
+            }
+        }
+    });
 }
 </script>
 {{end}}

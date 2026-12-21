@@ -42,6 +42,8 @@ func NewRenderer() (*Renderer, error) {
 		"add": func(a, b int) int {
 			return a + b
 		},
+		"domainIcons": DomainIcons,
+		"domainIconSVG": RenderDomainIcon,
 	})
 	tpl, err = tpl.ParseFiles(files...)
 	if err != nil {

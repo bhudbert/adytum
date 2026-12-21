@@ -372,12 +372,12 @@ func (r *SyncRepository) ExportChangesSince(ctx context.Context, since time.Time
 
 	// 11b. Knowledge Domains (UUID-based autonomous domains)
 	{
-		rows, err := r.db.QueryContext(ctx, `SELECT id, parent_id, title, COALESCE(slug, ''), COALESCE(description, ''), COALESCE(color, '#4f46e5'), COALESCE(icon, ''), display_order, created_at, updated_at, deleted_at FROM knowledge_domains WHERE updated_at > $1`, since)
+		rows, err := r.db.QueryContext(ctx, `SELECT id, parent_id, title, COALESCE(slug, ''), COALESCE(description, ''), COALESCE(color, '#4f46e5'), COALESCE(icon, ''), COALESCE(icon_tone, 'light'), display_order, created_at, updated_at, deleted_at FROM knowledge_domains WHERE updated_at > $1`, since)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var item knowledgedomain.KnowledgeDomain
-				if err := rows.Scan(&item.ID, &item.ParentID, &item.Title, &item.Slug, &item.Description, &item.Color, &item.Icon, &item.DisplayOrder, &item.CreatedAt, &item.UpdatedAt, &item.DeletedAt); err == nil {
+				if err := rows.Scan(&item.ID, &item.ParentID, &item.Title, &item.Slug, &item.Description, &item.Color, &item.Icon, &item.IconTone, &item.DisplayOrder, &item.CreatedAt, &item.UpdatedAt, &item.DeletedAt); err == nil {
 					payload.KnowledgeDomains = append(payload.KnowledgeDomains, item)
 				}
 			}
@@ -887,12 +887,16 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 		if color == "" {
 			color = "#4f46e5"
 		}
+		iconTone := item.IconTone
+		if iconTone == "" {
+			iconTone = "light"
+		}
 		if exists {
-			_, err = tx.ExecContext(ctx, `UPDATE knowledge_domains SET parent_id=$1, title=$2, slug=$3, description=$4, color=$5, icon=$6, display_order=$7, updated_at=$8, deleted_at=$9 WHERE id=$10`,
-				item.ParentID, item.Title, item.Slug, item.Description, color, item.Icon, item.DisplayOrder, item.UpdatedAt, item.DeletedAt, item.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE knowledge_domains SET parent_id=$1, title=$2, slug=$3, description=$4, color=$5, icon=$6, icon_tone=$7, display_order=$8, updated_at=$9, deleted_at=$10 WHERE id=$11`,
+				item.ParentID, item.Title, item.Slug, item.Description, color, item.Icon, iconTone, item.DisplayOrder, item.UpdatedAt, item.DeletedAt, item.ID)
 		} else {
-			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_domains (id, parent_id, title, slug, description, color, icon, display_order, created_at, updated_at, deleted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-				item.ID, item.ParentID, item.Title, item.Slug, item.Description, color, item.Icon, item.DisplayOrder, item.CreatedAt, item.UpdatedAt, item.DeletedAt)
+			_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_domains (id, parent_id, title, slug, description, color, icon, icon_tone, display_order, created_at, updated_at, deleted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+				item.ID, item.ParentID, item.Title, item.Slug, item.Description, color, item.Icon, iconTone, item.DisplayOrder, item.CreatedAt, item.UpdatedAt, item.DeletedAt)
 		}
 		if err == nil {
 			appliedCount++

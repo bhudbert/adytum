@@ -84,6 +84,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		description TEXT NOT NULL DEFAULT '',
 		color VARCHAR(32) NOT NULL DEFAULT '#4f46e5',
 		icon VARCHAR(32) NOT NULL DEFAULT '',
+		icon_tone VARCHAR(16) NOT NULL DEFAULT 'light',
 		display_order INT NOT NULL DEFAULT 0,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -97,6 +98,9 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		END IF;
 		IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_domains' AND column_name = 'icon') THEN
 			ALTER TABLE knowledge_domains ADD COLUMN icon VARCHAR(32) NOT NULL DEFAULT '';
+		END IF;
+		IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_domains' AND column_name = 'icon_tone') THEN
+			ALTER TABLE knowledge_domains ADD COLUMN icon_tone VARCHAR(16) NOT NULL DEFAULT 'light';
 		END IF;
 	END $$;
 

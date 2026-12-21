@@ -1,5 +1,5 @@
 -- 026_knowledge_domains_hierarchy_icon.sql (PostgreSQL)
--- Ajout de la filiation (sous-domaines via parent_id) et d'une icône sur knowledge_domains
+-- Ajout de la filiation (sous-domaines via parent_id), d'une icône et de sa teinte (light/dark) sur knowledge_domains
 
 DO $$
 BEGIN
@@ -9,6 +9,9 @@ BEGIN
         END IF;
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_domains' AND column_name = 'icon') THEN
             ALTER TABLE knowledge_domains ADD COLUMN icon VARCHAR(32) NOT NULL DEFAULT '';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_domains' AND column_name = 'icon_tone') THEN
+            ALTER TABLE knowledge_domains ADD COLUMN icon_tone VARCHAR(16) NOT NULL DEFAULT 'light';
         END IF;
     END IF;
 END $$;

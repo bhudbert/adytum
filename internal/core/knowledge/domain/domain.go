@@ -13,6 +13,11 @@ var (
 	ErrInvalidDomainParent = errors.New("un domaine ne peut pas être son propre parent")
 )
 
+const (
+	IconToneLight = "light"
+	IconToneDark  = "dark"
+)
+
 type KnowledgeDomain struct {
 	ID           string     `json:"id"`
 	ParentID     *string    `json:"parent_id,omitempty"`
@@ -21,6 +26,7 @@ type KnowledgeDomain struct {
 	Description  string     `json:"description"`
 	Color        string     `json:"color"`
 	Icon         string     `json:"icon"`
+	IconTone     string     `json:"icon_tone"`
 	DisplayOrder int        `json:"display_order"`
 	BookCount    int        `json:"book_count,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
@@ -35,6 +41,14 @@ func (d KnowledgeDomain) ParentIDValue() string {
 	return *d.ParentID
 }
 
+// IconTextColor retourne la couleur CSS quasi blanche ou quasi noire pour l'icône dans la bulle.
+func (d KnowledgeDomain) IconTextColor() string {
+	if strings.EqualFold(strings.TrimSpace(d.IconTone), IconToneDark) {
+		return "#0f172a"
+	}
+	return "#f8fafc"
+}
+
 func (d *KnowledgeDomain) Validate() error {
 	d.Title = strings.TrimSpace(d.Title)
 	if d.Title == "" {
@@ -46,6 +60,11 @@ func (d *KnowledgeDomain) Validate() error {
 		d.Color = "#4f46e5"
 	}
 	d.Icon = strings.TrimSpace(d.Icon)
+	if strings.EqualFold(strings.TrimSpace(d.IconTone), IconToneDark) {
+		d.IconTone = IconToneDark
+	} else {
+		d.IconTone = IconToneLight
+	}
 	if d.ParentID != nil {
 		trimmed := strings.TrimSpace(*d.ParentID)
 		if trimmed == "" {

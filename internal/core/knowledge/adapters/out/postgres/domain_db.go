@@ -22,11 +22,11 @@ func (r *KnowledgeDomainRepository) Create(ctx context.Context, d *domain.Knowle
 		return fmt.Errorf("knowledge domain validate: %w", err)
 	}
 	const query = `
-	INSERT INTO knowledge_domains (id, parent_id, title, slug, description, color, icon, display_order, created_at, updated_at)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+	INSERT INTO knowledge_domains (id, parent_id, title, slug, description, color, icon, icon_tone, display_order, created_at, updated_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
 	RETURNING created_at, updated_at;
 	`
-	if err := r.db.QueryRowContext(ctx, query, d.ID, d.ParentID, d.Title, d.Slug, d.Description, d.Color, d.Icon, d.DisplayOrder).Scan(&d.CreatedAt, &d.UpdatedAt); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, d.ID, d.ParentID, d.Title, d.Slug, d.Description, d.Color, d.Icon, d.IconTone, d.DisplayOrder).Scan(&d.CreatedAt, &d.UpdatedAt); err != nil {
 		return fmt.Errorf("knowledge domain create postgres: %w", err)
 	}
 	return nil
@@ -35,7 +35,7 @@ func (r *KnowledgeDomainRepository) Create(ctx context.Context, d *domain.Knowle
 func (r *KnowledgeDomainRepository) GetByID(ctx context.Context, id string) (*domain.KnowledgeDomain, error) {
 	const query = `
 	SELECT d.id, d.parent_id, d.title, COALESCE(d.slug, ''), COALESCE(d.description, ''),
-	       COALESCE(d.color, '#4f46e5'), COALESCE(d.icon, ''),
+	       COALESCE(d.color, '#4f46e5'), COALESCE(d.icon, ''), COALESCE(d.icon_tone, 'light'),
 	       d.display_order, d.created_at, d.updated_at, d.deleted_at,
 	       (SELECT COUNT(*) FROM knowledge_entries e WHERE e.domain_id = d.id AND e.entry_type = 'BOOK' AND e.deleted_at IS NULL) AS book_count
 	FROM knowledge_domains d
@@ -43,7 +43,7 @@ func (r *KnowledgeDomainRepository) GetByID(ctx context.Context, id string) (*do
 	`
 	d := &domain.KnowledgeDomain{}
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&d.ID, &d.ParentID, &d.Title, &d.Slug, &d.Description, &d.Color, &d.Icon,
+		&d.ID, &d.ParentID, &d.Title, &d.Slug, &d.Description, &d.Color, &d.Icon, &d.IconTone,
 		&d.DisplayOrder, &d.CreatedAt, &d.UpdatedAt, &d.DeletedAt, &d.BookCount,
 	)
 	if err != nil {
@@ -61,11 +61,11 @@ func (r *KnowledgeDomainRepository) Update(ctx context.Context, d *domain.Knowle
 	}
 	const query = `
 	UPDATE knowledge_domains
-	SET parent_id = $1, title = $2, slug = $3, description = $4, color = $5, icon = $6, display_order = $7, updated_at = NOW()
-	WHERE id = $8 AND deleted_at IS NULL
+	SET parent_id = $1, title = $2, slug = $3, description = $4, color = $5, icon = $6, icon_tone = $7, display_order = $8, updated_at = NOW()
+	WHERE id = $9 AND deleted_at IS NULL
 	RETURNING updated_at;
 	`
-	err := r.db.QueryRowContext(ctx, query, d.ParentID, d.Title, d.Slug, d.Description, d.Color, d.Icon, d.DisplayOrder, d.ID).Scan(&d.UpdatedAt)
+	err := r.db.QueryRowContext(ctx, query, d.ParentID, d.Title, d.Slug, d.Description, d.Color, d.Icon, d.IconTone, d.DisplayOrder, d.ID).Scan(&d.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.ErrDomainNotFound
@@ -146,7 +146,7 @@ func (r *KnowledgeDomainRepository) Delete(ctx context.Context, id string) error
 func (r *KnowledgeDomainRepository) List(ctx context.Context) ([]domain.KnowledgeDomain, error) {
 	const query = `
 	SELECT d.id, d.parent_id, d.title, COALESCE(d.slug, ''), COALESCE(d.description, ''),
-	       COALESCE(d.color, '#4f46e5'), COALESCE(d.icon, ''),
+	       COALESCE(d.color, '#4f46e5'), COALESCE(d.icon, ''), COALESCE(d.icon_tone, 'light'),
 	       d.display_order, d.created_at, d.updated_at, d.deleted_at,
 	       (SELECT COUNT(*) FROM knowledge_entries e WHERE e.domain_id = d.id AND e.entry_type = 'BOOK' AND e.deleted_at IS NULL) AS book_count
 	FROM knowledge_domains d
@@ -163,7 +163,7 @@ func (r *KnowledgeDomainRepository) List(ctx context.Context) ([]domain.Knowledg
 	for rows.Next() {
 		var d domain.KnowledgeDomain
 		if err := rows.Scan(
-			&d.ID, &d.ParentID, &d.Title, &d.Slug, &d.Description, &d.Color, &d.Icon,
+			&d.ID, &d.ParentID, &d.Title, &d.Slug, &d.Description, &d.Color, &d.Icon, &d.IconTone,
 			&d.DisplayOrder, &d.CreatedAt, &d.UpdatedAt, &d.DeletedAt, &d.BookCount,
 		); err != nil {
 			return nil, fmt.Errorf("knowledge domain scan postgres: %w", err)

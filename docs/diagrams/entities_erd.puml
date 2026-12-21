@@ -285,6 +285,7 @@ package "5. Connaissances Structurées (Manuels)" {
     description: TEXT
     * color: VARCHAR(32)
     * icon: VARCHAR(32)
+    * icon_tone: VARCHAR(16)
     * display_order: INT
     * created_at: TIMESTAMPTZ
     * updated_at: TIMESTAMPTZ

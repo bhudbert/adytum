@@ -54,7 +54,7 @@ func (s *KnowledgeService) GetDomain(ctx context.Context, id string) (*domain.Kn
 	return s.domainRepo.GetByID(ctx, strings.TrimSpace(id))
 }
 
-func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description, color, icon string, parentID *string) (*domain.KnowledgeDomain, error) {
+func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description, color, icon, iconTone string, parentID *string) (*domain.KnowledgeDomain, error) {
 	if s.domainRepo == nil {
 		return nil, fmt.Errorf("knowledge domain repository not configured")
 	}
@@ -78,6 +78,7 @@ func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description,
 		Description: strings.TrimSpace(description),
 		Color:       strings.TrimSpace(color),
 		Icon:        strings.TrimSpace(icon),
+		IconTone:    strings.TrimSpace(iconTone),
 	}
 	if err := s.domainRepo.Create(ctx, d); err != nil {
 		return nil, fmt.Errorf("knowledge service create domain: %w", err)
@@ -85,7 +86,7 @@ func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description,
 	return d, nil
 }
 
-func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, description, color, icon string, parentID *string) (*domain.KnowledgeDomain, error) {
+func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, description, color, icon, iconTone string, parentID *string) (*domain.KnowledgeDomain, error) {
 	if s.domainRepo == nil {
 		return nil, domain.ErrDomainNotFound
 	}
@@ -114,6 +115,7 @@ func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, desc
 	existing.Description = strings.TrimSpace(description)
 	existing.Color = strings.TrimSpace(color)
 	existing.Icon = strings.TrimSpace(icon)
+	existing.IconTone = strings.TrimSpace(iconTone)
 	if err := s.domainRepo.Update(ctx, existing); err != nil {
 		return nil, fmt.Errorf("knowledge service update domain: %w", err)
 	}

@@ -299,6 +299,7 @@ func (h *Handler) NewDomainForm(w http.ResponseWriter, r *http.Request) {
 		Page:  "knowledge-domain-form",
 		Domain: knowledgedomain.KnowledgeDomain{
 			Color:    "#4f46e5",
+			IconTone: knowledgedomain.IconToneLight,
 			ParentID: preselectedParent,
 		},
 		ParentDomains: parents,
@@ -318,21 +319,25 @@ func (h *Handler) CreateDomain(w http.ResponseWriter, r *http.Request) {
 	description := strings.TrimSpace(r.FormValue("description"))
 	color := strings.TrimSpace(r.FormValue("color"))
 	icon := strings.TrimSpace(r.FormValue("icon"))
+	iconTone := strings.TrimSpace(r.FormValue("icon_tone"))
 	if color == "" {
 		color = "#4f46e5"
+	}
+	if iconTone == "" {
+		iconTone = knowledgedomain.IconToneLight
 	}
 	var parentID *string
 	if rawParent := strings.TrimSpace(r.FormValue("parent_id")); rawParent != "" {
 		parentID = &rawParent
 	}
 
-	if _, err := h.knowledge.CreateDomain(r.Context(), title, description, color, icon, parentID); err != nil {
+	if _, err := h.knowledge.CreateDomain(r.Context(), title, description, color, icon, iconTone, parentID); err != nil {
 		allDomains, _ := h.knowledge.ListDomains(r.Context())
 		parents, _ := eligibleParentDomains(allDomains, "")
 		data := DomainFormPageData{
 			Title:         "Nouveau Domaine - Connaissances",
 			Page:          "knowledge-domain-form",
-			Domain:        knowledgedomain.KnowledgeDomain{Title: title, Description: description, Color: color, Icon: icon, ParentID: parentID},
+			Domain:        knowledgedomain.KnowledgeDomain{Title: title, Description: description, Color: color, Icon: icon, IconTone: iconTone, ParentID: parentID},
 			ParentDomains: parents,
 			ErrorMessage:  err.Error(),
 		}
@@ -902,20 +907,24 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 		description := strings.TrimSpace(r.FormValue("description"))
 		color := strings.TrimSpace(r.FormValue("color"))
 		icon := strings.TrimSpace(r.FormValue("icon"))
+		iconTone := strings.TrimSpace(r.FormValue("icon_tone"))
 		if color == "" {
 			color = dom.Color
+		}
+		if iconTone == "" {
+			iconTone = dom.IconTone
 		}
 		var parentID *string
 		if rawParent := strings.TrimSpace(r.FormValue("parent_id")); rawParent != "" {
 			parentID = &rawParent
 		}
-		if _, err := h.knowledge.UpdateDomainInfo(ctx, id, title, description, color, icon, parentID); err != nil {
+		if _, err := h.knowledge.UpdateDomainInfo(ctx, id, title, description, color, icon, iconTone, parentID); err != nil {
 			allDomains, _ := h.knowledge.ListDomains(ctx)
 			parents, hasChildren := eligibleParentDomains(allDomains, id)
 			data := DomainFormPageData{
 				Title:         "Modifier le Domaine - Connaissances",
 				Page:          "knowledge-domain-form",
-				Domain:        knowledgedomain.KnowledgeDomain{ID: id, Title: title, Description: description, Color: color, Icon: icon, ParentID: parentID},
+				Domain:        knowledgedomain.KnowledgeDomain{ID: id, Title: title, Description: description, Color: color, Icon: icon, IconTone: iconTone, ParentID: parentID},
 				ParentDomains: parents,
 				HasChildren:   hasChildren,
 				ErrorMessage:  err.Error(),

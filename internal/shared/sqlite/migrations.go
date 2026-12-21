@@ -238,6 +238,7 @@ CREATE TABLE IF NOT EXISTS knowledge_domains (
     description TEXT NOT NULL DEFAULT '',
     color TEXT NOT NULL DEFAULT '#4f46e5',
     icon TEXT NOT NULL DEFAULT '',
+    icon_tone TEXT NOT NULL DEFAULT 'light',
     display_order INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -529,6 +530,7 @@ CREATE INDEX IF NOT EXISTS idx_devices_key_hash ON authorized_devices(device_key
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_kh_course_parent_order ON knowledge_hierarchies(parent_entry_id, parent_id, display_order);")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN parent_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL;")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN icon TEXT NOT NULL DEFAULT '';")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN icon_tone TEXT NOT NULL DEFAULT 'light';")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN domain_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL;")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_ke_domain ON knowledge_entries(domain_id);")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE revision_cards ADD COLUMN book_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE;")
