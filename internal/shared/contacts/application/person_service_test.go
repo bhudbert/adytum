@@ -103,6 +103,20 @@ func (m *mockPersonRepo) AddAffiliation(ctx context.Context, aff domain.PersonAf
 	return nil
 }
 
+func (m *mockPersonRepo) UpdateAffiliation(ctx context.Context, aff domain.PersonAffiliation) error {
+	if m.err != nil {
+		return m.err
+	}
+	return nil
+}
+
+func (m *mockPersonRepo) DeleteAffiliation(ctx context.Context, personID int64, affID string) error {
+	if m.err != nil {
+		return m.err
+	}
+	return nil
+}
+
 func (m *mockPersonRepo) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {
 	if m.err != nil {
 		return m.err

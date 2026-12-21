@@ -36,7 +36,6 @@ func TestPersonRepository_SQLite(t *testing.T) {
 
 	// Create
 	person := domain.Person{
-		OrganizationID:  fmt.Sprintf("%d", org.ID),
 		FirstName:       "John",
 		LastName:        "Connor",
 		NickName:        "JC",
@@ -58,6 +57,24 @@ func TestPersonRepository_SQLite(t *testing.T) {
 	}
 	if created.FirstName != "John" {
 		t.Fatalf("expected FirstName 'John', got %q", created.FirstName)
+	}
+	if created.OrganizationName != "" {
+		t.Fatalf("expected empty OrganizationName without current affiliation, got %q", created.OrganizationName)
+	}
+
+	// Add current affiliation and verify OrganizationName is derived from it
+	if err := repo.AddAffiliation(ctx, domain.PersonAffiliation{
+		PersonID:       created.ID,
+		OrganizationID: fmt.Sprintf("%d", org.ID),
+		RoleOrTitle:    "Leader",
+		IsCurrent:      true,
+	}); err != nil {
+		t.Fatalf("failed to add affiliation: %v", err)
+	}
+
+	created, err = repo.FindByID(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("failed to reload person after affiliation: %v", err)
 	}
 	if created.OrganizationName != "Cyberdyne Systems" {
 		t.Fatalf("expected OrganizationName 'Cyberdyne Systems', got %q", created.OrganizationName)
@@ -257,6 +274,37 @@ func TestPersonRepository_SQLite(t *testing.T) {
 		}
 		if parentMembers[0].PersonID != subPerson.ID || parentMembers[0].OrganizationName != "Cyberdyne R&D Lab" {
 			t.Errorf("unexpected member in parent org: %+v", parentMembers[0])
+		}
+
+		// 8. UpdateAffiliation & DeleteAffiliation
+		subAffs, err := repo.GetAffiliationsByPerson(ctx, subPerson.ID)
+		if err != nil || len(subAffs) != 1 {
+			t.Fatalf("expected 1 affiliation for subPerson, got %d (err: %v)", len(subAffs), err)
+		}
+		updatedAff := subAffs[0]
+		updatedAff.RoleOrTitle = "VP Engineering"
+		updatedAff.ContextNotes = "Promoted"
+		if err := repo.UpdateAffiliation(ctx, updatedAff); err != nil {
+			t.Fatalf("failed to update affiliation: %v", err)
+		}
+		subAffsAfterUpdate, err := repo.GetAffiliationsByPerson(ctx, subPerson.ID)
+		if err != nil || len(subAffsAfterUpdate) != 1 || subAffsAfterUpdate[0].RoleOrTitle != "VP Engineering" {
+			t.Fatalf("unexpected affiliation after update: %+v, err: %v", subAffsAfterUpdate, err)
+		}
+
+		if err := repo.DeleteAffiliation(ctx, subPerson.ID, updatedAff.ID); err != nil {
+			t.Fatalf("failed to delete affiliation: %v", err)
+		}
+		subAffsAfterDelete, err := repo.GetAffiliationsByPerson(ctx, subPerson.ID)
+		if err != nil || len(subAffsAfterDelete) != 0 {
+			t.Fatalf("expected 0 affiliations after delete, got %d (err: %v)", len(subAffsAfterDelete), err)
+		}
+		subPersonReloaded, err := repo.FindByID(ctx, subPerson.ID)
+		if err != nil {
+			t.Fatalf("failed to reload subPerson after delete: %v", err)
+		}
+		if subPersonReloaded.OrganizationID != "" || subPersonReloaded.OrganizationName != "" {
+			t.Fatalf("expected empty organization after deleting current affiliation, got id=%q name=%q", subPersonReloaded.OrganizationID, subPersonReloaded.OrganizationName)
 		}
 	})
 }

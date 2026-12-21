@@ -149,12 +149,19 @@ CREATE INDEX IF NOT EXISTS idx_person_org_deleted ON person_organizations(delete
 
 func (r *PersonRepository) List(ctx context.Context) ([]domain.Person, error) {
 	const query = `
-SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
+SELECT p.id, COALESCE(curr.organization_id, ''), COALESCE(o.name, ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), p.birth_date, COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
 FROM persons p
-LEFT JOIN organizations o ON p.organization_id = o.id
+LEFT JOIN LATERAL (
+    SELECT po.organization_id
+    FROM person_organizations po
+    WHERE po.person_id = p.id AND po.is_current = TRUE AND po.deleted_at IS NULL
+    ORDER BY po.start_date DESC NULLS LAST, po.created_at DESC
+    LIMIT 1
+) curr ON TRUE
+LEFT JOIN organizations o ON curr.organization_id = o.id AND o.deleted_at IS NULL
 ORDER BY p.created_at DESC, p.id DESC;
 `
 	rows, err := r.db.QueryContext(ctx, query)
@@ -212,19 +219,23 @@ WITH RECURSIVE sub_orgs AS (
     INNER JOIN sub_orgs so ON o.parent_id = so.id
     WHERE o.deleted_at IS NULL AND so.depth < 50
 )
-SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
+SELECT p.id, COALESCE(curr.organization_id, ''), COALESCE(o.name, ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), p.birth_date, COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''),
        COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
 FROM persons p
-LEFT JOIN organizations o ON p.organization_id = o.id
-WHERE (
-    p.organization_id IN (SELECT id FROM sub_orgs)
-    OR p.id IN (
-        SELECT po.person_id FROM person_organizations po
-        WHERE po.organization_id IN (SELECT id FROM sub_orgs) AND po.deleted_at IS NULL AND po.is_current = TRUE
-    )
+LEFT JOIN LATERAL (
+    SELECT po.organization_id
+    FROM person_organizations po
+    WHERE po.person_id = p.id AND po.is_current = TRUE AND po.deleted_at IS NULL
+    ORDER BY po.start_date DESC NULLS LAST, po.created_at DESC
+    LIMIT 1
+) curr ON TRUE
+LEFT JOIN organizations o ON curr.organization_id = o.id AND o.deleted_at IS NULL
+WHERE p.id IN (
+    SELECT po.person_id FROM person_organizations po
+    WHERE po.organization_id IN (SELECT id FROM sub_orgs) AND po.deleted_at IS NULL AND po.is_current = TRUE
 )
 ORDER BY p.last_name ASC, p.first_name ASC;
 `
@@ -340,12 +351,19 @@ RETURNING id, COALESCE(organization_id, ''), first_name, last_name, COALESCE(nic
 
 func (r *PersonRepository) FindByID(ctx context.Context, id int64) (domain.Person, error) {
 	const query = `
-SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
+SELECT p.id, COALESCE(curr.organization_id, ''), COALESCE(o.name, ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), p.birth_date, COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
 FROM persons p
-LEFT JOIN organizations o ON p.organization_id = o.id
+LEFT JOIN LATERAL (
+    SELECT po.organization_id
+    FROM person_organizations po
+    WHERE po.person_id = p.id AND po.is_current = TRUE AND po.deleted_at IS NULL
+    ORDER BY po.start_date DESC NULLS LAST, po.created_at DESC
+    LIMIT 1
+) curr ON TRUE
+LEFT JOIN organizations o ON curr.organization_id = o.id AND o.deleted_at IS NULL
 WHERE p.id = $1;
 `
 	var item domain.Person
@@ -648,6 +666,69 @@ INSERT INTO person_organizations (
 		aff.IsCurrent,
 	); err != nil {
 		return fmt.Errorf("add affiliation postgres: %w", err)
+	}
+	return nil
+}
+
+func (r *PersonRepository) UpdateAffiliation(ctx context.Context, aff domain.PersonAffiliation) error {
+	const query = `
+UPDATE person_organizations
+SET organization_id = $1,
+    role_or_title = $2,
+    context_notes = $3,
+    start_date = $4,
+    end_date = $5,
+    is_current = $6,
+    updated_at = NOW()
+WHERE id = $7 AND person_id = $8 AND deleted_at IS NULL;
+`
+	var startVal, endVal any
+	if aff.StartDate != nil {
+		startVal = *aff.StartDate
+	}
+	if aff.EndDate != nil {
+		endVal = *aff.EndDate
+	}
+
+	res, err := r.db.ExecContext(ctx, query,
+		aff.OrganizationID,
+		aff.RoleOrTitle,
+		aff.ContextNotes,
+		startVal,
+		endVal,
+		aff.IsCurrent,
+		aff.ID,
+		aff.PersonID,
+	)
+	if err != nil {
+		return fmt.Errorf("update affiliation postgres: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("update affiliation rows affected postgres: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (r *PersonRepository) DeleteAffiliation(ctx context.Context, personID int64, affID string) error {
+	const query = `
+UPDATE person_organizations
+SET deleted_at = NOW(), is_current = FALSE, updated_at = NOW()
+WHERE id = $1 AND person_id = $2 AND deleted_at IS NULL;
+`
+	res, err := r.db.ExecContext(ctx, query, affID, personID)
+	if err != nil {
+		return fmt.Errorf("delete affiliation postgres: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete affiliation rows affected postgres: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
 	}
 	return nil
 }

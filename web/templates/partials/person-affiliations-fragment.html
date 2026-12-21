@@ -5,6 +5,7 @@
         <div class="relative pl-6 before:absolute before:bottom-2 before:top-2 before:left-[11px] before:w-0.5 before:bg-slate-200">
             <div class="space-y-6">
                 {{range .Affiliations}}
+                {{$aff := .}}
                 <div class="relative group">
                     <!-- Dot indicator -->
                     <div class="absolute -left-[29px] top-1.5 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-white {{if .IsCurrent}}bg-emerald-500{{else}}bg-slate-300{{end}}"></div>
@@ -53,21 +54,112 @@
                                 {{end}}
                             </div>
 
-                            {{if .IsCurrent}}
-                            <div class="sm:shrink-0 pt-1">
+                            <div class="flex flex-wrap items-center gap-1.5 sm:shrink-0 pt-1">
+                                <button type="button"
+                                        onclick="const el = document.getElementById('edit-aff-{{.ID}}'); if (el) el.classList.toggle('hidden');"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 cursor-pointer">
+                                    <svg class="h-3.5 w-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                    </svg>
+                                    Modifier
+                                </button>
+
+                                {{if .IsCurrent}}
                                 <button type="button"
                                         hx-post="/persons/{{$.Person.ID}}/affiliations/{{.ID}}/end"
                                         hx-target="#person-affiliations-container"
                                         hx-swap="outerHTML"
                                         hx-confirm="Clôturer cette affiliation active pour cette personne ?"
-                                        class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-200">
+                                        class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-200 cursor-pointer">
                                     <svg class="h-3.5 w-3.5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
-                                    Clôturer l'affiliation
+                                    Clôturer
+                                </button>
+                                {{end}}
+
+                                <button type="button"
+                                        hx-delete="/persons/{{$.Person.ID}}/affiliations/{{.ID}}"
+                                        hx-target="#person-affiliations-container"
+                                        hx-swap="outerHTML"
+                                        hx-confirm="Supprimer cette étape du parcours ?"
+                                        class="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition hover:bg-rose-100 cursor-pointer">
+                                    <svg class="h-3.5 w-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                    Supprimer
                                 </button>
                             </div>
-                            {{end}}
+                        </div>
+
+                        <!-- Formulaire d'édition inline de l'étape -->
+                        <div id="edit-aff-{{.ID}}" class="hidden mt-4 pt-4 border-t border-slate-200">
+                            <form hx-post="/persons/{{$.Person.ID}}/affiliations/{{.ID}}/update"
+                                  hx-target="#person-affiliations-container"
+                                  hx-swap="outerHTML"
+                                  class="space-y-3">
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label for="edit-aff-org-{{.ID}}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-700">Organisation *</label>
+                                        <select id="edit-aff-org-{{.ID}}" name="organization_id" required
+                                                class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-2xs focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100">
+                                            <option value="">-- Sélectionner une organisation --</option>
+                                            {{range $.Organizations}}
+                                            <option value="{{.ID}}" {{if eq .ID $aff.OrganizationID}}selected{{end}}>🏢 {{.BreadcrumbString}} ({{.DisplayKind}})</option>
+                                            {{end}}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="edit-aff-role-{{.ID}}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-700">Titre / Rôle / Poste</label>
+                                        <input type="text" id="edit-aff-role-{{.ID}}" name="role_or_title" value="{{.RoleOrTitle}}"
+                                               class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-2xs focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100" />
+                                    </div>
+                                </div>
+
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <div>
+                                        <label for="edit-aff-start-{{.ID}}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-700">Date de début</label>
+                                        <input type="date" id="edit-aff-start-{{.ID}}" name="start_date" value="{{if .StartDate}}{{.StartDate.Format "2006-01-02"}}{{end}}"
+                                               class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-2xs focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100" />
+                                    </div>
+                                    <div>
+                                        <label for="edit-aff-end-{{.ID}}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-700">Date de fin (optionnelle)</label>
+                                        <input type="date" id="edit-aff-end-{{.ID}}" name="end_date" value="{{if .EndDate}}{{.EndDate.Format "2006-01-02"}}{{end}}"
+                                               class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-2xs focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100" />
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-col gap-2 rounded-xl bg-white p-3 sm:flex-row sm:items-center sm:gap-6 border border-slate-200">
+                                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" name="is_current" value="true" {{if .IsCurrent}}checked{{end}}
+                                               class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-400" />
+                                        <span class="text-xs font-medium text-slate-800">Affiliation active (Actuelle)</span>
+                                    </label>
+                                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" name="end_previous" value="true"
+                                               class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-400" />
+                                        <span class="text-xs font-medium text-slate-800">Clôturer les autres affiliations actives</span>
+                                    </label>
+                                </div>
+
+                                <div>
+                                    <label for="edit-aff-notes-{{.ID}}" class="block text-[11px] font-bold uppercase tracking-wider text-slate-700">Notes &amp; Contexte</label>
+                                    <textarea id="edit-aff-notes-{{.ID}}" name="context_notes" rows="2"
+                                              class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-2xs focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100">{{.ContextNotes}}</textarea>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2 pt-1">
+                                    <button type="button"
+                                            onclick="document.getElementById('edit-aff-{{.ID}}').classList.add('hidden')"
+                                            class="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 cursor-pointer">
+                                        Annuler
+                                    </button>
+                                    <button type="submit"
+                                            class="inline-flex items-center justify-center rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition cursor-pointer">
+                                        Enregistrer
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -85,4 +177,25 @@
         {{end}}
     </div>
 </div>
+
+{{if .RenderOOB}}
+<div id="person-current-org-card" hx-swap-oob="outerHTML" class="rounded-xl border border-sky-200/80 bg-white/80 p-3.5 shadow-2xs text-xs space-y-2">
+    <p class="text-[10px] font-bold uppercase tracking-wider text-sky-900 border-b border-sky-100 pb-1">Organisation actuelle</p>
+    {{if .Person.OrganizationID}}
+    <div hx-get="/identity/organizations/{{.Person.OrganizationID}}/breadcrumb" hx-trigger="load" hx-swap="outerHTML">
+        <span class="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+            🏢 {{.Person.OrganizationName}}
+        </span>
+    </div>
+    <a href="/organizations/{{.Person.OrganizationID}}" class="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-900 hover:underline">
+        <span>Voir la structure</span> &rarr;
+    </a>
+    {{else}}
+    <p class="text-[11px] text-slate-400 italic">Aucune organisation actuellement rattachée.</p>
+    {{end}}
+</div>
+<span id="person-affiliations-count" hx-swap-oob="outerHTML" class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+    {{len .Affiliations}}
+</span>
+{{end}}
 {{end}}

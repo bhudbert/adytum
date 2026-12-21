@@ -116,15 +116,41 @@ func (s *PersonService) AddAffiliation(ctx context.Context, aff domain.PersonAff
 		return fmt.Errorf("person service add affiliation: %w", err)
 	}
 
-	// Si l'affiliation est active, synchroniser le champ organization_id de la personne
-	if aff.IsCurrent {
-		person, err := s.repo.FindByID(ctx, aff.PersonID)
-		if err == nil {
-			person.OrganizationID = aff.OrganizationID
-			_, _ = s.repo.Update(ctx, person)
+	// Synchroniser le champ organization_id de la personne depuis l'affiliation active
+	s.syncPersonCurrentOrganization(ctx, aff.PersonID)
+
+	return nil
+}
+
+func (s *PersonService) UpdateAffiliation(ctx context.Context, aff domain.PersonAffiliation, endPrevious bool) error {
+	if err := aff.Validate(); err != nil {
+		return fmt.Errorf("person service update affiliation validation: %w", err)
+	}
+
+	if endPrevious && aff.IsCurrent {
+		endDate := time.Now()
+		if aff.StartDate != nil && !aff.StartDate.IsZero() {
+			endDate = *aff.StartDate
+		}
+		if err := s.repo.EndCurrentAffiliation(ctx, aff.PersonID, endDate); err != nil {
+			return fmt.Errorf("person service end previous affiliation: %w", err)
 		}
 	}
 
+	if err := s.repo.UpdateAffiliation(ctx, aff); err != nil {
+		return fmt.Errorf("person service update affiliation: %w", err)
+	}
+
+	s.syncPersonCurrentOrganization(ctx, aff.PersonID)
+	return nil
+}
+
+func (s *PersonService) DeleteAffiliation(ctx context.Context, personID int64, affID string) error {
+	if err := s.repo.DeleteAffiliation(ctx, personID, affID); err != nil {
+		return fmt.Errorf("person service delete affiliation: %w", err)
+	}
+
+	s.syncPersonCurrentOrganization(ctx, personID)
 	return nil
 }
 
@@ -136,23 +162,27 @@ func (s *PersonService) EndCurrentAffiliation(ctx context.Context, personID int6
 		return fmt.Errorf("person service end current affiliation: %w", err)
 	}
 
-	// Vérifier s'il reste une affiliation active, sinon réinitialiser organization_id
-	affs, err := s.repo.GetAffiliationsByPerson(ctx, personID)
-	if err == nil {
-		var activeOrgID string
-		for _, a := range affs {
-			if a.IsCurrent {
-				activeOrgID = a.OrganizationID
-				break
-			}
-		}
-		person, err := s.repo.FindByID(ctx, personID)
-		if err == nil && person.OrganizationID != activeOrgID {
-			person.OrganizationID = activeOrgID
-			_, _ = s.repo.Update(ctx, person)
-		}
-	}
+	s.syncPersonCurrentOrganization(ctx, personID)
 
 	return nil
+}
+
+func (s *PersonService) syncPersonCurrentOrganization(ctx context.Context, personID int64) {
+	affs, err := s.repo.GetAffiliationsByPerson(ctx, personID)
+	if err != nil {
+		return
+	}
+	var activeOrgID string
+	for _, a := range affs {
+		if a.IsCurrent {
+			activeOrgID = a.OrganizationID
+			break
+		}
+	}
+	person, err := s.repo.FindByID(ctx, personID)
+	if err == nil {
+		person.OrganizationID = activeOrgID
+		_, _ = s.repo.Update(ctx, person)
+	}
 }
 

@@ -88,12 +88,26 @@ CREATE INDEX IF NOT EXISTS idx_person_org_deleted ON person_organizations(delete
 
 func (r *PersonRepository) List(ctx context.Context) ([]domain.Person, error) {
 	const query = `
-SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
+SELECT p.id,
+       COALESCE((
+           SELECT po.organization_id
+           FROM person_organizations po
+           WHERE po.person_id = p.id AND po.is_current = 1 AND po.deleted_at IS NULL
+           ORDER BY po.start_date DESC, po.created_at DESC
+           LIMIT 1
+       ), ''),
+       COALESCE((
+           SELECT o.name
+           FROM person_organizations po
+           INNER JOIN organizations o ON po.organization_id = o.id AND o.deleted_at IS NULL
+           WHERE po.person_id = p.id AND po.is_current = 1 AND po.deleted_at IS NULL
+           ORDER BY po.start_date DESC, po.created_at DESC
+           LIMIT 1
+       ), ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), COALESCE(p.birth_date, ''), COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
 FROM persons p
-LEFT JOIN organizations o ON p.organization_id = o.id
 ORDER BY p.created_at DESC, p.id DESC;
 `
 	rows, err := r.db.QueryContext(ctx, query)
@@ -152,18 +166,29 @@ WITH RECURSIVE sub_orgs AS (
     INNER JOIN sub_orgs so ON o.parent_id = so.id
     WHERE o.deleted_at IS NULL AND so.depth < 50
 )
-SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
+SELECT p.id,
+       COALESCE((
+           SELECT po.organization_id
+           FROM person_organizations po
+           WHERE po.person_id = p.id AND po.is_current = 1 AND po.deleted_at IS NULL
+           ORDER BY po.start_date DESC, po.created_at DESC
+           LIMIT 1
+       ), ''),
+       COALESCE((
+           SELECT o.name
+           FROM person_organizations po
+           INNER JOIN organizations o ON po.organization_id = o.id AND o.deleted_at IS NULL
+           WHERE po.person_id = p.id AND po.is_current = 1 AND po.deleted_at IS NULL
+           ORDER BY po.start_date DESC, po.created_at DESC
+           LIMIT 1
+       ), ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), COALESCE(p.birth_date, ''), COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
 FROM persons p
-LEFT JOIN organizations o ON p.organization_id = o.id
-WHERE (
-    p.organization_id IN (SELECT id FROM sub_orgs)
-    OR p.id IN (
-        SELECT po.person_id FROM person_organizations po
-        WHERE po.organization_id IN (SELECT id FROM sub_orgs) AND po.deleted_at IS NULL AND po.is_current = 1
-    )
+WHERE p.id IN (
+    SELECT po.person_id FROM person_organizations po
+    WHERE po.organization_id IN (SELECT id FROM sub_orgs) AND po.deleted_at IS NULL AND po.is_current = 1
 )
 ORDER BY p.last_name ASC, p.first_name ASC;
 `
@@ -267,12 +292,26 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', CURRENT_TIMESTAMP, CURRENT_TIMES
 
 func (r *PersonRepository) FindByID(ctx context.Context, id int64) (domain.Person, error) {
 	const query = `
-SELECT p.id, COALESCE(p.organization_id, ''), COALESCE(o.name, ''),
+SELECT p.id,
+       COALESCE((
+           SELECT po.organization_id
+           FROM person_organizations po
+           WHERE po.person_id = p.id AND po.is_current = 1 AND po.deleted_at IS NULL
+           ORDER BY po.start_date DESC, po.created_at DESC
+           LIMIT 1
+       ), ''),
+       COALESCE((
+           SELECT o.name
+           FROM person_organizations po
+           INNER JOIN organizations o ON po.organization_id = o.id AND o.deleted_at IS NULL
+           WHERE po.person_id = p.id AND po.is_current = 1 AND po.deleted_at IS NULL
+           ORDER BY po.start_date DESC, po.created_at DESC
+           LIMIT 1
+       ), ''),
        p.first_name, p.last_name, COALESCE(p.nickname, ''), COALESCE(p.birth_date, ''), COALESCE(p.email, ''), COALESCE(p.tel, ''),
        COALESCE(p.adress_first_line, ''), COALESCE(p.adress_second_line, ''), COALESCE(p.zip_code, ''), COALESCE(p.city, ''), COALESCE(p.country, ''),
        p.created_at, p.updated_at
 FROM persons p
-LEFT JOIN organizations o ON p.organization_id = o.id
 WHERE p.id = ?;
 `
 	var item domain.Person
@@ -578,6 +617,74 @@ INSERT INTO person_organizations (
 		isCurrentInt,
 	); err != nil {
 		return fmt.Errorf("add affiliation sqlite: %w", err)
+	}
+	return nil
+}
+
+func (r *PersonRepository) UpdateAffiliation(ctx context.Context, aff domain.PersonAffiliation) error {
+	const query = `
+UPDATE person_organizations
+SET organization_id = ?,
+    role_or_title = ?,
+    context_notes = ?,
+    start_date = ?,
+    end_date = ?,
+    is_current = ?,
+    updated_at = datetime('now')
+WHERE id = ? AND person_id = ? AND deleted_at IS NULL;
+`
+	var startVal, endVal any
+	if aff.StartDate != nil {
+		startVal = aff.StartDate.Format("2006-01-02")
+	}
+	if aff.EndDate != nil {
+		endVal = aff.EndDate.Format("2006-01-02")
+	}
+
+	isCurrentInt := 0
+	if aff.IsCurrent {
+		isCurrentInt = 1
+	}
+
+	res, err := r.db.ExecContext(ctx, query,
+		aff.OrganizationID,
+		aff.RoleOrTitle,
+		aff.ContextNotes,
+		startVal,
+		endVal,
+		isCurrentInt,
+		aff.ID,
+		aff.PersonID,
+	)
+	if err != nil {
+		return fmt.Errorf("update affiliation sqlite: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("update affiliation rows affected sqlite: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+func (r *PersonRepository) DeleteAffiliation(ctx context.Context, personID int64, affID string) error {
+	const query = `
+UPDATE person_organizations
+SET deleted_at = datetime('now'), is_current = 0, updated_at = datetime('now')
+WHERE id = ? AND person_id = ? AND deleted_at IS NULL;
+`
+	res, err := r.db.ExecContext(ctx, query, affID, personID)
+	if err != nil {
+		return fmt.Errorf("delete affiliation sqlite: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete affiliation rows affected sqlite: %w", err)
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
 	}
 	return nil
 }

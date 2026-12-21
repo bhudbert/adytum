@@ -67,5 +67,7 @@ type PersonRepository interface {
 	GetAffiliationsByPerson(ctx context.Context, personID int64) ([]PersonAffiliation, error)
 	GetMembersByOrganization(ctx context.Context, orgID string, currentOnly bool) ([]OrganizationMember, error)
 	AddAffiliation(ctx context.Context, aff PersonAffiliation) error
+	UpdateAffiliation(ctx context.Context, aff PersonAffiliation) error
+	DeleteAffiliation(ctx context.Context, personID int64, affID string) error
 	EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error
 }

@@ -34,6 +34,7 @@ type pageData struct {
 	Organizations          []identitydomain.Organization
 	Organization           identitydomain.Organization
 	SelectedOrganizationID string
+	RenderOOB              bool
 	Error                  string
 }
 
@@ -107,8 +108,7 @@ func (h *Handler) PersonsPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) PersonNewPage(w http.ResponseWriter, r *http.Request) {
-	orgs := h.listOrganizations(r.Context())
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons-new", Organizations: orgs}); err != nil {
+	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons-new"}); err != nil {
 		slog.ErrorContext(r.Context(), "personNewPage: render", "error", err)
 		http.Error(w, "unable to render person form", http.StatusInternalServerError)
 	}
@@ -129,8 +129,7 @@ func (h *Handler) PersonEditPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unable to load person", http.StatusInternalServerError)
 		return
 	}
-	orgs := h.listOrganizations(r.Context())
-	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons-edit", Person: person, Organizations: orgs}); err != nil {
+	if err := h.renderer.Render(w, "home", pageData{Title: "Adytum", Page: "persons-edit", Person: person}); err != nil {
 		http.Error(w, "unable to render person form", http.StatusInternalServerError)
 	}
 }
@@ -153,10 +152,7 @@ func (h *Handler) CreatePerson(w http.ResponseWriter, r *http.Request) {
 		birthDate = parsed
 	}
 
-	orgID := strings.TrimSpace(r.FormValue("organization_id"))
-
 	_, err := h.persons.Create(r.Context(), contactsdomain.Person{
-		OrganizationID:   orgID,
 		FirstName:        r.FormValue("first_name"),
 		LastName:         r.FormValue("last_name"),
 		NickName:         r.FormValue("nick_name"),
@@ -220,11 +216,19 @@ func (h *Handler) UpdatePerson(w http.ResponseWriter, r *http.Request) {
 		birthDate = parsed
 	}
 
-	orgID := strings.TrimSpace(r.FormValue("organization_id"))
+	existing, err := h.persons.FindByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "unable to load person", http.StatusInternalServerError)
+		return
+	}
 
 	_, err = h.persons.Update(r.Context(), contactsdomain.Person{
 		ID:               id,
-		OrganizationID:   orgID,
+		OrganizationID:   existing.OrganizationID,
 		FirstName:        r.FormValue("first_name"),
 		LastName:         r.FormValue("last_name"),
 		NickName:         r.FormValue("nick_name"),
@@ -369,6 +373,7 @@ func (h *Handler) PersonAffiliationsFragment(w http.ResponseWriter, r *http.Requ
 		Person:        person,
 		Affiliations:  affiliations,
 		Organizations: orgs,
+		RenderOOB:     true,
 	}
 
 	if err := h.renderer.Render(w, "person-affiliations-fragment", data); err != nil {
@@ -431,6 +436,109 @@ func (h *Handler) AddPersonAffiliation(w http.ResponseWriter, r *http.Request) {
 	if err := h.persons.AddAffiliation(r.Context(), aff, endPrevious); err != nil {
 		slog.ErrorContext(r.Context(), "addPersonAffiliation: add affiliation", "error", err)
 		http.Error(w, "unable to add affiliation", http.StatusInternalServerError)
+		return
+	}
+
+	if isHTMXRequest(r) {
+		h.PersonAffiliationsFragment(w, r)
+		return
+	}
+
+	http.Redirect(w, r, "/persons/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+func (h *Handler) UpdatePersonAffiliation(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid person identifier", http.StatusBadRequest)
+		return
+	}
+
+	affID := strings.TrimSpace(r.PathValue("aff_id"))
+	if affID == "" {
+		http.Error(w, "invalid affiliation identifier", http.StatusBadRequest)
+		return
+	}
+
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form data", http.StatusBadRequest)
+		return
+	}
+
+	orgID := strings.TrimSpace(r.FormValue("organization_id"))
+	if orgID == "" {
+		http.Error(w, "organization is required", http.StatusBadRequest)
+		return
+	}
+
+	roleOrTitle := strings.TrimSpace(r.FormValue("role_or_title"))
+	contextNotes := strings.TrimSpace(r.FormValue("context_notes"))
+	isCurrent := r.FormValue("is_current") == "true" || r.FormValue("is_current") == "on" || r.FormValue("is_current") == "1"
+	endPrevious := r.FormValue("end_previous") == "true" || r.FormValue("end_previous") == "on" || r.FormValue("end_previous") == "1"
+
+	var startDate *time.Time
+	if rawStart := strings.TrimSpace(r.FormValue("start_date")); rawStart != "" {
+		if t, err := time.Parse("2006-01-02", rawStart); err == nil {
+			startDate = &t
+		}
+	}
+
+	var endDate *time.Time
+	if rawEnd := strings.TrimSpace(r.FormValue("end_date")); rawEnd != "" {
+		if t, err := time.Parse("2006-01-02", rawEnd); err == nil {
+			endDate = &t
+		}
+	}
+
+	aff := contactsdomain.PersonAffiliation{
+		ID:             affID,
+		PersonID:       id,
+		OrganizationID: orgID,
+		RoleOrTitle:    roleOrTitle,
+		ContextNotes:   contextNotes,
+		StartDate:      startDate,
+		EndDate:        endDate,
+		IsCurrent:      isCurrent,
+	}
+
+	if err := h.persons.UpdateAffiliation(r.Context(), aff, endPrevious); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		slog.ErrorContext(r.Context(), "updatePersonAffiliation: update affiliation", "error", err)
+		http.Error(w, "unable to update affiliation", http.StatusInternalServerError)
+		return
+	}
+
+	if isHTMXRequest(r) {
+		h.PersonAffiliationsFragment(w, r)
+		return
+	}
+
+	http.Redirect(w, r, "/persons/"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+}
+
+func (h *Handler) DeletePersonAffiliation(w http.ResponseWriter, r *http.Request) {
+	id, err := parsePathID(r)
+	if err != nil {
+		http.Error(w, "invalid person identifier", http.StatusBadRequest)
+		return
+	}
+
+	affID := strings.TrimSpace(r.PathValue("aff_id"))
+	if affID == "" {
+		http.Error(w, "invalid affiliation identifier", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.persons.DeleteAffiliation(r.Context(), id, affID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		slog.ErrorContext(r.Context(), "deletePersonAffiliation: delete affiliation", "error", err)
+		http.Error(w, "unable to delete affiliation", http.StatusInternalServerError)
 		return
 	}
 

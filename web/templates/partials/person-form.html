@@ -2,7 +2,7 @@
 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft wide-layout" data-layout-width="90%">
     <div class="mb-4">
         <h2 class="text-base font-semibold text-slate-900">Nouveau contact</h2>
-        <p class="mt-1 text-sm text-slate-500">Créer une fiche contact avec coordonnées et organisation.</p>
+        <p class="mt-1 text-sm text-slate-500">Créer une fiche contact avec ses coordonnées. Son organisation actuelle sera définie depuis son parcours.</p>
     </div>
 
     <form class="grid gap-4 sm:grid-cols-2" action="/persons" method="post">
@@ -21,20 +21,6 @@
         <div class="space-y-2">
             <label class="text-sm font-medium text-slate-700" for="birth_date">Date de naissance</label>
             <input id="birth_date" name="birth_date" type="date" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-        </div>
-        <div class="space-y-2 sm:col-span-2">
-            <label class="text-sm font-medium text-slate-700" for="organization_id">Organisation (Société, Équipe, Groupe)</label>
-            <select id="organization_id" name="organization_id"
-                    hx-get="/identity/organizations/breadcrumb"
-                    hx-target="#org-breadcrumb-preview"
-                    hx-swap="innerHTML"
-                    class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                <option value="">-- Aucune organisation --</option>
-                {{range .Organizations}}
-                <option value="{{.ID}}">{{.BreadcrumbString}} ({{.DisplayKind}})</option>
-                {{end}}
-            </select>
-            <div id="org-breadcrumb-preview" class="min-h-[1.5rem] pt-1"></div>
         </div>
         <div class="space-y-2 sm:col-span-2">
             <label class="text-sm font-medium text-slate-700" for="email">Email</label>

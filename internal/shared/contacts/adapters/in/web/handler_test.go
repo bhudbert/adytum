@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -115,6 +116,26 @@ func (r *memPersonRepo) AddAffiliation(ctx context.Context, aff contactsdomain.P
 	}
 	r.affiliations = append(r.affiliations, aff)
 	return nil
+}
+
+func (r *memPersonRepo) UpdateAffiliation(ctx context.Context, aff contactsdomain.PersonAffiliation) error {
+	for i, a := range r.affiliations {
+		if a.ID == aff.ID && a.PersonID == aff.PersonID {
+			r.affiliations[i] = aff
+			return nil
+		}
+	}
+	return sql.ErrNoRows
+}
+
+func (r *memPersonRepo) DeleteAffiliation(ctx context.Context, personID int64, affID string) error {
+	for i, a := range r.affiliations {
+		if a.ID == affID && a.PersonID == personID {
+			r.affiliations = append(r.affiliations[:i], r.affiliations[i+1:]...)
+			return nil
+		}
+	}
+	return sql.ErrNoRows
 }
 
 func (r *memPersonRepo) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {

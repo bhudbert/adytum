@@ -317,6 +317,12 @@ func (m *mockPersonRepo) GetMembersByOrganization(ctx context.Context, orgID str
 func (m *mockPersonRepo) AddAffiliation(ctx context.Context, aff contactsdomain.PersonAffiliation) error {
 	return nil
 }
+func (m *mockPersonRepo) UpdateAffiliation(ctx context.Context, aff contactsdomain.PersonAffiliation) error {
+	return nil
+}
+func (m *mockPersonRepo) DeleteAffiliation(ctx context.Context, personID int64, affID string) error {
+	return nil
+}
 func (m *mockPersonRepo) EndCurrentAffiliation(ctx context.Context, personID int64, endDate time.Time) error {
 	return nil
 }
