@@ -27,7 +27,7 @@ Le module **Knowledge** fournit une plateforme d'organisation du savoir structur
 
 ### 2.0 Domaines et Sous-domaines de Connaissances (`knowledge_domains`)
 
-Les domaines de connaissances sont autonomes (`024_knowledge_domains.sql` et `026_knowledge_domains_hierarchy_icon.sql`) et supportent un niveau de sous-domaines via `parent_id`, une couleur de bulle (`color`) ainsi qu'une icône affichée dans la bulle (`icon`). La vue d'accueil (`/knowledge/books`) utilise la largeur étendue (`wide-layout`, `data-layout-width="90%"`).
+Les domaines de connaissances sont autonomes (`024_knowledge_domains.sql` et `026_knowledge_domains_hierarchy_icon.sql`) et supportent **3 niveaux hiérarchiques** via `parent_id` (Niveau 1 : barre de gros boutons filtrants en haut du hub avec panneau de gestion dédié ; Niveau 2 : cartes/blocs de la grille ; Niveau 3 : sous-domaines imbriqués dans les cartes), une couleur de bulle (`color`), une icône SVG monochrome (`icon`) et sa teinte (`icon_tone`). La vue d'accueil (`/knowledge/books`) utilise la largeur étendue (`wide-layout`, `data-layout-width="90%"`).
 
 ```sql
 CREATE TABLE IF NOT EXISTS knowledge_domains (

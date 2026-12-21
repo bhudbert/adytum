@@ -54,6 +54,28 @@ func (s *KnowledgeService) GetDomain(ctx context.Context, id string) (*domain.Kn
 	return s.domainRepo.GetByID(ctx, strings.TrimSpace(id))
 }
 
+func (s *KnowledgeService) domainDepth(ctx context.Context, id string) (int, error) {
+	depth := 0
+	currID := strings.TrimSpace(id)
+	visited := make(map[string]bool)
+	for currID != "" {
+		if visited[currID] {
+			return depth, nil
+		}
+		visited[currID] = true
+		d, err := s.domainRepo.GetByID(ctx, currID)
+		if err != nil {
+			return 0, err
+		}
+		if d.ParentID == nil || strings.TrimSpace(*d.ParentID) == "" {
+			break
+		}
+		depth++
+		currID = strings.TrimSpace(*d.ParentID)
+	}
+	return depth, nil
+}
+
 func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description, color, icon, iconTone string, parentID *string) (*domain.KnowledgeDomain, error) {
 	if s.domainRepo == nil {
 		return nil, fmt.Errorf("knowledge domain repository not configured")
@@ -61,12 +83,13 @@ func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description,
 	var cleanParentID *string
 	if parentID != nil && strings.TrimSpace(*parentID) != "" {
 		pid := strings.TrimSpace(*parentID)
-		parent, err := s.domainRepo.GetByID(ctx, pid)
+		parentDepth, err := s.domainDepth(ctx, pid)
 		if err != nil {
 			return nil, fmt.Errorf("knowledge service create domain parent lookup: %w", err)
 		}
-		if parent.ParentID != nil && *parent.ParentID != "" {
-			return nil, fmt.Errorf("un sous-domaine ne peut pas avoir de sous-domaine")
+		// 3 niveaux max : 0 (Principal) -> 1 (Domaine) -> 2 (Sous-domaine)
+		if parentDepth >= 2 {
+			return nil, fmt.Errorf("profondeur maximale atteinte (3 niveaux de domaines maximum)")
 		}
 		cleanParentID = &pid
 	}
@@ -100,12 +123,12 @@ func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, desc
 		if pid == existing.ID {
 			return nil, domain.ErrInvalidDomainParent
 		}
-		parent, err := s.domainRepo.GetByID(ctx, pid)
+		parentDepth, err := s.domainDepth(ctx, pid)
 		if err != nil {
 			return nil, fmt.Errorf("knowledge service update domain parent lookup: %w", err)
 		}
-		if parent.ParentID != nil && *parent.ParentID != "" {
-			return nil, fmt.Errorf("un sous-domaine ne peut pas avoir de sous-domaine")
+		if parentDepth >= 2 {
+			return nil, fmt.Errorf("profondeur maximale atteinte (3 niveaux de domaines maximum)")
 		}
 		cleanParentID = &pid
 	}

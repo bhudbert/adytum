@@ -54,7 +54,15 @@ type SidebarData struct {
 	ActiveBookID   string
 }
 
+type HubRootDomain struct {
+	Domain         knowledgedomain.KnowledgeDomain
+	SubDomainCount int
+	TotalBookCount int
+}
+
 type HubDomainCard struct {
+	RootID         string
+	RootTitle      string
 	Domain         knowledgedomain.KnowledgeDomain
 	Books          []knowledgedomain.KnowledgeEntry
 	SubDomains     []HubDomainCard
@@ -64,6 +72,8 @@ type HubDomainCard struct {
 type HubPageData struct {
 	Title           string
 	Page            string
+	RootDomains     []HubRootDomain
+	ActiveRootID    string
 	Domains         []HubDomainCard
 	UnassignedBooks []knowledgedomain.KnowledgeEntry
 	AllDomains      []knowledgedomain.KnowledgeDomain
@@ -145,7 +155,7 @@ func NewHandler(
 	}
 }
 
-// buildOrderedDomainOptions returns domains ordered as root followed by its sub-domains (prefixed with "↳ ").
+// buildOrderedDomainOptions returns domains ordered recursively (root -> "↳ level 2" -> "↳↳ level 3").
 func buildOrderedDomainOptions(domains []knowledgedomain.KnowledgeDomain) []knowledgedomain.KnowledgeDomain {
 	domainSet := make(map[string]bool, len(domains))
 	for _, d := range domains {
@@ -161,44 +171,106 @@ func buildOrderedDomainOptions(domains []knowledgedomain.KnowledgeDomain) []know
 		}
 	}
 	ordered := make([]knowledgedomain.KnowledgeDomain, 0, len(domains))
-	for _, root := range roots {
-		ordered = append(ordered, root)
-		for _, child := range childrenByParent[root.ID] {
-			opt := child
-			opt.Title = "↳ " + child.Title
-			ordered = append(ordered, opt)
+	var appendNode func(d knowledgedomain.KnowledgeDomain, depth int)
+	appendNode = func(d knowledgedomain.KnowledgeDomain, depth int) {
+		opt := d
+		if depth == 1 {
+			opt.Title = "↳ " + d.Title
+		} else if depth >= 2 {
+			opt.Title = "↳↳ " + d.Title
 		}
+		ordered = append(ordered, opt)
+		for _, child := range childrenByParent[d.ID] {
+			appendNode(child, depth+1)
+		}
+	}
+	for _, root := range roots {
+		appendNode(root, 0)
 	}
 	return ordered
 }
 
-// eligibleParentDomains returns root domains eligible to be selected as a parent for excludeID.
+// eligibleParentDomains returns domains eligible as parent for excludeID while keeping max 3 levels (depth 0, 1, 2).
 func eligibleParentDomains(domains []knowledgedomain.KnowledgeDomain, excludeID string) ([]knowledgedomain.KnowledgeDomain, bool) {
-	hasChildren := false
-	if excludeID != "" {
-		for _, d := range domains {
-			if d.ParentID != nil && *d.ParentID == excludeID {
-				hasChildren = true
-				break
+	domainByID := make(map[string]knowledgedomain.KnowledgeDomain, len(domains))
+	childrenByParent := make(map[string][]knowledgedomain.KnowledgeDomain)
+	for _, d := range domains {
+		domainByID[d.ID] = d
+	}
+	for _, d := range domains {
+		if d.ParentID != nil && *d.ParentID != "" {
+			if _, ok := domainByID[*d.ParentID]; ok {
+				childrenByParent[*d.ParentID] = append(childrenByParent[*d.ParentID], d)
 			}
 		}
 	}
-	if hasChildren {
+
+	depthOf := func(id string) int {
+		depth := 0
+		curr := id
+		seen := make(map[string]bool)
+		for curr != "" && !seen[curr] {
+			seen[curr] = true
+			d, ok := domainByID[curr]
+			if !ok || d.ParentID == nil || *d.ParentID == "" {
+				break
+			}
+			if _, ok := domainByID[*d.ParentID]; !ok {
+				break
+			}
+			depth++
+			curr = *d.ParentID
+		}
+		return depth
+	}
+
+	var subtreeHeight func(id string) int
+	subtreeHeight = func(id string) int {
+		maxH := 0
+		for _, c := range childrenByParent[id] {
+			h := 1 + subtreeHeight(c.ID)
+			if h > maxH {
+				maxH = h
+			}
+		}
+		return maxH
+	}
+
+	excluded := make(map[string]bool)
+	var markExcluded func(id string)
+	markExcluded = func(id string) {
+		if id == "" || excluded[id] {
+			return
+		}
+		excluded[id] = true
+		for _, c := range childrenByParent[id] {
+			markExcluded(c.ID)
+		}
+	}
+
+	subH := 0
+	if excludeID != "" {
+		subH = subtreeHeight(excludeID)
+		markExcluded(excludeID)
+	}
+	if subH >= 2 {
 		return nil, true
 	}
+
+	ordered := buildOrderedDomainOptions(domains)
 	var parents []knowledgedomain.KnowledgeDomain
-	for _, d := range domains {
-		if d.ID == excludeID {
+	for _, d := range ordered {
+		if excluded[d.ID] {
 			continue
 		}
-		if d.ParentID == nil || *d.ParentID == "" {
+		if depthOf(d.ID)+1+subH <= 2 {
 			parents = append(parents, d)
 		}
 	}
 	return parents, false
 }
 
-// HubPage displays all knowledge domains as cards with clickable lists of manuals.
+// HubPage displays all knowledge domains (Level 1 big filter buttons, Level 2 cards, Level 3 nested sub-domains).
 func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
@@ -230,29 +302,61 @@ func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	cards := make([]HubDomainCard, 0, len(roots))
+	rootDomains := make([]HubRootDomain, 0, len(roots))
+	cards := make([]HubDomainCard, 0)
+
 	for _, root := range roots {
 		rootBooks := booksByDomain[root.ID]
 		root.BookCount = len(rootBooks)
-		totalBooks := len(rootBooks)
+		rootTotalBooks := len(rootBooks)
+		level2List := childrenByParent[root.ID]
 
-		var subCards []HubDomainCard
-		for _, child := range childrenByParent[root.ID] {
-			childBooks := booksByDomain[child.ID]
-			child.BookCount = len(childBooks)
-			totalBooks += len(childBooks)
-			subCards = append(subCards, HubDomainCard{
-				Domain:         child,
-				Books:          childBooks,
-				TotalBookCount: len(childBooks),
+		// Si le domaine racine a des manuels directs OU n'a pas encore de niveau 2, on l'affiche aussi comme bloc-carte
+		if len(rootBooks) > 0 || len(level2List) == 0 {
+			cards = append(cards, HubDomainCard{
+				RootID:         root.ID,
+				RootTitle:      root.Title,
+				Domain:         root,
+				Books:          rootBooks,
+				TotalBookCount: len(rootBooks),
 			})
 		}
 
-		cards = append(cards, HubDomainCard{
+		// Chaque enfant de niveau 2 devient un bloc-carte (contenant ses propres sous-domaines de niveau 3)
+		for _, lvl2 := range level2List {
+			lvl2Books := booksByDomain[lvl2.ID]
+			lvl2.BookCount = len(lvl2Books)
+			lvl2Total := len(lvl2Books)
+
+			var lvl3Cards []HubDomainCard
+			for _, lvl3 := range childrenByParent[lvl2.ID] {
+				lvl3Books := booksByDomain[lvl3.ID]
+				lvl3.BookCount = len(lvl3Books)
+				lvl2Total += len(lvl3Books)
+				lvl3Cards = append(lvl3Cards, HubDomainCard{
+					RootID:         root.ID,
+					RootTitle:      root.Title,
+					Domain:         lvl3,
+					Books:          lvl3Books,
+					TotalBookCount: len(lvl3Books),
+				})
+			}
+
+			rootTotalBooks += lvl2Total
+			cards = append(cards, HubDomainCard{
+				RootID:         root.ID,
+				RootTitle:      root.Title,
+				Domain:         lvl2,
+				Books:          lvl2Books,
+				SubDomains:     lvl3Cards,
+				TotalBookCount: lvl2Total,
+			})
+		}
+
+		rootDomains = append(rootDomains, HubRootDomain{
 			Domain:         root,
-			Books:          rootBooks,
-			SubDomains:     subCards,
-			TotalBookCount: totalBooks,
+			SubDomainCount: len(level2List),
+			TotalBookCount: rootTotalBooks,
 		})
 	}
 
@@ -265,9 +369,13 @@ func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	activeRootID := strings.TrimSpace(r.URL.Query().Get("root"))
+
 	data := HubPageData{
 		Title:           "Connaissances - Adytum",
 		Page:            "knowledge-hub",
+		RootDomains:     rootDomains,
+		ActiveRootID:    activeRootID,
 		Domains:         cards,
 		UnassignedBooks: unassigned,
 		AllDomains:      buildOrderedDomainOptions(domains),

@@ -49,23 +49,23 @@
                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
                 </div>
 
-                <!-- Filiation : Domaine parent (optionnel -> 1 niveau de sous-domaine) -->
+                <!-- Filiation : Domaine parent (optionnel -> jusqu'à 3 niveaux) -->
                 <div class="space-y-2">
                     <label for="parent_id" class="text-sm font-semibold text-slate-700">Domaine parent (optionnel)</label>
                     {{if .HasChildren}}
                     <input type="hidden" name="parent_id" value="">
                     <p class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
-                        Ce domaine possède déjà des sous-domaines et reste donc un domaine principal.
+                        Ce domaine possède déjà une hiérarchie complète (2 niveaux enfants) et reste donc un domaine principal (niveau 1).
                     </p>
                     {{else}}
                     <select id="parent_id" name="parent_id"
                             class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100">
-                        <option value="">-- Aucun (Domaine principal) --</option>
+                        <option value="">-- Aucun (Domaine principal · Niveau 1) --</option>
                         {{range .ParentDomains}}
                         <option value="{{.ID}}" {{if eq .ID $.Domain.ParentIDValue}}selected{{end}}>{{.Title}}</option>
                         {{end}}
                     </select>
-                    <p class="text-[11px] text-slate-500">Sélectionnez un domaine principal pour créer un sous-domaine rattaché.</p>
+                    <p class="text-[11px] text-slate-500">Aucun = gros bouton en haut (niveau 1) · Parent niveau 1 = bloc carte (niveau 2) · Parent niveau 2 = sous-domaine imbriqué (niveau 3).</p>
                     {{end}}
                 </div>
             </div>

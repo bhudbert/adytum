@@ -866,15 +866,31 @@ func (r *SyncRepository) ApplyIncomingChanges(ctx context.Context, payload *doma
 	}
 
 	// 11b. Knowledge Domains (UUID string) - MUST be applied before KnowledgeEntries for domain_id FK
-	// Apply root domains first, then child sub-domains to satisfy parent_id FK
+	// Topological order (root -> level 2 -> level 3) to satisfy parent_id FK at any depth
 	orderedDomains := make([]knowledgedomain.KnowledgeDomain, 0, len(payload.KnowledgeDomains))
+	addedDomain := make(map[string]bool, len(payload.KnowledgeDomains))
+	payloadDomainSet := make(map[string]bool, len(payload.KnowledgeDomains))
 	for _, item := range payload.KnowledgeDomains {
-		if item.ParentID == nil || *item.ParentID == "" {
-			orderedDomains = append(orderedDomains, item)
+		payloadDomainSet[item.ID] = true
+	}
+	for pass := 0; pass < len(payload.KnowledgeDomains); pass++ {
+		progressed := false
+		for _, item := range payload.KnowledgeDomains {
+			if addedDomain[item.ID] {
+				continue
+			}
+			if item.ParentID == nil || *item.ParentID == "" || !payloadDomainSet[*item.ParentID] || addedDomain[*item.ParentID] {
+				orderedDomains = append(orderedDomains, item)
+				addedDomain[item.ID] = true
+				progressed = true
+			}
+		}
+		if !progressed {
+			break
 		}
 	}
 	for _, item := range payload.KnowledgeDomains {
-		if item.ParentID != nil && *item.ParentID != "" {
+		if !addedDomain[item.ID] {
 			orderedDomains = append(orderedDomains, item)
 		}
 	}
