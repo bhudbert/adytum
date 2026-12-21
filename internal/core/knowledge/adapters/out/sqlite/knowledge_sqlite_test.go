@@ -282,3 +282,78 @@ func TestSQLite_LegacyRevisionCardsAutoMigration(t *testing.T) {
 		t.Fatalf("unexpected migrated domain: %q / %q", domTitle, domColor)
 	}
 }
+
+func TestSQLite_DeleteDomainCascadesBooksPagesAndRevisionCards(t *testing.T) {
+	ctx := context.Background()
+	db, err := sharedsqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	_, err = db.ExecContext(ctx, `
+		CREATE TABLE metadata_categories (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_types (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_tags (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE revision_cards (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			subject_id INTEGER,
+			book_id TEXT,
+			title TEXT NOT NULL,
+			format TEXT NOT NULL DEFAULT 'TWO_STEPS',
+			step1_content TEXT NOT NULL DEFAULT '',
+			step2_content TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			deleted_at DATETIME NULL
+		);
+	`)
+	if err != nil {
+		t.Fatalf("setup tables: %v", err)
+	}
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("ensure schema: %v", err)
+	}
+
+	domRepo := sqlite.NewKnowledgeDomainRepository(db)
+	entryRepo := sqlite.NewKnowledgeEntryRepository(db)
+	hierRepo := sqlite.NewKnowledgeHierarchyRepository(db)
+
+	dom := &domain.KnowledgeDomain{ID: "dom-del", Title: "À supprimer", Color: "#e11d48"}
+	if err := domRepo.Create(ctx, dom); err != nil {
+		t.Fatalf("create domain: %v", err)
+	}
+	book := &domain.KnowledgeEntry{ID: "book-del", DomainID: &dom.ID, Title: "Manuel 1", EntryType: domain.EntryTypeBook}
+	chap := &domain.KnowledgeEntry{ID: "chap-del", Title: "Chap 1", EntryType: domain.EntryTypeChapter}
+	page := &domain.KnowledgeEntry{ID: "page-del", Title: "Page 1", EntryType: domain.EntryTypePage}
+	for _, e := range []*domain.KnowledgeEntry{book, chap, page} {
+		if err := entryRepo.Create(ctx, e); err != nil {
+			t.Fatalf("create entry %s: %v", e.ID, err)
+		}
+	}
+	if err := hierRepo.AddChild(ctx, book.ID, chap.ID, 1); err != nil {
+		t.Fatalf("link book->chap: %v", err)
+	}
+	if err := hierRepo.AddChild(ctx, chap.ID, page.ID, 1); err != nil {
+		t.Fatalf("link chap->page: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO revision_cards (book_id, title, step1_content) VALUES (?, 'Q1', 'R1')`, book.ID); err != nil {
+		t.Fatalf("insert card: %v", err)
+	}
+
+	// Delete the domain
+	if err := domRepo.Delete(ctx, dom.ID); err != nil {
+		t.Fatalf("delete domain: %v", err)
+	}
+
+	// Verify domain, book, chapter, page, and revision card are all soft-deleted
+	var activeEntries, activeCards int
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM knowledge_entries WHERE deleted_at IS NULL`).Scan(&activeEntries)
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM revision_cards WHERE deleted_at IS NULL`).Scan(&activeCards)
+	if activeEntries != 0 {
+		t.Fatalf("expected 0 active knowledge_entries after domain delete, got %d", activeEntries)
+	}
+	if activeCards != 0 {
+		t.Fatalf("expected 0 active revision_cards after domain delete, got %d", activeCards)
+	}
+}

@@ -194,20 +194,32 @@ func (s *KnowledgeService) CreateSubChapter(ctx context.Context, parentChapterID
 }
 
 func (s *KnowledgeService) UpdateDomain(ctx context.Context, id, newTitle string) (*domain.KnowledgeEntry, error) {
+	return s.UpdateBookMeta(ctx, id, newTitle, nil, false)
+}
+
+func (s *KnowledgeService) UpdateBookMeta(ctx context.Context, id, newTitle string, domainID *string, updateDomain bool) (*domain.KnowledgeEntry, error) {
 	newTitle = strings.TrimSpace(newTitle)
 	if newTitle == "" {
-		return nil, fmt.Errorf("knowledge service update domain: %w", domain.ErrInvalidEntry)
+		return nil, fmt.Errorf("knowledge service update book meta: %w", domain.ErrInvalidEntry)
 	}
 
 	entry, err := s.entryRepo.GetByID(ctx, strings.TrimSpace(id))
 	if err != nil {
-		return nil, fmt.Errorf("knowledge service update domain lookup: %w", err)
+		return nil, fmt.Errorf("knowledge service update book meta lookup: %w", err)
 	}
 
 	entry.Title = newTitle
 	entry.Slug = GenerateSlug(newTitle)
+	if updateDomain {
+		if domainID != nil && strings.TrimSpace(*domainID) != "" {
+			v := strings.TrimSpace(*domainID)
+			entry.DomainID = &v
+		} else {
+			entry.DomainID = nil
+		}
+	}
 	if err := s.entryRepo.Update(ctx, entry); err != nil {
-		return nil, fmt.Errorf("knowledge service update domain: %w", err)
+		return nil, fmt.Errorf("knowledge service update book meta: %w", err)
 	}
 	return entry, nil
 }

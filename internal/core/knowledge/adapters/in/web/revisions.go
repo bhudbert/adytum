@@ -16,6 +16,7 @@ type BookRevisionPageData struct {
 	BookTitle    string
 	DomainName   string
 	Book         knowledgedomain.KnowledgeEntry
+	AllBooks     []knowledgedomain.KnowledgeEntry
 	Subject      notesdomain.RevisionSubject // populated with Book title/color for shared template compatibility
 	Cards        []notesdomain.RevisionCard
 	Card         notesdomain.RevisionCard
@@ -170,6 +171,7 @@ func (h *Handler) EditBookRevisionCardForm(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	cards, _ := h.revisions.ListCardsByBook(ctx, bookID)
+	allBooks, _ := h.knowledge.ListAllBooks(ctx)
 
 	data := BookRevisionPageData{
 		Title:      "Modifier fiche - " + book.Title,
@@ -178,9 +180,10 @@ func (h *Handler) EditBookRevisionCardForm(w http.ResponseWriter, r *http.Reques
 		BookTitle:  book.Title,
 		DomainName: book.DomainName,
 		Book:       *book,
-		Subject: h.bookToDisplaySubject(*book),
-		Cards:   cards,
-		Card:    card,
+		AllBooks:   allBooks,
+		Subject:    h.bookToDisplaySubject(*book),
+		Cards:      cards,
+		Card:       card,
 	}
 	if err := h.renderer.Render(w, "home", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -210,13 +213,22 @@ func (h *Handler) UpdateBookRevisionCard(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	targetBookID := strings.TrimSpace(r.FormValue("target_book_id"))
+	if targetBookID == "" {
+		targetBookID = book.ID
+	} else if targetBookID != book.ID {
+		if _, err := h.knowledge.GetEntry(ctx, targetBookID); err != nil {
+			targetBookID = book.ID
+		}
+	}
+
 	format := notesdomain.CardFormat(strings.TrimSpace(r.FormValue("format")))
 	if format == "" {
 		format = notesdomain.CardFormatTwoSteps
 	}
 	card := notesdomain.RevisionCard{
 		ID:           cardID,
-		BookID:       &book.ID,
+		BookID:       &targetBookID,
 		Title:        strings.TrimSpace(r.FormValue("title")),
 		Format:       format,
 		Step1Content: strings.TrimSpace(r.FormValue("step1_content")),
@@ -224,6 +236,7 @@ func (h *Handler) UpdateBookRevisionCard(w http.ResponseWriter, r *http.Request)
 	}
 	if _, err := h.revisions.UpdateCard(ctx, card); err != nil {
 		cards, _ := h.revisions.ListCardsByBook(ctx, bookID)
+		allBooks, _ := h.knowledge.ListAllBooks(ctx)
 		data := BookRevisionPageData{
 			Title:        "Modifier fiche - " + book.Title,
 			Page:         "knowledge-book-revisions",
@@ -231,6 +244,7 @@ func (h *Handler) UpdateBookRevisionCard(w http.ResponseWriter, r *http.Request)
 			BookTitle:    book.Title,
 			DomainName:   book.DomainName,
 			Book:         *book,
+			AllBooks:     allBooks,
 			Subject:      h.bookToDisplaySubject(*book),
 			Cards:        cards,
 			Card:         card,
@@ -241,7 +255,7 @@ func (h *Handler) UpdateBookRevisionCard(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	http.Redirect(w, r, "/knowledge/books/"+bookID+"/revisions", http.StatusSeeOther)
+	http.Redirect(w, r, "/knowledge/books/"+targetBookID+"/revisions", http.StatusSeeOther)
 }
 
 // DeleteBookRevisionCard handles DELETE /knowledge/books/{bookID}/revisions/cards/{id}.

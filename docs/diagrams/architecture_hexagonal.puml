@@ -1,5 +1,4 @@
 @startuml architecture_hexagonal
-!theme toy
 
 title Adytum - Architecture Hexagonale (Ports & Adaptateurs) & DDD
 

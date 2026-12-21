@@ -88,15 +88,46 @@ func (r *KnowledgeDomainRepository) Update(ctx context.Context, d *domain.Knowle
 }
 
 func (r *KnowledgeDomainRepository) Delete(ctx context.Context, id string) error {
-	const query = `UPDATE knowledge_domains SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL;`
-	res, err := r.db.ExecContext(ctx, query, id)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("knowledge domain delete begin tx sqlite: %w", err)
+	}
+	defer tx.Rollback()
+
+	res, err := tx.ExecContext(ctx, `UPDATE knowledge_domains SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL;`, id)
 	if err != nil {
 		return fmt.Errorf("knowledge domain delete sqlite: %w", err)
 	}
 	if n, err := res.RowsAffected(); err == nil && n == 0 {
 		return domain.ErrDomainNotFound
 	}
-	return nil
+
+	// 1. Soft-delete all revision cards linked to books in this domain (best-effort if table exists)
+	_, _ = tx.ExecContext(ctx, `
+		UPDATE revision_cards
+		SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+		WHERE deleted_at IS NULL
+		  AND book_id IN (
+			SELECT id FROM knowledge_entries WHERE domain_id = ? AND entry_type = 'BOOK' AND deleted_at IS NULL
+		  );
+	`, id)
+
+	// 2. Soft-delete all books in this domain AND all descendant chapters, subchapters, and pages
+	if _, err := tx.ExecContext(ctx, `
+		WITH RECURSIVE tree(id) AS (
+			SELECT id FROM knowledge_entries WHERE domain_id = ? AND deleted_at IS NULL
+			UNION
+			SELECT h.child_entry_id FROM knowledge_hierarchies h
+			INNER JOIN tree t ON h.parent_entry_id = t.id OR h.parent_id = t.id
+		)
+		UPDATE knowledge_entries
+		SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+		WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL;
+	`, id); err != nil {
+		return fmt.Errorf("knowledge domain cascade delete entries sqlite: %w", err)
+	}
+
+	return tx.Commit()
 }
 
 func (r *KnowledgeDomainRepository) List(ctx context.Context) ([]domain.KnowledgeDomain, error) {

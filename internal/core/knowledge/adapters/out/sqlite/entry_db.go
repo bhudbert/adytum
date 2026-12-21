@@ -232,12 +232,24 @@ func (r *KnowledgeEntryRepository) Update(ctx context.Context, entry *domain.Kno
 }
 
 func (r *KnowledgeEntryRepository) Delete(ctx context.Context, id string) error {
-	const query = `
-	UPDATE knowledge_entries
-	SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-	WHERE id = ? AND deleted_at IS NULL;
-	`
-	res, err := r.db.ExecContext(ctx, query, id)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("knowledge entry delete begin tx sqlite: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Soft-delete the entry and all its descendant chapters/pages recursively
+	res, err := tx.ExecContext(ctx, `
+		WITH RECURSIVE tree(id) AS (
+			SELECT id FROM knowledge_entries WHERE id = ? AND deleted_at IS NULL
+			UNION
+			SELECT h.child_entry_id FROM knowledge_hierarchies h
+			INNER JOIN tree t ON h.parent_entry_id = t.id OR h.parent_id = t.id
+		)
+		UPDATE knowledge_entries
+		SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+		WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL;
+	`, id)
 	if err != nil {
 		return fmt.Errorf("knowledge entry delete sqlite: %w", err)
 	}
@@ -248,7 +260,11 @@ func (r *KnowledgeEntryRepository) Delete(ctx context.Context, id string) error 
 	if rows == 0 {
 		return domain.ErrNotFound
 	}
-	return nil
+
+	// Best-effort soft-delete any revision cards linked to this book
+	_, _ = tx.ExecContext(ctx, `UPDATE revision_cards SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE book_id = ? AND deleted_at IS NULL;`, id)
+
+	return tx.Commit()
 }
 
 func (r *KnowledgeEntryRepository) ListBooksByCategory(ctx context.Context, categoryID int64) ([]domain.KnowledgeEntry, error) {

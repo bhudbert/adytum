@@ -100,6 +100,8 @@ type TOCPageData struct {
 	Title         string
 	Page          string
 	Book          knowledgedomain.KnowledgeEntry
+	BookDomainID  string
+	AllDomains    []knowledgedomain.KnowledgeDomain
 	TOC           knowledgedomain.TableOfContents
 	CurrentPage   knowledgedomain.KnowledgeEntry
 	PrevPage      *knowledgedomain.KnowledgeEntry
@@ -732,8 +734,15 @@ func (h *Handler) EditDomainForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	allDomains, _ := h.knowledge.ListDomains(ctx)
+	bookDomainID := ""
+	if entry.DomainID != nil {
+		bookDomainID = *entry.DomainID
+	}
 	data := TOCPageData{
-		Book: *entry,
+		Book:         *entry,
+		BookDomainID: bookDomainID,
+		AllDomains:   allDomains,
 	}
 	if err := h.renderer.Render(w, "knowledge-domain-edit", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -807,11 +816,14 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var newTitle string
+	var newDomainID *string
+	hasDomainField := false
 	if strings.Contains(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
 		var payload struct {
-			Title    string `json:"title"`
-			NewTitle string `json:"new_title"`
-			Name     string `json:"name"`
+			Title    string  `json:"title"`
+			NewTitle string  `json:"new_title"`
+			Name     string  `json:"name"`
+			DomainID *string `json:"domain_id"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			http.Error(w, "invalid json", http.StatusBadRequest)
@@ -824,6 +836,10 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 		if newTitle == "" {
 			newTitle = strings.TrimSpace(payload.Name)
 		}
+		if payload.DomainID != nil {
+			hasDomainField = true
+			newDomainID = payload.DomainID
+		}
 	} else {
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, "invalid form", http.StatusBadRequest)
@@ -835,6 +851,13 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+		if _, exists := r.Form["domain_id"]; exists {
+			hasDomainField = true
+			v := strings.TrimSpace(r.FormValue("domain_id"))
+			if v != "" {
+				newDomainID = &v
+			}
+		}
 	}
 
 	if newTitle == "" {
@@ -842,7 +865,7 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.knowledge.UpdateDomain(ctx, id, newTitle)
+	updated, err := h.knowledge.UpdateBookMeta(ctx, id, newTitle, newDomainID, hasDomainField)
 	if err != nil && h.categories != nil {
 		if catID, pErr := strconv.ParseInt(id, 10, 64); pErr == nil && catID > 0 {
 			if cat, cErr := h.categories.FindByID(ctx, catID); cErr == nil {
@@ -860,6 +883,10 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 	if err != nil || updated == nil {
 		http.Error(w, "update domain error: "+err.Error(), http.StatusInternalServerError)
 		return
+	}
+
+	if hasDomainField && r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Refresh", "true")
 	}
 
 	data := TOCPageData{
@@ -1242,5 +1269,15 @@ func (h *Handler) DeleteEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	if r.Header.Get("HX-Request") == "true" {
+		if r.Header.Get("HX-Target") == "knowledge-hub-container" {
+			h.HubPage(w, r)
+			return
+		}
+		w.Header().Set("HX-Redirect", "/knowledge/books")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+
+	http.Redirect(w, r, "/knowledge/books", http.StatusSeeOther)
 }

@@ -232,7 +232,7 @@ Le service applicatif `KnowledgeService` expose les fonctionnalités transverses
 | `POST` | `/knowledge/domains` | Création d'un domaine autonome | Redirection `303 /knowledge/books` |
 | `GET` | `/knowledge/domains/{id}/edit` | Formulaire d'édition d'un domaine autonome (`knowledge-domain-form`) ou édition inline du titre d'un manuel racine (`knowledge-domain-edit`) | Page `home` ou fragment HTML |
 | `POST` | `/knowledge/domains/{id}/update` | Mise à jour d'un domaine autonome (titre, description, couleur) ou du titre d'un manuel racine | Redirection `303 /knowledge/books` ou fragment HTML |
-| `DELETE` | `/knowledge/domains/{id}` | Soft delete d'un domaine autonome (les manuels restent accessibles dans « Sans domaine ») | Fragment `knowledge-hub` (HTMX) ou redirection `303` |
+| `DELETE` | `/knowledge/domains/{id}` | Soft delete en cascade d'un domaine autonome et de tous ses manuels, chapitres, pages et fiches de révision associés | Fragment `knowledge-hub` (HTMX) ou redirection `303` |
 | `GET` | `/knowledge/domains/{id}/header` | Annulation de l'édition inline du titre d'un manuel racine | Fragment HTML `knowledge-domain-header` |
 | `PUT` | `/knowledge/domains/{id}` | Sauvegarde inline du nouveau titre d'un manuel racine (et mise à jour du slug) | Fragment HTML `knowledge-domain-header` mis à jour |
 | `GET` | `/knowledge/books/{bookID}/read` | Lecteur de manuel (ouvre la première page disponible en parcours DFS) | Page complète ou partial `knowledge-reader-content` |

@@ -17,6 +17,7 @@ type RevisionPageData struct {
 	BookID       string
 	BookTitle    string
 	DomainName   string
+	AllBooks     []any
 	Subjects     []knowledgedomain.RevisionSubject
 	Subject      knowledgedomain.RevisionSubject
 	Cards        []knowledgedomain.RevisionCard
