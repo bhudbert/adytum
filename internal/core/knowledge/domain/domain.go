@@ -8,21 +8,31 @@ import (
 )
 
 var (
-	ErrDomainNotFound   = errors.New("domaine de connaissances introuvable")
-	ErrEmptyDomainTitle = errors.New("le titre du domaine est obligatoire")
+	ErrDomainNotFound      = errors.New("domaine de connaissances introuvable")
+	ErrEmptyDomainTitle    = errors.New("le titre du domaine est obligatoire")
+	ErrInvalidDomainParent = errors.New("un domaine ne peut pas être son propre parent")
 )
 
 type KnowledgeDomain struct {
 	ID           string     `json:"id"`
+	ParentID     *string    `json:"parent_id,omitempty"`
 	Title        string     `json:"title"`
 	Slug         string     `json:"slug"`
 	Description  string     `json:"description"`
 	Color        string     `json:"color"`
+	Icon         string     `json:"icon"`
 	DisplayOrder int        `json:"display_order"`
 	BookCount    int        `json:"book_count,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
 	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
+}
+
+func (d KnowledgeDomain) ParentIDValue() string {
+	if d.ParentID == nil {
+		return ""
+	}
+	return *d.ParentID
 }
 
 func (d *KnowledgeDomain) Validate() error {
@@ -34,6 +44,18 @@ func (d *KnowledgeDomain) Validate() error {
 	d.Color = strings.TrimSpace(d.Color)
 	if d.Color == "" {
 		d.Color = "#4f46e5"
+	}
+	d.Icon = strings.TrimSpace(d.Icon)
+	if d.ParentID != nil {
+		trimmed := strings.TrimSpace(*d.ParentID)
+		if trimmed == "" {
+			d.ParentID = nil
+		} else {
+			if d.ID != "" && trimmed == d.ID {
+				return ErrInvalidDomainParent
+			}
+			d.ParentID = &trimmed
+		}
 	}
 	return nil
 }

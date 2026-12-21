@@ -357,3 +357,72 @@ func TestSQLite_DeleteDomainCascadesBooksPagesAndRevisionCards(t *testing.T) {
 		t.Fatalf("expected 0 active revision_cards after domain delete, got %d", activeCards)
 	}
 }
+
+func TestSQLite_SubDomainAndIconCascadeDelete(t *testing.T) {
+	ctx := context.Background()
+	db, err := sharedsqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	_, err = db.ExecContext(ctx, `
+		CREATE TABLE metadata_categories (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_types (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_tags (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE revision_cards (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			subject_id INTEGER,
+			book_id TEXT,
+			title TEXT NOT NULL,
+			format TEXT NOT NULL DEFAULT 'TWO_STEPS',
+			step1_content TEXT NOT NULL DEFAULT '',
+			step2_content TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			deleted_at DATETIME NULL
+		);
+	`)
+	if err != nil {
+		t.Fatalf("setup tables: %v", err)
+	}
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("ensure schema: %v", err)
+	}
+
+	domRepo := sqlite.NewKnowledgeDomainRepository(db)
+	entryRepo := sqlite.NewKnowledgeEntryRepository(db)
+
+	parent := &domain.KnowledgeDomain{ID: "dom-parent", Title: "Informatique", Color: "#4f46e5", Icon: "💻"}
+	if err := domRepo.Create(ctx, parent); err != nil {
+		t.Fatalf("create parent domain: %v", err)
+	}
+	child := &domain.KnowledgeDomain{ID: "dom-child", ParentID: &parent.ID, Title: "DevOps", Color: "#059669", Icon: "⚙️"}
+	if err := domRepo.Create(ctx, child); err != nil {
+		t.Fatalf("create child domain: %v", err)
+	}
+
+	fetched, err := domRepo.GetByID(ctx, child.ID)
+	if err != nil {
+		t.Fatalf("get child domain: %v", err)
+	}
+	if fetched.ParentIDValue() != parent.ID || fetched.Icon != "⚙️" || fetched.Color != "#059669" {
+		t.Fatalf("unexpected child domain: %+v", fetched)
+	}
+
+	book := &domain.KnowledgeEntry{ID: "book-sub", DomainID: &child.ID, Title: "Kubernetes", EntryType: domain.EntryTypeBook}
+	if err := entryRepo.Create(ctx, book); err != nil {
+		t.Fatalf("create book in sub-domain: %v", err)
+	}
+
+	if err := domRepo.Delete(ctx, parent.ID); err != nil {
+		t.Fatalf("delete parent domain: %v", err)
+	}
+
+	var activeDomains, activeEntries int
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM knowledge_domains WHERE deleted_at IS NULL`).Scan(&activeDomains)
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM knowledge_entries WHERE deleted_at IS NULL`).Scan(&activeEntries)
+	if activeDomains != 0 || activeEntries != 0 {
+		t.Fatalf("expected 0 active domains and entries after parent delete, got domains=%d entries=%d", activeDomains, activeEntries)
+	}
+}

@@ -25,6 +25,30 @@ Le module **Knowledge** fournit une plateforme d'organisation du savoir structur
 
 ## 2. Schéma SQL Exhaustif
 
+### 2.0 Domaines et Sous-domaines de Connaissances (`knowledge_domains`)
+
+Les domaines de connaissances sont autonomes (`024_knowledge_domains.sql` et `026_knowledge_domains_hierarchy_icon.sql`) et supportent un niveau de sous-domaines via `parent_id`, une couleur de bulle (`color`) ainsi qu'une icône affichée dans la bulle (`icon`). La vue d'accueil (`/knowledge/books`) utilise la largeur étendue (`wide-layout`, `data-layout-width="90%"`).
+
+```sql
+CREATE TABLE IF NOT EXISTS knowledge_domains (
+    id TEXT PRIMARY KEY, -- UUID v4
+    parent_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL, -- Domaine parent (1 niveau de sous-domaine)
+    title TEXT NOT NULL,
+    slug VARCHAR(255) NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    color VARCHAR(32) NOT NULL DEFAULT '#4f46e5',
+    icon VARCHAR(32) NOT NULL DEFAULT '',
+    display_order INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_domains_parent ON knowledge_domains(parent_id);
+CREATE INDEX IF NOT EXISTS idx_knowledge_domains_order ON knowledge_domains(display_order, title);
+CREATE INDEX IF NOT EXISTS idx_knowledge_domains_deleted_at ON knowledge_domains(deleted_at);
+```
+
 ### 2.1 Entrées de Connaissances Structurées (`knowledge_entries`)
 
 ```sql

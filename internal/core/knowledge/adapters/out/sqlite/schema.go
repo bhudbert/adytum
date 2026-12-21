@@ -68,19 +68,25 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_hierarchies ADD COLUMN parent_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE;")
 	}
 
+	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN parent_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN icon TEXT NOT NULL DEFAULT '';")
+
 	query := `
 	CREATE TABLE IF NOT EXISTS knowledge_domains (
 		id TEXT PRIMARY KEY,
+		parent_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL,
 		title TEXT NOT NULL,
 		slug TEXT NOT NULL DEFAULT '',
 		description TEXT NOT NULL DEFAULT '',
 		color TEXT NOT NULL DEFAULT '#4f46e5',
+		icon TEXT NOT NULL DEFAULT '',
 		display_order INTEGER NOT NULL DEFAULT 0,
 		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		deleted_at DATETIME
 	);
 
+	CREATE INDEX IF NOT EXISTS idx_kd_parent ON knowledge_domains(parent_id);
 	CREATE INDEX IF NOT EXISTS idx_kd_order ON knowledge_domains(display_order, title);
 	CREATE INDEX IF NOT EXISTS idx_kd_deleted ON knowledge_domains(deleted_at);
 

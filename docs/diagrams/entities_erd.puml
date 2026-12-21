@@ -279,10 +279,12 @@ package "5. Connaissances Structurées (Manuels)" {
   entity "knowledge_domains" as knowledge_domains {
     + id: TEXT {PK, UUID}
     --
+    parent_id: TEXT {FK}
     * title: TEXT
     slug: VARCHAR(255)
     description: TEXT
     * color: VARCHAR(32)
+    * icon: VARCHAR(32)
     * display_order: INT
     * created_at: TIMESTAMPTZ
     * updated_at: TIMESTAMPTZ
@@ -566,6 +568,7 @@ notes "1" *-- "0..*" note_links : "source_id"
 revision_subjects "1" *-- "0..*" revision_cards : "contient"
 
 ' Connaissances Structurées (Manuels & Chapitres)
+knowledge_domains "0..1" -- "0..*" knowledge_domains : "sous-domaine (parent_id)"
 knowledge_domains "0..1" -- "0..*" knowledge_entries : "regroupe (domain_id)"
 metadata_categories "0..1" -- "0..*" knowledge_entries : "catégorise (legacy)"
 metadata_types "0..1" -- "0..*" knowledge_entries : "type_id"

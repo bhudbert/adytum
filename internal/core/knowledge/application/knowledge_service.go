@@ -54,16 +54,30 @@ func (s *KnowledgeService) GetDomain(ctx context.Context, id string) (*domain.Kn
 	return s.domainRepo.GetByID(ctx, strings.TrimSpace(id))
 }
 
-func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description, color string) (*domain.KnowledgeDomain, error) {
+func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description, color, icon string, parentID *string) (*domain.KnowledgeDomain, error) {
 	if s.domainRepo == nil {
 		return nil, fmt.Errorf("knowledge domain repository not configured")
 	}
+	var cleanParentID *string
+	if parentID != nil && strings.TrimSpace(*parentID) != "" {
+		pid := strings.TrimSpace(*parentID)
+		parent, err := s.domainRepo.GetByID(ctx, pid)
+		if err != nil {
+			return nil, fmt.Errorf("knowledge service create domain parent lookup: %w", err)
+		}
+		if parent.ParentID != nil && *parent.ParentID != "" {
+			return nil, fmt.Errorf("un sous-domaine ne peut pas avoir de sous-domaine")
+		}
+		cleanParentID = &pid
+	}
 	d := &domain.KnowledgeDomain{
 		ID:          uuid.NewString(),
+		ParentID:    cleanParentID,
 		Title:       strings.TrimSpace(title),
 		Slug:        GenerateSlug(title),
 		Description: strings.TrimSpace(description),
 		Color:       strings.TrimSpace(color),
+		Icon:        strings.TrimSpace(icon),
 	}
 	if err := s.domainRepo.Create(ctx, d); err != nil {
 		return nil, fmt.Errorf("knowledge service create domain: %w", err)
@@ -71,7 +85,7 @@ func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description,
 	return d, nil
 }
 
-func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, description, color string) (*domain.KnowledgeDomain, error) {
+func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, description, color, icon string, parentID *string) (*domain.KnowledgeDomain, error) {
 	if s.domainRepo == nil {
 		return nil, domain.ErrDomainNotFound
 	}
@@ -79,10 +93,27 @@ func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, desc
 	if err != nil {
 		return nil, fmt.Errorf("knowledge service update domain lookup: %w", err)
 	}
+	var cleanParentID *string
+	if parentID != nil && strings.TrimSpace(*parentID) != "" {
+		pid := strings.TrimSpace(*parentID)
+		if pid == existing.ID {
+			return nil, domain.ErrInvalidDomainParent
+		}
+		parent, err := s.domainRepo.GetByID(ctx, pid)
+		if err != nil {
+			return nil, fmt.Errorf("knowledge service update domain parent lookup: %w", err)
+		}
+		if parent.ParentID != nil && *parent.ParentID != "" {
+			return nil, fmt.Errorf("un sous-domaine ne peut pas avoir de sous-domaine")
+		}
+		cleanParentID = &pid
+	}
+	existing.ParentID = cleanParentID
 	existing.Title = strings.TrimSpace(title)
 	existing.Slug = GenerateSlug(existing.Title)
 	existing.Description = strings.TrimSpace(description)
 	existing.Color = strings.TrimSpace(color)
+	existing.Icon = strings.TrimSpace(icon)
 	if err := s.domainRepo.Update(ctx, existing); err != nil {
 		return nil, fmt.Errorf("knowledge service update domain: %w", err)
 	}

@@ -55,8 +55,10 @@ type SidebarData struct {
 }
 
 type HubDomainCard struct {
-	Domain knowledgedomain.KnowledgeDomain
-	Books  []knowledgedomain.KnowledgeEntry
+	Domain         knowledgedomain.KnowledgeDomain
+	Books          []knowledgedomain.KnowledgeEntry
+	SubDomains     []HubDomainCard
+	TotalBookCount int
 }
 
 type HubPageData struct {
@@ -69,10 +71,12 @@ type HubPageData struct {
 }
 
 type DomainFormPageData struct {
-	Title        string
-	Page         string
-	Domain       knowledgedomain.KnowledgeDomain
-	ErrorMessage string
+	Title         string
+	Page          string
+	Domain        knowledgedomain.KnowledgeDomain
+	ParentDomains []knowledgedomain.KnowledgeDomain
+	HasChildren   bool
+	ErrorMessage  string
 }
 
 type BreadcrumbItem struct {
@@ -141,6 +145,59 @@ func NewHandler(
 	}
 }
 
+// buildOrderedDomainOptions returns domains ordered as root followed by its sub-domains (prefixed with "↳ ").
+func buildOrderedDomainOptions(domains []knowledgedomain.KnowledgeDomain) []knowledgedomain.KnowledgeDomain {
+	domainSet := make(map[string]bool, len(domains))
+	for _, d := range domains {
+		domainSet[d.ID] = true
+	}
+	childrenByParent := make(map[string][]knowledgedomain.KnowledgeDomain)
+	var roots []knowledgedomain.KnowledgeDomain
+	for _, d := range domains {
+		if d.ParentID != nil && *d.ParentID != "" && domainSet[*d.ParentID] {
+			childrenByParent[*d.ParentID] = append(childrenByParent[*d.ParentID], d)
+		} else {
+			roots = append(roots, d)
+		}
+	}
+	ordered := make([]knowledgedomain.KnowledgeDomain, 0, len(domains))
+	for _, root := range roots {
+		ordered = append(ordered, root)
+		for _, child := range childrenByParent[root.ID] {
+			opt := child
+			opt.Title = "↳ " + child.Title
+			ordered = append(ordered, opt)
+		}
+	}
+	return ordered
+}
+
+// eligibleParentDomains returns root domains eligible to be selected as a parent for excludeID.
+func eligibleParentDomains(domains []knowledgedomain.KnowledgeDomain, excludeID string) ([]knowledgedomain.KnowledgeDomain, bool) {
+	hasChildren := false
+	if excludeID != "" {
+		for _, d := range domains {
+			if d.ParentID != nil && *d.ParentID == excludeID {
+				hasChildren = true
+				break
+			}
+		}
+	}
+	if hasChildren {
+		return nil, true
+	}
+	var parents []knowledgedomain.KnowledgeDomain
+	for _, d := range domains {
+		if d.ID == excludeID {
+			continue
+		}
+		if d.ParentID == nil || *d.ParentID == "" {
+			parents = append(parents, d)
+		}
+	}
+	return parents, false
+}
+
 // HubPage displays all knowledge domains as cards with clickable lists of manuals.
 func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -163,12 +220,39 @@ func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	cards := make([]HubDomainCard, 0, len(domains))
+	childrenByParent := make(map[string][]knowledgedomain.KnowledgeDomain)
+	var roots []knowledgedomain.KnowledgeDomain
 	for _, d := range domains {
-		d.BookCount = len(booksByDomain[d.ID])
+		if d.ParentID != nil && *d.ParentID != "" && domainSet[*d.ParentID] {
+			childrenByParent[*d.ParentID] = append(childrenByParent[*d.ParentID], d)
+		} else {
+			roots = append(roots, d)
+		}
+	}
+
+	cards := make([]HubDomainCard, 0, len(roots))
+	for _, root := range roots {
+		rootBooks := booksByDomain[root.ID]
+		root.BookCount = len(rootBooks)
+		totalBooks := len(rootBooks)
+
+		var subCards []HubDomainCard
+		for _, child := range childrenByParent[root.ID] {
+			childBooks := booksByDomain[child.ID]
+			child.BookCount = len(childBooks)
+			totalBooks += len(childBooks)
+			subCards = append(subCards, HubDomainCard{
+				Domain:         child,
+				Books:          childBooks,
+				TotalBookCount: len(childBooks),
+			})
+		}
+
 		cards = append(cards, HubDomainCard{
-			Domain: d,
-			Books:  booksByDomain[d.ID],
+			Domain:         root,
+			Books:          rootBooks,
+			SubDomains:     subCards,
+			TotalBookCount: totalBooks,
 		})
 	}
 
@@ -186,7 +270,7 @@ func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 		Page:            "knowledge-hub",
 		Domains:         cards,
 		UnassignedBooks: unassigned,
-		AllDomains:      domains,
+		AllDomains:      buildOrderedDomainOptions(domains),
 		BookCardCounts:  cardCounts,
 	}
 
@@ -204,12 +288,20 @@ func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 
 // NewDomainForm renders the creation form for a new KnowledgeDomain.
 func (h *Handler) NewDomainForm(w http.ResponseWriter, r *http.Request) {
+	allDomains, _ := h.knowledge.ListDomains(r.Context())
+	parents, _ := eligibleParentDomains(allDomains, "")
+	var preselectedParent *string
+	if pid := strings.TrimSpace(r.URL.Query().Get("parent_id")); pid != "" {
+		preselectedParent = &pid
+	}
 	data := DomainFormPageData{
 		Title: "Nouveau Domaine - Connaissances",
 		Page:  "knowledge-domain-form",
 		Domain: knowledgedomain.KnowledgeDomain{
-			Color: "#4f46e5",
+			Color:    "#4f46e5",
+			ParentID: preselectedParent,
 		},
+		ParentDomains: parents,
 	}
 	if err := h.renderer.Render(w, "home", data); err != nil {
 		http.Error(w, "render domain form error: "+err.Error(), http.StatusInternalServerError)
@@ -225,16 +317,24 @@ func (h *Handler) CreateDomain(w http.ResponseWriter, r *http.Request) {
 	title := strings.TrimSpace(r.FormValue("title"))
 	description := strings.TrimSpace(r.FormValue("description"))
 	color := strings.TrimSpace(r.FormValue("color"))
+	icon := strings.TrimSpace(r.FormValue("icon"))
 	if color == "" {
 		color = "#4f46e5"
 	}
+	var parentID *string
+	if rawParent := strings.TrimSpace(r.FormValue("parent_id")); rawParent != "" {
+		parentID = &rawParent
+	}
 
-	if _, err := h.knowledge.CreateDomain(r.Context(), title, description, color); err != nil {
+	if _, err := h.knowledge.CreateDomain(r.Context(), title, description, color, icon, parentID); err != nil {
+		allDomains, _ := h.knowledge.ListDomains(r.Context())
+		parents, _ := eligibleParentDomains(allDomains, "")
 		data := DomainFormPageData{
-			Title:        "Nouveau Domaine - Connaissances",
-			Page:         "knowledge-domain-form",
-			Domain:       knowledgedomain.KnowledgeDomain{Title: title, Description: description, Color: color},
-			ErrorMessage: err.Error(),
+			Title:         "Nouveau Domaine - Connaissances",
+			Page:          "knowledge-domain-form",
+			Domain:        knowledgedomain.KnowledgeDomain{Title: title, Description: description, Color: color, Icon: icon, ParentID: parentID},
+			ParentDomains: parents,
+			ErrorMessage:  err.Error(),
 		}
 		w.WriteHeader(http.StatusBadRequest)
 		_ = h.renderer.Render(w, "home", data)
@@ -704,10 +804,14 @@ func (h *Handler) EditDomainForm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if dom, err := h.knowledge.GetDomain(ctx, id); err == nil && dom != nil {
+		allDomains, _ := h.knowledge.ListDomains(ctx)
+		parents, hasChildren := eligibleParentDomains(allDomains, dom.ID)
 		data := DomainFormPageData{
-			Title:  "Modifier le Domaine - Connaissances",
-			Page:   "knowledge-domain-form",
-			Domain: *dom,
+			Title:         "Modifier le Domaine - Connaissances",
+			Page:          "knowledge-domain-form",
+			Domain:        *dom,
+			ParentDomains: parents,
+			HasChildren:   hasChildren,
 		}
 		if err := h.renderer.Render(w, "home", data); err != nil {
 			http.Error(w, "render domain edit form error: "+err.Error(), http.StatusInternalServerError)
@@ -742,7 +846,7 @@ func (h *Handler) EditDomainForm(w http.ResponseWriter, r *http.Request) {
 	data := TOCPageData{
 		Book:         *entry,
 		BookDomainID: bookDomainID,
-		AllDomains:   allDomains,
+		AllDomains:   buildOrderedDomainOptions(allDomains),
 	}
 	if err := h.renderer.Render(w, "knowledge-domain-edit", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -797,15 +901,24 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 		title := strings.TrimSpace(r.FormValue("title"))
 		description := strings.TrimSpace(r.FormValue("description"))
 		color := strings.TrimSpace(r.FormValue("color"))
+		icon := strings.TrimSpace(r.FormValue("icon"))
 		if color == "" {
 			color = dom.Color
 		}
-		if _, err := h.knowledge.UpdateDomainInfo(ctx, id, title, description, color); err != nil {
+		var parentID *string
+		if rawParent := strings.TrimSpace(r.FormValue("parent_id")); rawParent != "" {
+			parentID = &rawParent
+		}
+		if _, err := h.knowledge.UpdateDomainInfo(ctx, id, title, description, color, icon, parentID); err != nil {
+			allDomains, _ := h.knowledge.ListDomains(ctx)
+			parents, hasChildren := eligibleParentDomains(allDomains, id)
 			data := DomainFormPageData{
-				Title:        "Modifier le Domaine - Connaissances",
-				Page:         "knowledge-domain-form",
-				Domain:       knowledgedomain.KnowledgeDomain{ID: id, Title: title, Description: description, Color: color},
-				ErrorMessage: err.Error(),
+				Title:         "Modifier le Domaine - Connaissances",
+				Page:          "knowledge-domain-form",
+				Domain:        knowledgedomain.KnowledgeDomain{ID: id, Title: title, Description: description, Color: color, Icon: icon, ParentID: parentID},
+				ParentDomains: parents,
+				HasChildren:   hasChildren,
+				ErrorMessage:  err.Error(),
 			}
 			w.WriteHeader(http.StatusBadRequest)
 			_ = h.renderer.Render(w, "home", data)

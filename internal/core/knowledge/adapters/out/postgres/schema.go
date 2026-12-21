@@ -78,16 +78,29 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 
 	CREATE TABLE IF NOT EXISTS knowledge_domains (
 		id TEXT PRIMARY KEY,
+		parent_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL,
 		title TEXT NOT NULL,
 		slug VARCHAR(255) NOT NULL DEFAULT '',
 		description TEXT NOT NULL DEFAULT '',
 		color VARCHAR(32) NOT NULL DEFAULT '#4f46e5',
+		icon VARCHAR(32) NOT NULL DEFAULT '',
 		display_order INT NOT NULL DEFAULT 0,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		deleted_at TIMESTAMPTZ
 	);
 
+	DO $$
+	BEGIN
+		IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_domains' AND column_name = 'parent_id') THEN
+			ALTER TABLE knowledge_domains ADD COLUMN parent_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL;
+		END IF;
+		IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_domains' AND column_name = 'icon') THEN
+			ALTER TABLE knowledge_domains ADD COLUMN icon VARCHAR(32) NOT NULL DEFAULT '';
+		END IF;
+	END $$;
+
+	CREATE INDEX IF NOT EXISTS idx_knowledge_domains_parent ON knowledge_domains(parent_id);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_domains_order ON knowledge_domains(display_order, title);
 	CREATE INDEX IF NOT EXISTS idx_knowledge_domains_deleted_at ON knowledge_domains(deleted_at);
 

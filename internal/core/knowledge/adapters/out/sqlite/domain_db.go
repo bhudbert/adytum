@@ -23,12 +23,12 @@ func (r *KnowledgeDomainRepository) Create(ctx context.Context, d *domain.Knowle
 		return fmt.Errorf("knowledge domain validate: %w", err)
 	}
 	const query = `
-	INSERT INTO knowledge_domains (id, title, slug, description, color, display_order, created_at, updated_at)
-	VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	INSERT INTO knowledge_domains (id, parent_id, title, slug, description, color, icon, display_order, created_at, updated_at)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 	RETURNING created_at, updated_at;
 	`
 	var createdAt, updatedAt any
-	if err := r.db.QueryRowContext(ctx, query, d.ID, d.Title, d.Slug, d.Description, d.Color, d.DisplayOrder).Scan(&createdAt, &updatedAt); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, d.ID, d.ParentID, d.Title, d.Slug, d.Description, d.Color, d.Icon, d.DisplayOrder).Scan(&createdAt, &updatedAt); err != nil {
 		return fmt.Errorf("knowledge domain create sqlite: %w", err)
 	}
 	d.CreatedAt = sqlite.ParseTime(createdAt)
@@ -38,7 +38,8 @@ func (r *KnowledgeDomainRepository) Create(ctx context.Context, d *domain.Knowle
 
 func (r *KnowledgeDomainRepository) GetByID(ctx context.Context, id string) (*domain.KnowledgeDomain, error) {
 	const query = `
-	SELECT d.id, d.title, COALESCE(d.slug, ''), COALESCE(d.description, ''), COALESCE(d.color, '#4f46e5'),
+	SELECT d.id, d.parent_id, d.title, COALESCE(d.slug, ''), COALESCE(d.description, ''),
+	       COALESCE(d.color, '#4f46e5'), COALESCE(d.icon, ''),
 	       d.display_order, d.created_at, d.updated_at, d.deleted_at,
 	       (SELECT COUNT(*) FROM knowledge_entries e WHERE e.domain_id = d.id AND e.entry_type = 'BOOK' AND e.deleted_at IS NULL) AS book_count
 	FROM knowledge_domains d
@@ -47,7 +48,7 @@ func (r *KnowledgeDomainRepository) GetByID(ctx context.Context, id string) (*do
 	d := &domain.KnowledgeDomain{}
 	var createdAt, updatedAt, deletedAt any
 	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&d.ID, &d.Title, &d.Slug, &d.Description, &d.Color,
+		&d.ID, &d.ParentID, &d.Title, &d.Slug, &d.Description, &d.Color, &d.Icon,
 		&d.DisplayOrder, &createdAt, &updatedAt, &deletedAt, &d.BookCount,
 	)
 	if err != nil {
@@ -71,12 +72,12 @@ func (r *KnowledgeDomainRepository) Update(ctx context.Context, d *domain.Knowle
 	}
 	const query = `
 	UPDATE knowledge_domains
-	SET title = ?, slug = ?, description = ?, color = ?, display_order = ?, updated_at = CURRENT_TIMESTAMP
+	SET parent_id = ?, title = ?, slug = ?, description = ?, color = ?, icon = ?, display_order = ?, updated_at = CURRENT_TIMESTAMP
 	WHERE id = ? AND deleted_at IS NULL
 	RETURNING updated_at;
 	`
 	var updatedAt any
-	err := r.db.QueryRowContext(ctx, query, d.Title, d.Slug, d.Description, d.Color, d.DisplayOrder, d.ID).Scan(&updatedAt)
+	err := r.db.QueryRowContext(ctx, query, d.ParentID, d.Title, d.Slug, d.Description, d.Color, d.Icon, d.DisplayOrder, d.ID).Scan(&updatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.ErrDomainNotFound
@@ -94,37 +95,61 @@ func (r *KnowledgeDomainRepository) Delete(ctx context.Context, id string) error
 	}
 	defer tx.Rollback()
 
-	res, err := tx.ExecContext(ctx, `UPDATE knowledge_domains SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL;`, id)
+	// Collect this domain and any descendant sub-domains
+	rows, err := tx.QueryContext(ctx, `
+		WITH RECURSIVE dom_tree(id) AS (
+			SELECT id FROM knowledge_domains WHERE id = ? AND deleted_at IS NULL
+			UNION
+			SELECT kd.id FROM knowledge_domains kd
+			INNER JOIN dom_tree dt ON kd.parent_id = dt.id
+			WHERE kd.deleted_at IS NULL
+		)
+		SELECT id FROM dom_tree;
+	`, id)
 	if err != nil {
-		return fmt.Errorf("knowledge domain delete sqlite: %w", err)
+		return fmt.Errorf("knowledge domain delete collect tree sqlite: %w", err)
 	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
+	var domainIDs []string
+	for rows.Next() {
+		var did string
+		if err := rows.Scan(&did); err == nil {
+			domainIDs = append(domainIDs, did)
+		}
+	}
+	rows.Close()
+	if len(domainIDs) == 0 {
 		return domain.ErrDomainNotFound
 	}
 
-	// 1. Soft-delete all revision cards linked to books in this domain (best-effort if table exists)
-	_, _ = tx.ExecContext(ctx, `
-		UPDATE revision_cards
-		SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-		WHERE deleted_at IS NULL
-		  AND book_id IN (
-			SELECT id FROM knowledge_entries WHERE domain_id = ? AND entry_type = 'BOOK' AND deleted_at IS NULL
-		  );
-	`, id)
+	for _, did := range domainIDs {
+		if _, err := tx.ExecContext(ctx, `UPDATE knowledge_domains SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL;`, did); err != nil {
+			return fmt.Errorf("knowledge domain delete sqlite: %w", err)
+		}
 
-	// 2. Soft-delete all books in this domain AND all descendant chapters, subchapters, and pages
-	if _, err := tx.ExecContext(ctx, `
-		WITH RECURSIVE tree(id) AS (
-			SELECT id FROM knowledge_entries WHERE domain_id = ? AND deleted_at IS NULL
-			UNION
-			SELECT h.child_entry_id FROM knowledge_hierarchies h
-			INNER JOIN tree t ON h.parent_entry_id = t.id OR h.parent_id = t.id
-		)
-		UPDATE knowledge_entries
-		SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-		WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL;
-	`, id); err != nil {
-		return fmt.Errorf("knowledge domain cascade delete entries sqlite: %w", err)
+		// 1. Soft-delete all revision cards linked to books in this domain (best-effort if table exists)
+		_, _ = tx.ExecContext(ctx, `
+			UPDATE revision_cards
+			SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+			WHERE deleted_at IS NULL
+			  AND book_id IN (
+				SELECT id FROM knowledge_entries WHERE domain_id = ? AND entry_type = 'BOOK' AND deleted_at IS NULL
+			  );
+		`, did)
+
+		// 2. Soft-delete all books in this domain AND all descendant chapters, subchapters, and pages
+		if _, err := tx.ExecContext(ctx, `
+			WITH RECURSIVE tree(id) AS (
+				SELECT id FROM knowledge_entries WHERE domain_id = ? AND deleted_at IS NULL
+				UNION
+				SELECT h.child_entry_id FROM knowledge_hierarchies h
+				INNER JOIN tree t ON h.parent_entry_id = t.id OR h.parent_id = t.id
+			)
+			UPDATE knowledge_entries
+			SET deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+			WHERE id IN (SELECT id FROM tree) AND deleted_at IS NULL;
+		`, did); err != nil {
+			return fmt.Errorf("knowledge domain cascade delete entries sqlite: %w", err)
+		}
 	}
 
 	return tx.Commit()
@@ -132,7 +157,8 @@ func (r *KnowledgeDomainRepository) Delete(ctx context.Context, id string) error
 
 func (r *KnowledgeDomainRepository) List(ctx context.Context) ([]domain.KnowledgeDomain, error) {
 	const query = `
-	SELECT d.id, d.title, COALESCE(d.slug, ''), COALESCE(d.description, ''), COALESCE(d.color, '#4f46e5'),
+	SELECT d.id, d.parent_id, d.title, COALESCE(d.slug, ''), COALESCE(d.description, ''),
+	       COALESCE(d.color, '#4f46e5'), COALESCE(d.icon, ''),
 	       d.display_order, d.created_at, d.updated_at, d.deleted_at,
 	       (SELECT COUNT(*) FROM knowledge_entries e WHERE e.domain_id = d.id AND e.entry_type = 'BOOK' AND e.deleted_at IS NULL) AS book_count
 	FROM knowledge_domains d
@@ -150,7 +176,7 @@ func (r *KnowledgeDomainRepository) List(ctx context.Context) ([]domain.Knowledg
 		var d domain.KnowledgeDomain
 		var createdAt, updatedAt, deletedAt any
 		if err := rows.Scan(
-			&d.ID, &d.Title, &d.Slug, &d.Description, &d.Color,
+			&d.ID, &d.ParentID, &d.Title, &d.Slug, &d.Description, &d.Color, &d.Icon,
 			&d.DisplayOrder, &createdAt, &updatedAt, &deletedAt, &d.BookCount,
 		); err != nil {
 			return nil, fmt.Errorf("knowledge domain scan sqlite: %w", err)
