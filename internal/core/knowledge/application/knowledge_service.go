@@ -76,6 +76,71 @@ func (s *KnowledgeService) domainDepth(ctx context.Context, id string) (int, err
 	return depth, nil
 }
 
+func (s *KnowledgeService) nextDomainDisplayOrder(ctx context.Context, parentID *string) int {
+	domains, err := s.domainRepo.List(ctx)
+	if err != nil {
+		return 1
+	}
+	targetParent := ""
+	if parentID != nil {
+		targetParent = strings.TrimSpace(*parentID)
+	}
+	maxOrder := 0
+	siblingCount := 0
+	for _, d := range domains {
+		if d.ParentIDValue() == targetParent {
+			siblingCount++
+			if d.DisplayOrder > maxOrder {
+				maxOrder = d.DisplayOrder
+			}
+		}
+	}
+	if siblingCount > maxOrder {
+		maxOrder = siblingCount
+	}
+	return maxOrder + 1
+}
+
+type DomainReorderGroup struct {
+	ParentID   *string
+	OrderedIDs []string
+}
+
+func (s *KnowledgeService) ReorderDomains(ctx context.Context, groups []DomainReorderGroup) error {
+	if s.domainRepo == nil {
+		return fmt.Errorf("knowledge domain repository not configured")
+	}
+	for _, g := range groups {
+		var cleanParent *string
+		if g.ParentID != nil && strings.TrimSpace(*g.ParentID) != "" {
+			pid := strings.TrimSpace(*g.ParentID)
+			parentDepth, err := s.domainDepth(ctx, pid)
+			if err != nil {
+				return fmt.Errorf("knowledge service reorder parent lookup: %w", err)
+			}
+			if parentDepth >= 2 {
+				return fmt.Errorf("profondeur maximale atteinte (3 niveaux de domaines maximum)")
+			}
+			cleanParent = &pid
+		}
+		cleanIDs := make([]string, 0, len(g.OrderedIDs))
+		for _, id := range g.OrderedIDs {
+			trimmed := strings.TrimSpace(id)
+			if trimmed == "" {
+				continue
+			}
+			if cleanParent != nil && trimmed == *cleanParent {
+				return domain.ErrInvalidDomainParent
+			}
+			cleanIDs = append(cleanIDs, trimmed)
+		}
+		if err := s.domainRepo.Reorder(ctx, cleanParent, cleanIDs); err != nil {
+			return fmt.Errorf("knowledge service reorder domains: %w", err)
+		}
+	}
+	return nil
+}
+
 func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description, color, icon, iconTone string, parentID *string) (*domain.KnowledgeDomain, error) {
 	if s.domainRepo == nil {
 		return nil, fmt.Errorf("knowledge domain repository not configured")
@@ -94,14 +159,15 @@ func (s *KnowledgeService) CreateDomain(ctx context.Context, title, description,
 		cleanParentID = &pid
 	}
 	d := &domain.KnowledgeDomain{
-		ID:          uuid.NewString(),
-		ParentID:    cleanParentID,
-		Title:       strings.TrimSpace(title),
-		Slug:        GenerateSlug(title),
-		Description: strings.TrimSpace(description),
-		Color:       strings.TrimSpace(color),
-		Icon:        strings.TrimSpace(icon),
-		IconTone:    strings.TrimSpace(iconTone),
+		ID:           uuid.NewString(),
+		ParentID:     cleanParentID,
+		Title:        strings.TrimSpace(title),
+		Slug:         GenerateSlug(title),
+		Description:  strings.TrimSpace(description),
+		Color:        strings.TrimSpace(color),
+		Icon:         strings.TrimSpace(icon),
+		IconTone:     strings.TrimSpace(iconTone),
+		DisplayOrder: s.nextDomainDisplayOrder(ctx, cleanParentID),
 	}
 	if err := s.domainRepo.Create(ctx, d); err != nil {
 		return nil, fmt.Errorf("knowledge service create domain: %w", err)
@@ -132,6 +198,14 @@ func (s *KnowledgeService) UpdateDomainInfo(ctx context.Context, id, title, desc
 		}
 		cleanParentID = &pid
 	}
+	prevParent := existing.ParentIDValue()
+	nextParent := ""
+	if cleanParentID != nil {
+		nextParent = *cleanParentID
+	}
+	if prevParent != nextParent {
+		existing.DisplayOrder = s.nextDomainDisplayOrder(ctx, cleanParentID)
+	}
 	existing.ParentID = cleanParentID
 	existing.Title = strings.TrimSpace(title)
 	existing.Slug = GenerateSlug(existing.Title)
@@ -155,21 +229,77 @@ func (s *KnowledgeService) DeleteDomain(ctx context.Context, id string) error {
 	return nil
 }
 
+type BookReorderGroup struct {
+	DomainID   string
+	OrderedIDs []string
+}
+
+func (s *KnowledgeService) ReorderBooks(ctx context.Context, groups []BookReorderGroup) error {
+	for _, g := range groups {
+		domID := strings.TrimSpace(g.DomainID)
+		if domID == "" {
+			return fmt.Errorf("le domaine est obligatoire pour classer une note")
+		}
+		if s.domainRepo != nil {
+			if _, err := s.domainRepo.GetByID(ctx, domID); err != nil {
+				return fmt.Errorf("knowledge service reorder books domain lookup: %w", err)
+			}
+		}
+		cleanIDs := make([]string, 0, len(g.OrderedIDs))
+		for _, id := range g.OrderedIDs {
+			if trimmed := strings.TrimSpace(id); trimmed != "" {
+				cleanIDs = append(cleanIDs, trimmed)
+			}
+		}
+		if err := s.entryRepo.ReorderBooks(ctx, domID, cleanIDs); err != nil {
+			return fmt.Errorf("knowledge service reorder books: %w", err)
+		}
+	}
+	return nil
+}
+
+func (s *KnowledgeService) nextBookDisplayOrder(ctx context.Context, domainID string) int {
+	books, err := s.entryRepo.ListAllBooks(ctx)
+	if err != nil {
+		return 1
+	}
+	maxOrder := 0
+	count := 0
+	for _, b := range books {
+		if b.DomainID != nil && strings.TrimSpace(*b.DomainID) == domainID {
+			count++
+			if b.DisplayOrder > maxOrder {
+				maxOrder = b.DisplayOrder
+			}
+		}
+	}
+	if count > maxOrder {
+		maxOrder = count
+	}
+	return maxOrder + 1
+}
+
 func (s *KnowledgeService) CreateBookInDomain(ctx context.Context, title, summary string, domainID *string) (*domain.KnowledgeEntry, error) {
-	var cleanDomainID *string
-	if domainID != nil && strings.TrimSpace(*domainID) != "" {
-		v := strings.TrimSpace(*domainID)
-		cleanDomainID = &v
+	if domainID == nil || strings.TrimSpace(*domainID) == "" {
+		return nil, fmt.Errorf("un domaine est obligatoire pour créer un notebook")
+	}
+	v := strings.TrimSpace(*domainID)
+	cleanDomainID := &v
+	if s.domainRepo != nil {
+		if _, err := s.domainRepo.GetByID(ctx, v); err != nil {
+			return nil, fmt.Errorf("knowledge service create book domain lookup: %w", err)
+		}
 	}
 	entry := &domain.KnowledgeEntry{
-		ID:          uuid.NewString(),
-		DomainID:    cleanDomainID,
-		Status:      domain.StatusDraft,
-		Title:       strings.TrimSpace(title),
-		Slug:        GenerateSlug(title),
-		Summary:     strings.TrimSpace(summary),
-		EntryType:   domain.EntryTypeBook,
-		IsPublished: true,
+		ID:           uuid.NewString(),
+		DomainID:     cleanDomainID,
+		Status:       domain.StatusDraft,
+		Title:        strings.TrimSpace(title),
+		Slug:         GenerateSlug(title),
+		Summary:      strings.TrimSpace(summary),
+		EntryType:    domain.EntryTypeBook,
+		IsPublished:  true,
+		DisplayOrder: s.nextBookDisplayOrder(ctx, v),
 	}
 	if err := s.entryRepo.Create(ctx, entry); err != nil {
 		return nil, fmt.Errorf("knowledge service create book in domain: %w", err)
@@ -502,9 +632,9 @@ func (s *KnowledgeService) GetPageNavigation(ctx context.Context, bookID, pageID
 
 	flattened := flattenTOC(toc.Nodes)
 
-	// If pageID is empty or equal to bookID, pick the first readable page if available
-	if (pageID == "" || pageID == bookID) && len(flattened) > 0 {
-		pageID = flattened[0].ID
+	// Default to the notebook's cover page (bookID) when no specific page is requested
+	if pageID == "" {
+		pageID = bookID
 	}
 
 	var current *domain.KnowledgeEntry

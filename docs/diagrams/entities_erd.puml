@@ -305,6 +305,7 @@ package "5. Connaissances Structurées (Manuels)" {
     content_markdown: TEXT
     * entry_type: VARCHAR(32)
     * is_published: BOOLEAN
+    * display_order: INT
     * created_at: TIMESTAMPTZ
     * updated_at: TIMESTAMPTZ
     deleted_at: TIMESTAMPTZ

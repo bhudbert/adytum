@@ -1,10 +1,10 @@
 {{define "knowledge-hub"}}
 <div class="space-y-6 wide-layout" data-layout-width="90%" id="knowledge-hub-container">
-    <!-- En-tête avec boutons Nouveau Domaine & Nouveau Manuel -->
+    <!-- En-tête avec boutons Nouveau Domaine & Nouveau Notebook -->
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-lg font-semibold text-slate-900">Domaines de Connaissances</h1>
-            <p class="text-sm text-slate-500">Organisez vos univers, domaines, sous-domaines et manuels de savoirs en un clic.</p>
+            <p class="text-sm text-slate-500">Organisez vos univers, domaines, sous-domaines et bloc-notes en un clic.</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -21,24 +21,25 @@
                 <svg class="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                 </svg>
-                Nouveau Manuel
+                Nouveau Notebook
             </button>
         </div>
     </div>
 
-    <!-- Formulaire repliable de création d'un manuel -->
+    <!-- Formulaire repliable de création d'un notebook (domaine obligatoire) -->
     <div id="new-book-panel" class="hidden rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5 shadow-2xs">
         <div class="flex items-center justify-between mb-3">
-            <h2 class="text-sm font-bold text-indigo-950">Créer un nouveau manuel</h2>
+            <h2 class="text-sm font-bold text-indigo-950">Créer un nouveau notebook</h2>
             <button type="button"
                     onclick="document.getElementById('new-book-panel').classList.add('hidden')"
                     class="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white hover:text-slate-800 transition cursor-pointer">
                 Fermer
             </button>
         </div>
+        {{if .AllDomains}}
         <form action="/knowledge/books" method="POST" class="grid gap-3 sm:grid-cols-3">
             <div>
-                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Titre du manuel</label>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Titre du notebook <span class="text-rose-500">*</span></label>
                 <input type="text" name="title" required placeholder="Ex: Harmonie Jazz"
                        class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
             </div>
@@ -48,11 +49,11 @@
                        class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none" />
             </div>
             <div>
-                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Domaine / Sous-domaine</label>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">Domaine / Sous-domaine <span class="text-rose-500">*</span></label>
                 <div class="mt-1 flex items-center gap-2">
-                    <select name="domain_id"
+                    <select name="domain_id" required
                             class="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none">
-                        <option value="">-- Sans domaine (Général) --</option>
+                        <option value="">-- Sélectionner un domaine * --</option>
                         {{range .AllDomains}}
                         <option value="{{.ID}}">{{.Title}}</option>
                         {{end}}
@@ -64,17 +65,24 @@
                 </div>
             </div>
         </form>
+        {{else}}
+        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
+            Vous devez d'abord créer un domaine avant de pouvoir créer un notebook.
+        </p>
+        {{end}}
     </div>
 
-    <!-- Barre des Domaines de Niveau Supérieur (gros boutons 1,5x + icône de gestion, centrés) -->
+    <!-- Barre des Domaines de Niveau Supérieur (gros boutons 1,5x + icône de gestion, centrés, réorganisables en drag & drop) -->
     {{if .RootDomains}}
     <div class="space-y-3">
-        <div class="flex flex-wrap items-center justify-center gap-3">
-            <!-- Gros boutons des domaines de niveau 1 -->
+        <div id="knowledge-root-sortable" data-parent-id="" class="flex flex-wrap items-center justify-center gap-3">
+            <!-- Gros boutons des domaines de niveau 0 (sans numéro affiché) -->
             {{range .RootDomains}}
             <button type="button"
+                    data-domain-id="{{.Domain.ID}}"
                     data-root-filter="{{.Domain.ID}}"
                     onclick="filterKnowledgeRoot('{{.Domain.ID}}')"
+                    title="Cliquer pour afficher · Glisser pour réordonner"
                     class="knowledge-root-btn inline-flex items-center gap-3 rounded-2xl border-2 px-6 py-4 text-sm sm:text-base font-bold shadow-xs transition cursor-pointer {{if eq $.ActiveRootID .Domain.ID}}border-indigo-600 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-200{{else}}border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50{{end}}">
                 {{if .Domain.Icon}}
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full shadow-2xs border border-black/5"
@@ -108,7 +116,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                     <h2 class="text-sm font-bold text-slate-900">Gestion des domaines de niveau supérieur</h2>
-                    <p class="text-xs text-slate-500">Créez, modifiez ou supprimez vos grands domaines (niveau 1) et rattachez-y des domaines (niveau 2).</p>
+                    <p class="text-xs text-slate-500">Créez, modifiez ou supprimez vos grands domaines (niveau 0) et rattachez-y des domaines (niveau 1).</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <a href="/knowledge/domains/new"
@@ -138,7 +146,7 @@
                         {{end}}
                         <div class="min-w-0">
                             <p class="text-xs font-bold text-slate-900 truncate">{{.Domain.Title}}</p>
-                            <p class="text-[11px] text-slate-500">{{.SubDomainCount}} bloc{{if ne .SubDomainCount 1}}s{{end}} · {{.TotalBookCount}} manuel{{if ne .TotalBookCount 1}}s{{end}}</p>
+                            <p class="text-[11px] text-slate-500">{{.SubDomainCount}} bloc{{if ne .SubDomainCount 1}}s{{end}} · {{.TotalBookCount}} bloc-notes</p>
                         </div>
                     </div>
 
@@ -157,7 +165,7 @@
                                 hx-delete="/knowledge/domains/{{.Domain.ID}}"
                                 hx-target="#knowledge-hub-container"
                                 hx-swap="outerHTML"
-                                hx-confirm="Supprimer « {{.Domain.Title}} » ainsi que TOUS ses domaines, sous-domaines, manuels, chapitres, pages et fiches de révision associés ?"
+                                hx-confirm="Supprimer « {{.Domain.Title}} » ainsi que TOUS ses domaines, sous-domaines, bloc-notes, chapitres, pages et fiches de révision associés ?"
                                 title="Supprimer {{.Domain.Title}}"
                                 class="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer">
                             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -178,12 +186,17 @@
     {{if or .Domains .UnassignedBooks}}
     <div id="knowledge-cards-grid" class="grid gap-6 md:grid-cols-2">
         {{range .Domains}}
-        <article data-root-id="{{.RootID}}"
+        <article data-domain-id="{{.Domain.ID}}"
+                 data-root-id="{{.RootID}}"
+                 data-sortable-lvl1="{{if ne .RootID .Domain.ID}}true{{else}}false{{end}}"
                  class="knowledge-domain-card flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-soft transition hover:shadow-md {{if or (eq $activeRoot "") (ne $activeRoot .RootID)}}hidden{{end}}">
             <div>
                 <!-- En-tête de la carte Domaine -->
                 <div class="flex items-start justify-between gap-3 mb-3">
-                    <div class="flex items-center gap-3 min-w-0">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        {{if ne .RootID .Domain.ID}}
+                        <span class="js-domain-drag-handle shrink-0 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 px-0.5 text-base leading-none select-none" title="Glisser pour réordonner ce domaine">⠿</span>
+                        {{end}}
                         {{if .Domain.Icon}}
                         <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full shadow-2xs border border-black/5"
                               style="background-color: {{if .Domain.Color}}{{.Domain.Color}}{{else}}#4f46e5{{end}}; color: {{.Domain.IconTextColor}};">
@@ -197,13 +210,15 @@
                             {{if ne .RootID .Domain.ID}}
                             <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">{{.RootTitle}}</p>
                             {{end}}
-                            <h2 class="font-bold text-base sm:text-lg text-slate-900 leading-snug truncate" title="{{.Domain.Title}}">{{.Domain.Title}}</h2>
+                            <h2 class="font-bold text-base sm:text-lg text-slate-900 leading-snug truncate" title="{{.Domain.Title}}">
+                                {{if .Number}}<span class="js-domain-number font-mono mr-1">{{.Number}}.</span>{{end}}{{.Domain.Title}}
+                            </h2>
                         </div>
                     </div>
 
                     <div class="flex items-center gap-1 shrink-0">
-                        <span class="inline-flex items-center font-bold text-xs text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full mr-1">
-                            {{.TotalBookCount}} manuel{{if ne .TotalBookCount 1}}s{{end}}
+                        <span class="js-domain-book-count inline-flex items-center font-bold text-xs text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full mr-1">
+                            {{.TotalBookCount}} bloc-notes
                         </span>
                         <a href="/knowledge/domains/new?parent_id={{.Domain.ID}}" title="Ajouter un sous-domaine à {{.Domain.Title}}"
                            class="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 transition">
@@ -219,7 +234,7 @@
                                 hx-delete="/knowledge/domains/{{.Domain.ID}}"
                                 hx-target="#knowledge-hub-container"
                                 hx-swap="outerHTML"
-                                hx-confirm="Supprimer ce domaine ainsi que TOUS ses sous-domaines, manuels, chapitres, pages et fiches de révision associés ?"
+                                hx-confirm="Supprimer ce domaine ainsi que TOUS ses sous-domaines, bloc-notes, chapitres, pages et fiches de révision associés ?"
                                 title="Supprimer le domaine"
                                 class="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer">
                             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -236,17 +251,18 @@
                 <p class="text-xs text-slate-400 italic mb-4">Aucune description.</p>
                 {{end}}
 
-                <!-- Liste cliquable des manuels directs du domaine -->
-                {{if .Books}}
-                <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                <!-- Liste cliquable & réorganisable des notes (notebooks) directes du domaine -->
+                <ul class="knowledge-books-list divide-y divide-slate-100 border-t border-slate-100 min-h-[12px] rounded-xl transition-all"
+                    data-domain-id="{{.Domain.ID}}">
                     {{range .Books}}
-                    <li class="flex items-center justify-between gap-2 py-2.5 group">
+                    <li class="knowledge-book-item flex items-center justify-between gap-2 py-2.5 group" data-book-id="{{.ID}}">
+                        <span class="js-book-drag-handle shrink-0 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 px-0.5 text-sm leading-none select-none" title="Glisser pour classer ou déplacer dans un autre domaine">⠿</span>
                         <a href="/knowledge/books/{{.ID}}/read"
                            hx-get="/knowledge/books/{{.ID}}/read"
                            hx-target="#main-content"
                            hx-swap="innerHTML"
                            hx-push-url="true"
-                           class="flex items-center gap-2.5 min-w-0 flex-1 rounded-lg px-2 py-1 -mx-2 hover:bg-indigo-50/70 transition">
+                           class="flex items-center gap-2.5 min-w-0 flex-1 rounded-lg px-2 py-1 -mx-1 hover:bg-indigo-50/70 transition">
                             <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 text-xs font-bold group-hover:bg-indigo-600 group-hover:text-white transition">
                                 📖
                             </span>
@@ -291,8 +307,8 @@
                                     hx-delete="/knowledge/entries/{{.ID}}"
                                     hx-target="#knowledge-hub-container"
                                     hx-swap="outerHTML"
-                                    hx-confirm="Supprimer le manuel « {{.Title}} » ainsi que tous ses chapitres, pages et fiches de révision associés ?"
-                                    title="Supprimer le manuel {{.Title}}"
+                                    hx-confirm="Supprimer le bloc-notes « {{.Title}} » ainsi que tous ses chapitres, pages et fiches de révision associés ?"
+                                    title="Supprimer le bloc-notes {{.Title}}"
                                     class="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition shrink-0 cursor-pointer">
                                 <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -302,24 +318,31 @@
                     </li>
                     {{end}}
                 </ul>
-                {{else if not .SubDomains}}
-                <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-4 text-center text-xs text-slate-400 italic">
-                    Aucun manuel dans ce domaine pour le moment.
+                {{if and (not .Books) (not .SubDomains)}}
+                <div class="js-domain-empty-hint mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-3 text-center text-xs text-slate-400 italic">
+                    Aucun bloc-notes dans ce domaine pour le moment.
                 </div>
                 {{end}}
 
-                <!-- Sous-domaines imbriqués (Niveau 3 — compactés par défaut, accordéon exclusif) -->
-                {{if .SubDomains}}
-                <div class="mt-4 space-y-2 border-t border-slate-100 pt-4">
+                <!-- Sous-domaines imbriqués (Niveau 2 — compactés par défaut, accordéon exclusif, Drag & Drop intra et inter-domaines) -->
+                {{if ne .RootID .Domain.ID}}
+                <div class="knowledge-lvl3-list mt-4 space-y-2 border-t border-slate-100 pt-3 min-h-[16px] rounded-xl transition-all"
+                     data-parent-id="{{.Domain.ID}}"
+                     data-root-id="{{.RootID}}">
                     {{range .SubDomains}}
-                    <div class="knowledge-lvl3-item rounded-xl border border-slate-200/80 bg-slate-50/70 transition" data-lvl3-id="{{.Domain.ID}}">
+                    <div class="knowledge-lvl3-item rounded-xl border border-slate-200/80 bg-slate-50/70 transition"
+                         data-lvl3-id="{{.Domain.ID}}"
+                         data-domain-id="{{.Domain.ID}}">
                         <div role="button"
                              tabindex="0"
                              aria-expanded="false"
                              onclick="toggleKnowledgeLevel3('{{.Domain.ID}}')"
                              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleKnowledgeLevel3('{{.Domain.ID}}');}"
                              class="knowledge-lvl3-header flex items-center justify-between gap-2 px-3.5 py-2.5 cursor-pointer select-none rounded-xl hover:bg-slate-100/70 transition">
-                            <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="js-lvl3-drag-handle shrink-0 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 px-0.5 text-sm leading-none select-none"
+                                      onclick="event.stopPropagation()"
+                                      title="Glisser pour réordonner ou déplacer dans un autre domaine">⠿</span>
                                 <svg class="knowledge-lvl3-chevron h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
                                 </svg>
@@ -333,7 +356,9 @@
                                       style="background-color: {{if .Domain.Color}}{{.Domain.Color}}{{else}}#4f46e5{{end}};"></span>
                                 {{end}}
                                 <div class="min-w-0">
-                                    <h3 class="text-sm font-bold text-slate-800 truncate" title="{{.Domain.Title}}">{{.Domain.Title}}</h3>
+                                    <h3 class="text-sm font-bold text-slate-800 truncate" title="{{.Domain.Title}}">
+                                        {{if .Number}}<span class="js-lvl3-number font-mono text-xs mr-1">{{.Number}}</span>{{end}}{{.Domain.Title}}
+                                    </h3>
                                     {{if .Domain.Description}}
                                     <p class="text-[11px] text-slate-500 truncate">{{.Domain.Description}}</p>
                                     {{end}}
@@ -341,7 +366,7 @@
                             </div>
 
                             <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
-                                <span class="inline-flex items-center font-semibold text-[11px] text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
+                                <span class="js-lvl3-book-count inline-flex items-center font-semibold text-[11px] text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
                                     {{.Domain.BookCount}}
                                 </span>
                                 <a href="/knowledge/domains/{{.Domain.ID}}/edit" title="Modifier le sous-domaine"
@@ -354,7 +379,7 @@
                                         hx-delete="/knowledge/domains/{{.Domain.ID}}"
                                         hx-target="#knowledge-hub-container"
                                         hx-swap="outerHTML"
-                                        hx-confirm="Supprimer le sous-domaine « {{.Domain.Title}} » ainsi que tous ses manuels, chapitres, pages et fiches de révision associés ?"
+                                        hx-confirm="Supprimer le sous-domaine « {{.Domain.Title}} » ainsi que tous ses bloc-notes, chapitres, pages et fiches de révision associés ?"
                                         title="Supprimer le sous-domaine"
                                         class="rounded-lg p-1 text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer">
                                     <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -365,16 +390,17 @@
                         </div>
 
                         <div class="knowledge-lvl3-body hidden px-3.5 pb-3">
-                        {{if .Books}}
-                        <ul class="divide-y divide-slate-200/60 border-t border-slate-200/60">
+                        <ul class="knowledge-books-list divide-y divide-slate-200/60 border-t border-slate-200/60 min-h-[12px] rounded-lg transition-all"
+                            data-domain-id="{{.Domain.ID}}">
                             {{range .Books}}
-                            <li class="flex items-center justify-between gap-2 py-2 group">
+                            <li class="knowledge-book-item flex items-center justify-between gap-2 py-2 group" data-book-id="{{.ID}}">
+                                <span class="js-book-drag-handle shrink-0 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 px-0.5 text-sm leading-none select-none" title="Glisser pour classer ou déplacer dans un autre domaine">⠿</span>
                                 <a href="/knowledge/books/{{.ID}}/read"
                                    hx-get="/knowledge/books/{{.ID}}/read"
                                    hx-target="#main-content"
                                    hx-swap="innerHTML"
                                    hx-push-url="true"
-                                   class="flex items-center gap-2 min-w-0 flex-1 rounded-lg px-2 py-1 -mx-2 hover:bg-white transition">
+                                   class="flex items-center gap-2 min-w-0 flex-1 rounded-lg px-2 py-1 -mx-1 hover:bg-white transition">
                                     <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white border border-slate-200 text-indigo-600 text-[11px] font-bold group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 transition">
                                         📖
                                     </span>
@@ -419,8 +445,8 @@
                                             hx-delete="/knowledge/entries/{{.ID}}"
                                             hx-target="#knowledge-hub-container"
                                             hx-swap="outerHTML"
-                                            hx-confirm="Supprimer le manuel « {{.Title}} » ainsi que tous ses chapitres, pages et fiches de révision associés ?"
-                                            title="Supprimer le manuel {{.Title}}"
+                                            hx-confirm="Supprimer la note « {{.Title}} » ainsi que tous ses chapitres, pages et fiches de révision associés ?"
+                                            title="Supprimer la note {{.Title}}"
                                             class="rounded-lg p-1 text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition shrink-0 cursor-pointer">
                                         <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -430,8 +456,8 @@
                             </li>
                             {{end}}
                         </ul>
-                        {{else}}
-                        <p class="border-t border-slate-200/60 pt-2 text-[11px] text-slate-400 italic">Aucun manuel dans ce sous-domaine.</p>
+                        {{if not .Books}}
+                        <p class="js-lvl3-empty-hint pt-2 text-[11px] text-slate-400 italic">Aucun bloc-notes dans ce sous-domaine.</p>
                         {{end}}
                         </div>
                     </div>
@@ -452,10 +478,10 @@
                         <h2 class="font-bold text-base sm:text-lg text-slate-900 leading-snug truncate">Général (Sans domaine)</h2>
                     </div>
                     <span class="inline-flex items-center font-bold text-xs text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-full shrink-0">
-                        {{len .UnassignedBooks}} manuel{{if ne (len .UnassignedBooks) 1}}s{{end}}
+                        {{len .UnassignedBooks}} bloc-notes
                     </span>
                 </div>
-                <p class="text-xs text-slate-400 italic mb-4">Manuels non rattachés à un domaine spécifique.</p>
+                <p class="text-xs text-slate-400 italic mb-4">Bloc-notes non rattachés à un domaine spécifique.</p>
                 <ul class="divide-y divide-slate-100 border-t border-slate-100">
                     {{range .UnassignedBooks}}
                     <li class="flex items-center justify-between gap-2 py-2.5 group">
@@ -509,8 +535,8 @@
                                     hx-delete="/knowledge/entries/{{.ID}}"
                                     hx-target="#knowledge-hub-container"
                                     hx-swap="outerHTML"
-                                    hx-confirm="Supprimer le manuel « {{.Title}} » ainsi que tous ses chapitres, pages et fiches de révision associés ?"
-                                    title="Supprimer le manuel {{.Title}}"
+                                    hx-confirm="Supprimer le bloc-notes « {{.Title}} » ainsi que tous ses chapitres, pages et fiches de révision associés ?"
+                                    title="Supprimer le bloc-notes {{.Title}}"
                                     class="rounded-lg p-1.5 text-rose-400 hover:bg-rose-50 hover:text-rose-600 transition shrink-0 cursor-pointer">
                                 <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -534,7 +560,7 @@
         </div>
         <h2 class="text-base font-bold text-slate-900 mb-1">Aucun domaine de connaissance créé</h2>
         <p class="text-xs text-slate-500 max-w-sm mx-auto mb-6">
-            Créez votre premier domaine (ex: « DevOps », « Musique », « Architecture ») pour y ranger vos manuels structurés.
+            Créez votre premier domaine (ex: « DevOps », « Musique », « Architecture ») pour y ranger vos bloc-notes structurés.
         </p>
         <a href="/knowledge/domains/new"
            class="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-600">
@@ -549,7 +575,6 @@
     window.filterKnowledgeRoot = function(rootId) {
         const currentUrl = new URL(window.location.href);
         const currentActive = currentUrl.searchParams.get('root') || '';
-        // Si on reclique sur le bouton déjà actif, on le désélectionne (aucun bloc affiché)
         const nextRoot = (rootId && rootId === currentActive) ? '' : (rootId || '');
 
         document.querySelectorAll('.knowledge-domain-card').forEach(card => {
@@ -586,7 +611,6 @@
         const targetBody = targetItem.querySelector('.knowledge-lvl3-body');
         const wasHidden = targetBody ? targetBody.classList.contains('hidden') : true;
 
-        // Recompacter tous les domaines de niveau 3
         document.querySelectorAll('.knowledge-lvl3-item').forEach(item => {
             const body = item.querySelector('.knowledge-lvl3-body');
             const header = item.querySelector('.knowledge-lvl3-header');
@@ -598,7 +622,6 @@
             item.classList.add('border-slate-200/80', 'bg-slate-50/70');
         });
 
-        // Déployer le domaine cliqué s'il était compacté
         if (wasHidden && targetBody) {
             targetBody.classList.remove('hidden');
             const header = targetItem.querySelector('.knowledge-lvl3-header');
@@ -609,6 +632,193 @@
             targetItem.classList.remove('border-slate-200/80', 'bg-slate-50/70');
         }
     };
+
+    function persistDomainOrder(groups) {
+        if (!groups || !groups.length) return;
+        fetch('/knowledge/domains/reorder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ groups: groups })
+        }).catch(err => console.error('reorder domains failed:', err));
+    }
+
+    function persistBooksOrder(groups) {
+        if (!groups || !groups.length) return;
+        fetch('/knowledge/books/reorder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ groups: groups })
+        }).catch(err => console.error('reorder books failed:', err));
+    }
+
+    function refreshBookCounters() {
+        document.querySelectorAll('.knowledge-domain-card').forEach(card => {
+            let total = 0;
+            const directList = card.querySelector(':scope > div > .knowledge-books-list');
+            const directCount = directList ? directList.querySelectorAll(':scope > .knowledge-book-item').length : 0;
+            total += directCount;
+
+            card.querySelectorAll('.knowledge-lvl3-item').forEach(sub => {
+                const subList = sub.querySelector('.knowledge-books-list');
+                const subCount = subList ? subList.querySelectorAll(':scope > .knowledge-book-item').length : 0;
+                total += subCount;
+                const badge = sub.querySelector('.js-lvl3-book-count');
+                if (badge) badge.textContent = String(subCount);
+                const emptyHint = sub.querySelector('.js-lvl3-empty-hint');
+                if (emptyHint) emptyHint.classList.toggle('hidden', subCount > 0);
+            });
+
+            const domainBadge = card.querySelector('.js-domain-book-count');
+            if (domainBadge) {
+                domainBadge.textContent = total + ' bloc-notes';
+            }
+            const domainEmpty = card.querySelector('.js-domain-empty-hint');
+            if (domainEmpty) domainEmpty.classList.toggle('hidden', total > 0);
+        });
+    }
+
+    function renumberKnowledgeDomains(rootId) {
+        const cards = Array.from(document.querySelectorAll('.knowledge-domain-card[data-sortable-lvl1="true"]'))
+            .filter(c => !rootId || c.getAttribute('data-root-id') === rootId);
+        cards.forEach((card, idx) => {
+            const num = String(idx + 1);
+            const numEl = card.querySelector('.js-domain-number');
+            if (numEl) numEl.textContent = num + '.';
+            const subs = card.querySelectorAll('.knowledge-lvl3-list > .knowledge-lvl3-item');
+            subs.forEach((sub, sIdx) => {
+                const subNumEl = sub.querySelector('.js-lvl3-number');
+                if (subNumEl) subNumEl.textContent = num + '.' + String(sIdx + 1);
+            });
+        });
+    }
+
+    window.initKnowledgeHubDragDrop = function() {
+        if (typeof Sortable === 'undefined') return;
+
+        // 1. Niveau 0 : réordonnancement des gros boutons
+        const rootBar = document.getElementById('knowledge-root-sortable');
+        if (rootBar) {
+            if (rootBar._sortableInstance) rootBar._sortableInstance.destroy();
+            rootBar._sortableInstance = new Sortable(rootBar, {
+                draggable: '.knowledge-root-btn',
+                animation: 150,
+                ghostClass: 'opacity-40',
+                onEnd: function() {
+                    const orderedIDs = Array.from(rootBar.querySelectorAll(':scope > .knowledge-root-btn'))
+                        .map(el => el.getAttribute('data-domain-id'))
+                        .filter(Boolean);
+                    persistDomainOrder([{ parent_id: '', ordered_ids: orderedIDs }]);
+                }
+            });
+        }
+
+        // 2. Niveau 1 : réordonnancement des blocs-cartes
+        const cardsGrid = document.getElementById('knowledge-cards-grid');
+        if (cardsGrid) {
+            if (cardsGrid._sortableInstance) cardsGrid._sortableInstance.destroy();
+            cardsGrid._sortableInstance = new Sortable(cardsGrid, {
+                draggable: '.knowledge-domain-card[data-sortable-lvl1="true"]',
+                handle: '.js-domain-drag-handle',
+                animation: 150,
+                ghostClass: 'opacity-40',
+                onEnd: function(evt) {
+                    const rootId = evt.item.getAttribute('data-root-id') || '';
+                    if (!rootId) return;
+                    const orderedIDs = Array.from(cardsGrid.querySelectorAll(':scope > .knowledge-domain-card[data-sortable-lvl1="true"]'))
+                        .filter(el => el.getAttribute('data-root-id') === rootId)
+                        .map(el => el.getAttribute('data-domain-id'))
+                        .filter(Boolean);
+                    renumberKnowledgeDomains(rootId);
+                    persistDomainOrder([{ parent_id: rootId, ordered_ids: orderedIDs }]);
+                }
+            });
+        }
+
+        // 3. Niveau 2 : réordonnancement & déplacement inter-domaines des sous-domaines
+        document.querySelectorAll('.knowledge-lvl3-list').forEach(listEl => {
+            if (listEl._sortableInstance) listEl._sortableInstance.destroy();
+            listEl._sortableInstance = new Sortable(listEl, {
+                group: 'knowledge-lvl3',
+                draggable: '.knowledge-lvl3-item',
+                handle: '.js-lvl3-drag-handle',
+                animation: 150,
+                emptyInsertThreshold: 28,
+                ghostClass: 'opacity-40',
+                onStart: function() {
+                    document.querySelectorAll('.knowledge-lvl3-list').forEach(z => {
+                        z.classList.add('border', 'border-dashed', 'border-indigo-300', 'bg-indigo-50/30', 'p-2', 'min-h-[48px]');
+                    });
+                },
+                onEnd: function(evt) {
+                    document.querySelectorAll('.knowledge-lvl3-list').forEach(z => {
+                        z.classList.remove('border', 'border-dashed', 'border-indigo-300', 'bg-indigo-50/30', 'p-2', 'min-h-[48px]');
+                    });
+                    const toParent = evt.to.getAttribute('data-parent-id') || '';
+                    const fromParent = evt.from.getAttribute('data-parent-id') || '';
+                    const rootId = evt.to.getAttribute('data-root-id') || '';
+
+                    const groups = [];
+                    if (toParent) {
+                        const toIDs = Array.from(evt.to.querySelectorAll(':scope > .knowledge-lvl3-item'))
+                            .map(el => el.getAttribute('data-domain-id'))
+                            .filter(Boolean);
+                        groups.push({ parent_id: toParent, ordered_ids: toIDs });
+                    }
+                    if (fromParent && fromParent !== toParent) {
+                        const fromIDs = Array.from(evt.from.querySelectorAll(':scope > .knowledge-lvl3-item'))
+                            .map(el => el.getAttribute('data-domain-id'))
+                            .filter(Boolean);
+                        groups.push({ parent_id: fromParent, ordered_ids: fromIDs });
+                    }
+                    renumberKnowledgeDomains(rootId);
+                    refreshBookCounters();
+                    persistDomainOrder(groups);
+                }
+            });
+        });
+
+        // 4. Notes (Notebooks) : classement intra-domaine et déplacement inter-domaines / sous-domaines
+        document.querySelectorAll('.knowledge-books-list').forEach(listEl => {
+            if (listEl._sortableInstance) listEl._sortableInstance.destroy();
+            listEl._sortableInstance = new Sortable(listEl, {
+                group: 'knowledge-books',
+                draggable: '.knowledge-book-item',
+                handle: '.js-book-drag-handle',
+                animation: 150,
+                emptyInsertThreshold: 28,
+                ghostClass: 'opacity-40',
+                onStart: function() {
+                    document.querySelectorAll('.knowledge-books-list').forEach(z => {
+                        z.classList.add('border', 'border-dashed', 'border-emerald-300', 'bg-emerald-50/30', 'p-2', 'min-h-[44px]');
+                    });
+                },
+                onEnd: function(evt) {
+                    document.querySelectorAll('.knowledge-books-list').forEach(z => {
+                        z.classList.remove('border', 'border-dashed', 'border-emerald-300', 'bg-emerald-50/30', 'p-2', 'min-h-[44px]');
+                    });
+                    const toDomain = evt.to.getAttribute('data-domain-id') || '';
+                    const fromDomain = evt.from.getAttribute('data-domain-id') || '';
+                    const groups = [];
+                    if (toDomain) {
+                        const toIDs = Array.from(evt.to.querySelectorAll(':scope > .knowledge-book-item'))
+                            .map(el => el.getAttribute('data-book-id'))
+                            .filter(Boolean);
+                        groups.push({ domain_id: toDomain, ordered_ids: toIDs });
+                    }
+                    if (fromDomain && fromDomain !== toDomain) {
+                        const fromIDs = Array.from(evt.from.querySelectorAll(':scope > .knowledge-book-item'))
+                            .map(el => el.getAttribute('data-book-id'))
+                            .filter(Boolean);
+                        groups.push({ domain_id: fromDomain, ordered_ids: fromIDs });
+                    }
+                    refreshBookCounters();
+                    persistBooksOrder(groups);
+                }
+            });
+        });
+    };
+
+    window.initKnowledgeHubDragDrop();
 })();
 </script>
 {{end}}

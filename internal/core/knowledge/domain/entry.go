@@ -59,6 +59,7 @@ type KnowledgeEntry struct {
 	ContentMarkdown string       `json:"content_markdown"`
 	EntryType       EntryType    `json:"entry_type"`
 	IsPublished     bool         `json:"is_published"`
+	DisplayOrder    int          `json:"display_order"`
 	CreatedAt       time.Time    `json:"created_at"`
 	UpdatedAt       time.Time    `json:"updated_at"`
 	DeletedAt       *time.Time   `json:"deleted_at,omitempty"`

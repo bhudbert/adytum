@@ -85,4 +85,5 @@ type KnowledgeDomainRepository interface {
 	Update(ctx context.Context, d *KnowledgeDomain) error
 	Delete(ctx context.Context, id string) error
 	List(ctx context.Context) ([]KnowledgeDomain, error)
+	Reorder(ctx context.Context, parentID *string, orderedIDs []string) error
 }

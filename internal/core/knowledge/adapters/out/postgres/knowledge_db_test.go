@@ -41,7 +41,7 @@ func TestPostgresKnowledge_Repositories(t *testing.T) {
 		}
 
 		mock.ExpectQuery("INSERT INTO knowledge_entries").
-			WithArgs(book.ID, book.CategoryID, (*string)(nil), (*int64)(nil), "DRAFT", book.Title, book.Slug, book.Summary, book.ContentMarkdown, "BOOK", true).
+			WithArgs(book.ID, book.CategoryID, (*string)(nil), (*int64)(nil), "DRAFT", book.Title, book.Slug, book.Summary, book.ContentMarkdown, "BOOK", true, 0).
 			WillReturnRows(sqlmock.NewRows([]string{"created_at", "updated_at"}).AddRow(now, now))
 
 		if err := repo.Create(ctx, book); err != nil {

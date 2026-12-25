@@ -27,7 +27,7 @@ Le module **Knowledge** fournit une plateforme d'organisation du savoir structur
 
 ### 2.0 Domaines et Sous-domaines de Connaissances (`knowledge_domains`)
 
-Les domaines de connaissances sont autonomes (`024_knowledge_domains.sql` et `026_knowledge_domains_hierarchy_icon.sql`) et supportent **3 niveaux hiérarchiques** via `parent_id` (Niveau 1 : barre de gros boutons filtrants en haut du hub avec panneau de gestion dédié ; Niveau 2 : cartes/blocs de la grille ; Niveau 3 : sous-domaines imbriqués dans les cartes), une couleur de bulle (`color`), une icône SVG monochrome (`icon`) et sa teinte (`icon_tone`). La vue d'accueil (`/knowledge/books`) utilise la largeur étendue (`wide-layout`, `data-layout-width="90%"`).
+Les domaines de connaissances sont autonomes (`024_knowledge_domains.sql` et `026_knowledge_domains_hierarchy_icon.sql`) et supportent **3 niveaux hiérarchiques** via `parent_id` (Niveau 0 : barre centrée de gros boutons filtrants en haut du hub avec panneau de gestion dédié ; Niveau 1 : cartes/blocs numérotés `1.`, `2.`, ... dans le scope du domaine niveau 0 ; Niveau 2 : sous-domaines imbriqués numérotés `1.1`, `1.2`, ... en accordéon exclusif). L'ordre (`display_order`) est attribué automatiquement à la création et modifiable par **Drag & Drop** (SortableJS via `POST /knowledge/domains/reorder`) aux 3 niveaux, y compris le déplacement d'un sous-domaine vers un autre domaine. Chaque domaine dispose d'une couleur de bulle (`color`), d'une icône SVG monochrome (`icon`) et de sa teinte (`icon_tone`). La vue d'accueil (`/knowledge/books`) utilise la largeur étendue (`wide-layout`, `data-layout-width="90%"`).
 
 ```sql
 CREATE TABLE IF NOT EXISTS knowledge_domains (
@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS knowledge_entries (
     content_markdown TEXT NOT NULL DEFAULT '',
     entry_type VARCHAR(32) NOT NULL DEFAULT 'PAGE', -- 'BOOK', 'CHAPTER', 'PAGE'
     is_published BOOLEAN NOT NULL DEFAULT FALSE,
+    display_order INT NOT NULL DEFAULT 0, -- Classement Drag & Drop des notebooks (notes) dans un domaine (`POST /knowledge/books/reorder`)
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ

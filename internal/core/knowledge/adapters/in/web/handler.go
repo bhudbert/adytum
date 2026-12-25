@@ -63,6 +63,7 @@ type HubRootDomain struct {
 type HubDomainCard struct {
 	RootID         string
 	RootTitle      string
+	Number         string
 	Domain         knowledgedomain.KnowledgeDomain
 	Books          []knowledgedomain.KnowledgeEntry
 	SubDomains     []HubDomainCard
@@ -95,6 +96,12 @@ type BreadcrumbItem struct {
 	Title  string
 }
 
+type DomainBreadcrumbItem struct {
+	ID     string
+	RootID string
+	Title  string
+}
+
 type ReaderPageData struct {
 	Title        string
 	Page         string
@@ -102,6 +109,7 @@ type ReaderPageData struct {
 	ContentHTML  template.HTML
 	Book         knowledgedomain.KnowledgeEntry
 	CurrentPage  knowledgedomain.KnowledgeEntry
+	DomainTrail  []DomainBreadcrumbItem
 	Breadcrumb   []BreadcrumbItem
 	TOC          knowledgedomain.TableOfContents
 	PrevPage     *knowledgedomain.KnowledgeEntry
@@ -322,20 +330,23 @@ func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 
-		// Chaque enfant de niveau 2 devient un bloc-carte (contenant ses propres sous-domaines de niveau 3)
-		for _, lvl2 := range level2List {
+		// Chaque enfant de niveau 2 devient un bloc-carte numéroté 1, 2, 3... dans le scope du domaine racine (niveau 0)
+		for idx2, lvl2 := range level2List {
+			lvl2Num := strconv.Itoa(idx2 + 1)
 			lvl2Books := booksByDomain[lvl2.ID]
 			lvl2.BookCount = len(lvl2Books)
 			lvl2Total := len(lvl2Books)
 
 			var lvl3Cards []HubDomainCard
-			for _, lvl3 := range childrenByParent[lvl2.ID] {
+			for idx3, lvl3 := range childrenByParent[lvl2.ID] {
+				lvl3Num := lvl2Num + "." + strconv.Itoa(idx3+1)
 				lvl3Books := booksByDomain[lvl3.ID]
 				lvl3.BookCount = len(lvl3Books)
 				lvl2Total += len(lvl3Books)
 				lvl3Cards = append(lvl3Cards, HubDomainCard{
 					RootID:         root.ID,
 					RootTitle:      root.Title,
+					Number:         lvl3Num,
 					Domain:         lvl3,
 					Books:          lvl3Books,
 					TotalBookCount: len(lvl3Books),
@@ -346,6 +357,7 @@ func (h *Handler) HubPage(w http.ResponseWriter, r *http.Request) {
 			cards = append(cards, HubDomainCard{
 				RootID:         root.ID,
 				RootTitle:      root.Title,
+				Number:         lvl2Num,
 				Domain:         lvl2,
 				Books:          lvl2Books,
 				SubDomains:     lvl3Cards,
@@ -417,6 +429,23 @@ func (h *Handler) NewDomainForm(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *Handler) resolveRootDomainID(ctx context.Context, domainID string) string {
+	currID := strings.TrimSpace(domainID)
+	visited := make(map[string]bool)
+	for currID != "" && !visited[currID] {
+		visited[currID] = true
+		d, err := h.knowledge.GetDomain(ctx, currID)
+		if err != nil || d == nil {
+			break
+		}
+		if d.ParentID == nil || strings.TrimSpace(*d.ParentID) == "" {
+			return d.ID
+		}
+		currID = strings.TrimSpace(*d.ParentID)
+	}
+	return strings.TrimSpace(domainID)
+}
+
 // CreateDomain handles POST /knowledge/domains.
 func (h *Handler) CreateDomain(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -439,7 +468,8 @@ func (h *Handler) CreateDomain(w http.ResponseWriter, r *http.Request) {
 		parentID = &rawParent
 	}
 
-	if _, err := h.knowledge.CreateDomain(r.Context(), title, description, color, icon, iconTone, parentID); err != nil {
+	created, err := h.knowledge.CreateDomain(r.Context(), title, description, color, icon, iconTone, parentID)
+	if err != nil {
 		allDomains, _ := h.knowledge.ListDomains(r.Context())
 		parents, _ := eligibleParentDomains(allDomains, "")
 		data := DomainFormPageData{
@@ -454,7 +484,47 @@ func (h *Handler) CreateDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/knowledge/books", http.StatusSeeOther)
+	redirectURL := "/knowledge/books"
+	if rootID := h.resolveRootDomainID(r.Context(), created.ID); rootID != "" {
+		redirectURL = "/knowledge/books?root=" + rootID
+	}
+	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+}
+
+// ReorderDomains handles POST /knowledge/domains/reorder for Drag & Drop ordering & cross-domain moves.
+func (h *Handler) ReorderDomains(w http.ResponseWriter, r *http.Request) {
+	var payload struct {
+		Groups []struct {
+			ParentID   string   `json:"parent_id"`
+			OrderedIDs []string `json:"ordered_ids"`
+		} `json:"groups"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "invalid json payload", http.StatusBadRequest)
+		return
+	}
+
+	groups := make([]knowledgeapp.DomainReorderGroup, 0, len(payload.Groups))
+	for _, g := range payload.Groups {
+		var pid *string
+		if trimmed := strings.TrimSpace(g.ParentID); trimmed != "" {
+			p := trimmed
+			pid = &p
+		}
+		groups = append(groups, knowledgeapp.DomainReorderGroup{
+			ParentID:   pid,
+			OrderedIDs: g.OrderedIDs,
+		})
+	}
+
+	if err := h.knowledge.ReorderDomains(r.Context(), groups); err != nil {
+		http.Error(w, "reorder domains error: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
 }
 
 // DeleteDomain handles DELETE /knowledge/domains/{id}.
@@ -579,6 +649,7 @@ func (h *Handler) ReaderPage(w http.ResponseWriter, r *http.Request) {
 		ContentHTML: template.HTML(htmlContent),
 		Book:        nav.TOC.Book,
 		CurrentPage: nav.CurrentPage,
+		DomainTrail: h.buildDomainTrail(ctx, nav.TOC.Book.DomainID),
 		Breadcrumb:  buildBreadcrumbPath(nav.TOC.Nodes, nav.CurrentPage.ID),
 		TOC:         nav.TOC,
 		PrevPage:    nav.PrevPage,
@@ -596,6 +667,41 @@ func (h *Handler) ReaderPage(w http.ResponseWriter, r *http.Request) {
 	if err := h.renderer.Render(w, "home", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// buildDomainTrail returns the ordered chain of domains from level 0 (root) down to domainID.
+func (h *Handler) buildDomainTrail(ctx context.Context, domainID *string) []DomainBreadcrumbItem {
+	if domainID == nil || strings.TrimSpace(*domainID) == "" {
+		return nil
+	}
+	var chain []knowledgedomain.KnowledgeDomain
+	currID := strings.TrimSpace(*domainID)
+	visited := make(map[string]bool)
+	for currID != "" && !visited[currID] {
+		visited[currID] = true
+		d, err := h.knowledge.GetDomain(ctx, currID)
+		if err != nil || d == nil {
+			break
+		}
+		chain = append(chain, *d)
+		if d.ParentID == nil || strings.TrimSpace(*d.ParentID) == "" {
+			break
+		}
+		currID = strings.TrimSpace(*d.ParentID)
+	}
+	if len(chain) == 0 {
+		return nil
+	}
+	rootID := chain[len(chain)-1].ID
+	trail := make([]DomainBreadcrumbItem, 0, len(chain))
+	for i := len(chain) - 1; i >= 0; i-- {
+		trail = append(trail, DomainBreadcrumbItem{
+			ID:     chain[i].ID,
+			RootID: rootID,
+			Title:  chain[i].Title,
+		})
+	}
+	return trail
 }
 
 // buildBreadcrumbPath returns the chain of ancestor chapter nodes leading to targetID.
@@ -1026,7 +1132,8 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 		if rawParent := strings.TrimSpace(r.FormValue("parent_id")); rawParent != "" {
 			parentID = &rawParent
 		}
-		if _, err := h.knowledge.UpdateDomainInfo(ctx, id, title, description, color, icon, iconTone, parentID); err != nil {
+		updated, err := h.knowledge.UpdateDomainInfo(ctx, id, title, description, color, icon, iconTone, parentID)
+		if err != nil {
 			allDomains, _ := h.knowledge.ListDomains(ctx)
 			parents, hasChildren := eligibleParentDomains(allDomains, id)
 			data := DomainFormPageData{
@@ -1041,7 +1148,11 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 			_ = h.renderer.Render(w, "home", data)
 			return
 		}
-		http.Redirect(w, r, "/knowledge/books", http.StatusSeeOther)
+		redirectURL := "/knowledge/books"
+		if rootID := h.resolveRootDomainID(ctx, updated.ID); rootID != "" {
+			redirectURL = "/knowledge/books?root=" + rootID
+		}
+		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 		return
 	}
 
@@ -1127,7 +1238,7 @@ func (h *Handler) UpdateDomain(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// CreateBook creates a new book
+// CreateBook creates a new book (notebook) — requires a domain_id when created from the Knowledge hub.
 func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid form", http.StatusBadRequest)
@@ -1148,10 +1259,11 @@ func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
 	var book *knowledgedomain.KnowledgeEntry
 	var err error
 	if domainIDStr != "" || catID == 0 {
-		var dID *string
-		if domainIDStr != "" {
-			dID = &domainIDStr
+		if domainIDStr == "" {
+			http.Error(w, "un domaine est obligatoire pour créer un notebook", http.StatusBadRequest)
+			return
 		}
+		dID := &domainIDStr
 		book, err = h.knowledge.CreateBookInDomain(r.Context(), title, summary, dID)
 	} else {
 		typeIDStr := r.FormValue("type_id")
@@ -1171,11 +1283,42 @@ func (h *Handler) CreateBook(w http.ResponseWriter, r *http.Request) {
 		book, err = h.knowledge.CreateBookWithOptions(r.Context(), title, summary, catID, typeID, status, nil)
 	}
 	if err != nil {
-		http.Error(w, "create book error: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "create book error: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
 	http.Redirect(w, r, "/knowledge/books/"+book.ID+"/read", http.StatusSeeOther)
+}
+
+// ReorderBooks handles POST /knowledge/books/reorder for Drag & Drop ordering & moving notes across domains.
+func (h *Handler) ReorderBooks(w http.ResponseWriter, r *http.Request) {
+	var payload struct {
+		Groups []struct {
+			DomainID   string   `json:"domain_id"`
+			OrderedIDs []string `json:"ordered_ids"`
+		} `json:"groups"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		http.Error(w, "invalid json payload", http.StatusBadRequest)
+		return
+	}
+
+	groups := make([]knowledgeapp.BookReorderGroup, 0, len(payload.Groups))
+	for _, g := range payload.Groups {
+		groups = append(groups, knowledgeapp.BookReorderGroup{
+			DomainID:   strings.TrimSpace(g.DomainID),
+			OrderedIDs: g.OrderedIDs,
+		})
+	}
+
+	if err := h.knowledge.ReorderBooks(r.Context(), groups); err != nil {
+		http.Error(w, "reorder books error: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
 }
 
 // CreateChapter creates a chapter or sub-chapter under a book or parent chapter

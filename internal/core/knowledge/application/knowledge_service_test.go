@@ -76,6 +76,17 @@ func (m *mockEntryRepo) ListAllBooks(ctx context.Context) ([]domain.KnowledgeEnt
 	return books, nil
 }
 
+func (m *mockEntryRepo) ReorderBooks(ctx context.Context, domainID string, orderedIDs []string) error {
+	for idx, id := range orderedIDs {
+		if e, ok := m.entries[id]; ok {
+			d := domainID
+			e.DomainID = &d
+			e.DisplayOrder = idx + 1
+		}
+	}
+	return nil
+}
+
 func (m *mockEntryRepo) ListAll(ctx context.Context) ([]domain.KnowledgeEntry, error) {
 	all := make([]domain.KnowledgeEntry, 0)
 	for _, entry := range m.entries {

@@ -426,3 +426,54 @@ func TestSQLite_SubDomainAndIconCascadeDelete(t *testing.T) {
 		t.Fatalf("expected 0 active domains and entries after parent delete, got domains=%d entries=%d", activeDomains, activeEntries)
 	}
 }
+
+func TestSQLite_ReorderAndMoveSubDomain(t *testing.T) {
+	ctx := context.Background()
+	db, err := sharedsqlite.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	defer db.Close()
+
+	_, _ = db.ExecContext(ctx, `
+		CREATE TABLE metadata_categories (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_types (id INTEGER PRIMARY KEY, name TEXT);
+		CREATE TABLE metadata_tags (id INTEGER PRIMARY KEY, name TEXT);
+	`)
+	if err := sqlite.EnsureKnowledgeSchema(ctx, db); err != nil {
+		t.Fatalf("ensure schema: %v", err)
+	}
+
+	domRepo := sqlite.NewKnowledgeDomainRepository(db)
+	root := &domain.KnowledgeDomain{ID: "r1", Title: "Tech", DisplayOrder: 1}
+	domA := &domain.KnowledgeDomain{ID: "d1", ParentID: &root.ID, Title: "Dev", DisplayOrder: 1}
+	domB := &domain.KnowledgeDomain{ID: "d2", ParentID: &root.ID, Title: "Ops", DisplayOrder: 2}
+	sub1 := &domain.KnowledgeDomain{ID: "s1", ParentID: &domA.ID, Title: "Go", DisplayOrder: 1}
+	sub2 := &domain.KnowledgeDomain{ID: "s2", ParentID: &domA.ID, Title: "Rust", DisplayOrder: 2}
+	for _, d := range []*domain.KnowledgeDomain{root, domA, domB, sub1, sub2} {
+		if err := domRepo.Create(ctx, d); err != nil {
+			t.Fatalf("create %s: %v", d.ID, err)
+		}
+	}
+
+	// Reorder domB before domA under root
+	if err := domRepo.Reorder(ctx, &root.ID, []string{domB.ID, domA.ID}); err != nil {
+		t.Fatalf("reorder lvl1: %v", err)
+	}
+	// Move sub2 from domA into domB
+	if err := domRepo.Reorder(ctx, &domB.ID, []string{sub2.ID}); err != nil {
+		t.Fatalf("move sub2 to domB: %v", err)
+	}
+	if err := domRepo.Reorder(ctx, &domA.ID, []string{sub1.ID}); err != nil {
+		t.Fatalf("reorder domA remaining: %v", err)
+	}
+
+	gotB, err := domRepo.GetByID(ctx, domB.ID)
+	if err != nil || gotB.DisplayOrder != 1 {
+		t.Fatalf("expected domB DisplayOrder=1, got %+v (err=%v)", gotB, err)
+	}
+	gotSub2, err := domRepo.GetByID(ctx, sub2.ID)
+	if err != nil || gotSub2.ParentIDValue() != domB.ID || gotSub2.DisplayOrder != 1 {
+		t.Fatalf("expected sub2 moved to domB with DisplayOrder=1, got %+v (err=%v)", gotSub2, err)
+	}
+}

@@ -261,6 +261,7 @@ CREATE TABLE IF NOT EXISTS knowledge_entries (
     content_markdown TEXT NOT NULL DEFAULT '',
     entry_type TEXT NOT NULL DEFAULT 'PAGE',
     is_published INTEGER NOT NULL DEFAULT 0,
+    display_order INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     deleted_at DATETIME
@@ -532,6 +533,7 @@ CREATE INDEX IF NOT EXISTS idx_devices_key_hash ON authorized_devices(device_key
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN icon TEXT NOT NULL DEFAULT '';")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN icon_tone TEXT NOT NULL DEFAULT 'light';")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN domain_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL;")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0;")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_ke_domain ON knowledge_entries(domain_id);")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE revision_cards ADD COLUMN book_id TEXT REFERENCES knowledge_entries(id) ON DELETE CASCADE;")
 	_, _ = db.ExecContext(ctx, "CREATE INDEX IF NOT EXISTS idx_rc_book_id ON revision_cards(book_id);")

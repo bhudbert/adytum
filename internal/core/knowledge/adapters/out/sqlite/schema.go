@@ -71,6 +71,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN parent_id TEXT REFERENCES knowledge_domains(id) ON DELETE SET NULL;")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN icon TEXT NOT NULL DEFAULT '';")
 	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_domains ADD COLUMN icon_tone TEXT NOT NULL DEFAULT 'light';")
+	_, _ = db.ExecContext(ctx, "ALTER TABLE knowledge_entries ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0;")
 
 	query := `
 	CREATE TABLE IF NOT EXISTS knowledge_domains (
@@ -104,6 +105,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		content_markdown TEXT NOT NULL DEFAULT '',
 		entry_type TEXT NOT NULL DEFAULT 'PAGE',
 		is_published INTEGER NOT NULL DEFAULT 0,
+		display_order INTEGER NOT NULL DEFAULT 0,
 		created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		deleted_at DATETIME

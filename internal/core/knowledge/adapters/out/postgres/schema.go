@@ -102,6 +102,11 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_domains' AND column_name = 'icon_tone') THEN
 			ALTER TABLE knowledge_domains ADD COLUMN icon_tone VARCHAR(16) NOT NULL DEFAULT 'light';
 		END IF;
+		IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'knowledge_entries') THEN
+			IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'knowledge_entries' AND column_name = 'display_order') THEN
+				ALTER TABLE knowledge_entries ADD COLUMN display_order INT NOT NULL DEFAULT 0;
+			END IF;
+		END IF;
 	END $$;
 
 	CREATE INDEX IF NOT EXISTS idx_knowledge_domains_parent ON knowledge_domains(parent_id);
@@ -120,6 +125,7 @@ func EnsureKnowledgeSchema(ctx context.Context, db *sql.DB) error {
 		content_markdown TEXT NOT NULL DEFAULT '',
 		entry_type VARCHAR(32) NOT NULL DEFAULT 'PAGE',
 		is_published BOOLEAN NOT NULL DEFAULT FALSE,
+		display_order INT NOT NULL DEFAULT 0,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		deleted_at TIMESTAMPTZ

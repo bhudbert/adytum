@@ -299,8 +299,8 @@ func TestKnowledgeWebHandler(t *testing.T) {
 		if !strings.Contains(body, `id="reader-toc-filter"`) || !strings.Contains(body, `id="reader-focus-toggle"`) {
 			t.Errorf("expected reader filter input and focus toggle button")
 		}
-		if !strings.Contains(body, `href="/knowledge/books"`) {
-			t.Errorf("expected breadcrumb link back to /knowledge/books")
+		if !strings.Contains(body, `Page de garde`) {
+			t.Errorf("expected TOC to contain Page de garde entry")
 		}
 	})
 
@@ -367,11 +367,26 @@ func TestKnowledgeWebHandler(t *testing.T) {
 		}
 	})
 
-	// 6. Test CreateBook endpoint
+	// 6. Test CreateBook endpoint (domain_id obligatoire)
 	t.Run("CreateBook", func(t *testing.T) {
+		// Sans domain_id -> 400 Bad Request
+		formNoDom := url.Values{
+			"title":   {"Basse Sans Domaine"},
+			"summary": {"Doit échouer"},
+		}
+		reqBad := httptest.NewRequest(http.MethodPost, "/knowledge/books", strings.NewReader(formNoDom.Encode()))
+		reqBad.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		wBad := httptest.NewRecorder()
+		handler.CreateBook(wBad, reqBad)
+		if wBad.Result().StatusCode != http.StatusBadRequest {
+			t.Fatalf("expected 400 Bad Request without domain_id, got %d", wBad.Result().StatusCode)
+		}
+
+		// Avec domain_id -> 303 See Other
 		form := url.Values{
-			"title":   {"Basse Électrique"},
-			"summary": {"Pratique de la basse"},
+			"title":     {"Basse Électrique"},
+			"summary":   {"Pratique de la basse"},
+			"domain_id": {dom.ID},
 		}
 		req := httptest.NewRequest(http.MethodPost, "/knowledge/books", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

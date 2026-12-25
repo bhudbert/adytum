@@ -22,6 +22,7 @@ type KnowledgeEntryRepository interface {
 	ListFiltered(ctx context.Context, filter EntryFilter) ([]KnowledgeEntry, error)
 	GetEntryTags(ctx context.Context, entryID string) ([]int64, []string, error)
 	SetEntryTags(ctx context.Context, entryID string, tagIDs []int64) error
+	ReorderBooks(ctx context.Context, domainID string, orderedIDs []string) error
 }
 
 type KnowledgeHierarchyRepository interface {

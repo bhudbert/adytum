@@ -1193,7 +1193,9 @@ func setupTestMux(t *testing.T) http.Handler {
 	}
 	kEntryRepoStructured := knowledgesqlite.NewKnowledgeEntryRepository(knowledgeDB)
 	kHierRepoStructured := knowledgesqlite.NewKnowledgeHierarchyRepository(knowledgeDB)
-	structuredKnowledgeSvc := knowledgeapp.NewKnowledgeService(kEntryRepoStructured, kHierRepoStructured)
+	kDomainRepoStructured := knowledgesqlite.NewKnowledgeDomainRepository(knowledgeDB)
+	_, _ = knowledgeDB.ExecContext(context.Background(), `INSERT INTO knowledge_domains (id, title, slug, color) VALUES ('dom-test-1', 'Musique', 'musique', '#4f46e5')`)
+	structuredKnowledgeSvc := knowledgeapp.NewKnowledgeService(kEntryRepoStructured, kHierRepoStructured).WithDomainRepository(kDomainRepoStructured)
 
 	syncRepo := &mockAppSyncRepo{}
 	syncSvc := syncapp.NewSyncService(syncRepo, syncRepo, syncRepo, nil, syncapp.SyncConfig{Mode: "hub"})
@@ -1423,7 +1425,8 @@ func TestAppRoutes(t *testing.T) {
 		{"Notes Course Reader Page", "GET", "/notes/courses/1/read", "", "", 200},
 		{"Notes Revision Hub", "GET", "/notes/revisions", "", "", 200},
 		{"Knowledge Sidebar Drawer", "GET", "/knowledge/sidebar", "", "", 200},
-		{"Create Knowledge Book", "POST", "/knowledge/books", "title=Manuel+de+Guitare&summary=Apprendre+la+guitare", "application/x-www-form-urlencoded", 303},
+		{"Create Knowledge Book Without Domain Fails", "POST", "/knowledge/books", "title=Notebook+Sans+Domaine&summary=Test", "application/x-www-form-urlencoded", 400},
+		{"Create Knowledge Book", "POST", "/knowledge/books", "title=Manuel+de+Guitare&summary=Apprendre+la+guitare&domain_id=dom-test-1", "application/x-www-form-urlencoded", 303},
 		{"Knowledge List", "GET", "/knowledge", "", "", 200},
 		{"New Knowledge Page", "GET", "/knowledge/new", "", "", 200},
 		{"Knowledge Fields Template", "GET", "/knowledge/fields-template?category_id=1", "", "", 200},

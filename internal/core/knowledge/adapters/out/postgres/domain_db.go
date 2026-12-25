@@ -172,3 +172,31 @@ func (r *KnowledgeDomainRepository) List(ctx context.Context) ([]domain.Knowledg
 	}
 	return domains, rows.Err()
 }
+
+func (r *KnowledgeDomainRepository) Reorder(ctx context.Context, parentID *string, orderedIDs []string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("knowledge domain reorder begin tx postgres: %w", err)
+	}
+	defer tx.Rollback()
+
+	var cleanParent any
+	if parentID != nil && *parentID != "" {
+		cleanParent = *parentID
+	}
+
+	const query = `
+	UPDATE knowledge_domains
+	SET parent_id = $1, display_order = $2, updated_at = NOW()
+	WHERE id = $3 AND deleted_at IS NULL;
+	`
+	for idx, id := range orderedIDs {
+		if id == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, query, cleanParent, idx+1, id); err != nil {
+			return fmt.Errorf("knowledge domain reorder exec postgres: %w", err)
+		}
+	}
+	return tx.Commit()
+}
